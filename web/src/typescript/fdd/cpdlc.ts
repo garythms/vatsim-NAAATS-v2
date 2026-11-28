@@ -136,11 +136,14 @@ let prevUnread: number = -1;     // -1 until the first answer, so old messages d
 let timer: any = null;
 
 export function unreadTotal(s: CpdlcStatus): number {
-  return Object.values(s.unread ?? {}).reduce((a, b) => a + b, 0);
+  return Object.values(s.unread ?? {}).reduce((a: number, b: number) => a + b, 0);
 }
 // Unread initial ROGERs (the pilot's answer to the automated "CPDLC contact" message): they play the sound but never flash
 export function quietTotal(s: CpdlcStatus): number {
-  return Object.values((s as any).quiet ?? {}).reduce((a: number, b: any) => a + Number(b), 0);
+  const quiet: Record<string, unknown> = (s as any).quiet ?? {};
+  let total = 0;
+  for (const v of Object.values(quiet)) total += Number(v);
+  return total;
 }
 
 export async function refreshCpdlc(): Promise<void> {

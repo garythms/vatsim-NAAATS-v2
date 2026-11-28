@@ -715,11 +715,11 @@ void CDataHandler::ApplyPendingNetwork(CRadarScreen* screen) {
 				// Check if it is cleared
 				if (!fp->IsCleared) fp->IsCleared = true;
 				// Did level, speed, track or SELCAL change (e.g. edited on the web FDD)? Then the open flight plan window must refresh
-				bool valuesChanged = fp->FlightLevel != to_string(netFP.AssignedLevel) || fp->Mach != to_string(netFP.AssignedMach) || fp->Track != netFP.Track;
+				bool valuesChanged = !fp->NetValuesKnown || fp->NetLastLevel != netFP.AssignedLevel || fp->NetLastMach != netFP.AssignedMach || fp->NetLastTrack != netFP.Track || fp->NetLastSelcal != netFP.Selcal;
+				fp->NetValuesKnown = true; fp->NetLastLevel = netFP.AssignedLevel; fp->NetLastMach = netFP.AssignedMach; fp->NetLastTrack = netFP.Track; fp->NetLastSelcal = netFP.Selcal;
 				if (netFP.Selcal != "" && netFP.Selcal != "N/A" && netFP.Selcal != fp->SELCAL) {
 					fp->SELCAL = netFP.Selcal;
 					fp->SelcalManual = true; // keep it, do not overwrite from the remarks
-					valuesChanged = true;
 				}
 				if (valuesChanged) { fp->WindowRefresh = true; CLogger::Log(CLogType::NORM, "Web/server change applied to " + callsign + " (level, speed, track or SELCAL).", "CDataHandler::ApplyPendingNetwork"); }
 				fp->CpdlcConnected = netFP.Cpdlc;
