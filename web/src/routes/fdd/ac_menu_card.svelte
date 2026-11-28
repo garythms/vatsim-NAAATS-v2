@@ -52,7 +52,34 @@
     scratch = ac && ac.Scratch ? String(ac.Scratch) : "";
     m.loadControllers().then((c) => { controllers = c; const h = ac?.Handoff; if (h && h.controller && c.some((x: any) => x.callsign === h.controller)) pickedCtrl = h.controller; });
   }
-  function close(): void { dispatch("close"); }
+  function close(): void { if (autoTimer) { clearTimeout(autoTimer); autoSave(); } dispatch("close"); }
+
+  // Level, Mach and SELCAL of an aircraft you are tracking save by themselves a moment after you stop typing (or when you leave the box),
+  // so there is no need to press Update aircraft. Half-typed values are never sent. An untracked aircraft still needs Track aircraft.
+  let autoTimer: any = null;
+  function scheduleAuto(): void {
+    if (!trackedByMe || !canEdit) return;
+    if (autoTimer) clearTimeout(autoTimer);
+    autoTimer = setTimeout(autoSave, 1200);
+  }
+  function flushAuto(): void { if (autoTimer) { clearTimeout(autoTimer); autoSave(); } }
+  async function autoSave(): Promise<void> {
+    autoTimer = null;
+    if (!trackedByMe || !canEdit) return;
+    if (busy) { scheduleAuto(); return; }
+    const lv = level.trim();
+    const mc = mach.trim();
+    if (lv !== "" && !/^\d{3}$/.test(lv)) return;              // still typing the level
+    if (mc !== "" && !/^\d{3}$/.test(mc)) return;              // still typing the Mach
+    if (!machToUse) return;
+    if (selcal && !m.validSelcal(selcal)) return;               // still typing the SELCAL
+    const curLevel = ac && ac.AssignedLevel ? String(ac.AssignedLevel) : "";
+    const curMach = ac && ac.AssignedMach ? String(ac.AssignedMach).padStart(3, "0") : "";
+    const curSelcal = ac && ac.Selcal && ac.Selcal !== "N/A" ? String(ac.Selcal).toUpperCase() : "";
+    if ((lv || ntLevel) === curLevel && machToUse === curMach && selcal.toUpperCase() === curSelcal) return;   // nothing new
+    await send({ type: "track", level: lv || ntLevel, mach: machToUse, selcal: selcal.toUpperCase() });
+    if (note.charAt(0) === "\u2714") note = "\u2714 Saved";
+  }
   function pickTab(t: string): void { tab = t; note = ""; copied = ""; }
 
   async function waitFor(id: number): Promise<void> {
@@ -226,10 +253,11 @@
         {#if tab === "track"}
           <div class="flex flex-row flex-wrap items-start gap-x-4 gap-y-3">
             <button class="px-2 py-1 {BTN}" disabled={busy || !canEdit || !machToUse} title={machToUse ? "" : "Enter the Mach number first"} on:click={track}>{trackedByMe ? "Update aircraft" : "Track aircraft"}</button>
-            <label class="text-sm">FL <input class="w-16 px-1 text-black" bind:value={level} placeholder={ntLevel || "optional"} /></label>
-            <label class="text-sm">Mach <input class="w-16 px-1 text-black placeholder:text-gray-400" bind:value={mach} placeholder={ntMach || "required"} title="Required. The faint number is the Mach on natTrak and is used if you leave the box blank." /></label>
+            {#if trackedByMe}<span class="text-xs text-yellow-300 self-center">FL, Mach and SELCAL save by themselves when you stop typing</span>{/if}
+            <label class="text-sm">FL <input class="w-16 px-1 text-black" bind:value={level} on:input={scheduleAuto} on:blur={flushAuto} placeholder={ntLevel || "optional"} /></label>
+            <label class="text-sm">Mach <input class="w-16 px-1 text-black placeholder:text-gray-400" bind:value={mach} on:input={scheduleAuto} on:blur={flushAuto} placeholder={ntMach || "required"} title="Required. The faint number is the Mach on natTrak and is used if you leave the box blank." /></label>
             <div class="flex flex-col items-start">
-              <label class="text-sm">SELCAL <input class="w-20 px-1 text-black uppercase" maxlength="4" bind:value={selcal} /></label>
+              <label class="text-sm">SELCAL <input class="w-20 px-1 text-black uppercase" maxlength="4" bind:value={selcal} on:input={scheduleAuto} on:blur={flushAuto} /></label>
               <button class="px-2 py-1 mt-2 {BTN}" disabled={busy || !canEdit || !m.validSelcal(selcal)} title="Types .selcal into EuroScope for this aircraft" on:click={() => typeIn({ type: "selcal", selcal: selcal.toUpperCase() }, m.selcalCommand(selcal))}>SELCAL Check</button>
             </div>
           </div>
