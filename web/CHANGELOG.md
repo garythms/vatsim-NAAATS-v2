@@ -2,6 +2,10 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.12.5 - 2026-11-28
+- The aircraft menu now closes only with its own Close button. Clicking outside it no longer closes it, so a quick mouse move while typing the FL and Mach does not lose what you typed.
+- For an aircraft you are tracking, FL, Mach and SELCAL save by themselves about a second after you stop typing, or as soon as you leave the box or press Close. Half-typed values are never sent, and nothing is sent if nothing changed. An aircraft you are not tracking still needs Track aircraft. Server deploy needed (web files); FDD for Windows needs no new build.
+
 ## 2.12.4 - 2026-11-27
 - Fix: the TrackAudio chip could stay on "TX" after a normal call (TrackAudio for Oceanic did not always send "transmit ended"). TX now clears by itself if no end arrives within 30 seconds, and whenever the link to TrackAudio drops or comes back. The Discord status follows it. Server deploy needed (web files); FDD for Windows needs no new build.
 
