@@ -136,7 +136,7 @@ export function setAsel(callsign: string): void {
   }
 }
 
-export function clearAsel(): void { asel = null; }
+export function clearAsel(): void { asel = null!; }
 
 // Clock time (HHMM) at the first route point in flight order, "" if the flight has no times
 export function entryClock(ac: Aircraft): string {
@@ -352,8 +352,8 @@ export async function populateAllAircraft() : Promise<void> {
             DistNm: objArr[i]?.distNm ?? null,
             Handoff: objArr[i]?.handoff ?? null,
             NtSent: objArr[i]?.ntSent ?? false,
-            ContactMeAt: objArr[i]?.cmAt ? objArr[i].cmAt * 1000 : 0,
-            ContactMeFirst: objArr[i]?.cmFirst ? objArr[i].cmFirst * 1000 : (objArr[i]?.cmAt ? objArr[i].cmAt * 1000 : 0),
+            ContactMeAt: objArr[i]?.cmAt ? Number(objArr[i]?.cmAt) * 1000 : 0,
+            ContactMeFirst: objArr[i]?.cmFirst ? Number(objArr[i]?.cmFirst) * 1000 : (objArr[i]?.cmAt ? Number(objArr[i]?.cmAt) * 1000 : 0),
             Manual: !!objArr[i]?.manual,
             Scratch: objArr[i]?.scratch ?? "",
             Comm: objArr[i]?.comm ?? null,
