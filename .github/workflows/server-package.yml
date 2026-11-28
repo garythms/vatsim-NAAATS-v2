@@ -34,6 +34,8 @@ jobs:
           cp -r server/*.py server/*.json server/README.md server/deploy server/tests server/topsky_cpdlc.txt vnaaats-server/
           cp web/CHANGELOG.md vnaaats-server/CHANGELOG-display.md
           cp -r web/build vnaaats-server/web
+          # the Discord notice reads the display version from here (web/src/config.json holds it)
+          python3 -c "import json; json.dump({'version': json.load(open('web/src/config.json'))['version']}, open('vnaaats-server/web/version.json','w'))"
           find vnaaats-server -name __pycache__ -prune -exec rm -rf {} +
           tar -czf vnaaats-server.tar.gz vnaaats-server
       - name: Publish as the server-latest pre-release
