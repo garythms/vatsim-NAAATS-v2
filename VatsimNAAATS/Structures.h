@@ -390,6 +390,12 @@ struct CAircraftFlightPlan {
 	string Scratch;             // the note shown under the tag
 	string NetScratch;
 	bool NetScratchKnown = false;
+	// What the server last told us for level, Mach, track and SELCAL, so a change is only reported when the server value itself changes
+	bool NetValuesKnown = false;
+	int NetLastLevel = 0;
+	int NetLastMach = 0;
+	string NetLastTrack;
+	string NetLastSelcal;
 	string LastNetScratch;      // the server value the last time it was looked at
 	string ScratchSynced;       // what EuroScope and the server last agreed on
 	bool ScratchInit = false;
