@@ -19,6 +19,7 @@ every PROMPT_EVERY_SECONDS the FDD asks that controller "send the reminders now?
 and only the flights they release are typed, one at a time.  With confirm off the reminders go out by themselves as before.
 """
 import logging
+import os
 import re
 import threading
 import time
@@ -42,7 +43,7 @@ OCA_MIN_LAT = 43.0
 OCA_MAX_LAT = 72.0
 MIN_AIRBORNE_ALT = 10000       # feet: below this the flight is on the ground, taking off or still climbing out
 MIN_GROUNDSPEED = 100          # knots: a parked or taxiing aircraft is not due
-TICK_SECONDS = 10
+TICK_SECONDS = 10               # the longest wait between checks; a finished or released reminder wakes the loop at once, so reminders follow each other within a second or two
 POLLER_FRESH_SECONDS = 15      # a plugin that asked for commands this recently is "online"
 RETRY_SECONDS = 300            # after a reminder was typed and the plugin said it worked, no second one is tried for this long
 RETRY_FAIL_SECONDS = 60        # after a failure (EuroScope not in front, no answer) the next try comes this soon
@@ -54,6 +55,7 @@ INFLIGHT_SECONDS = 90          # the command is given this long to come back bef
 PROMPT_EVERY_SECONDS = 300    # the FDD asks about the waiting flights at most this often
 STALL_SECONDS = 60            # released flights with nothing in flight and no progress for this long: the batch is abandoned
 BY = "AUTO"
+TELEX_ENABLED = False      # the reminder is only ever typed as a EuroScope chat message, never sent as a Hoppie telex (the setting VNAAATS_AUTO_RCL_TELEX is no longer read)
 TELEX_BY = "Auto RCL telex"      # the red star set by a telex; the EuroScope message may still follow it
 
 
@@ -116,6 +118,7 @@ def oca_state(pos, eastbound):
 class RclAuto:
     def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True, hoppie=None):
         self.store, self.queue, self.network, self.natrak = store, queue, network, natrak
+        self.wake = threading.Event()     # set when a reminder finishes or is released: the loop checks again at once instead of after TICK_SECONDS
         self.hoppie = hoppie       # (sender position) -> a signed-in CPDLC station that can ping Hoppie and send a telex, or None
         self.telex_sent = {}       # flight callsign -> time the telex went out
         self.answered_logged = set()   # flights whose "answered" line is already in the history
@@ -196,6 +199,7 @@ class RclAuto:
         self.activity = self.now()
         self.next_prompt = self.now() + PROMPT_EVERY_SECONDS
         log.info("Auto RCL: controller released %d reminders", self.batch["total"])
+        self.wake.set()
 
     def stop(self):
         """Abandon whatever is being sent: nothing more is typed, and a command the plugin has not collected is cancelled."""
@@ -291,7 +295,7 @@ class RclAuto:
         prompt = bool(self.enabled and self.confirm and waiting and sender and self.now() >= self.next_prompt)
         return {"on": self.enabled, "sender": sender, "inflight": n, "error": self.last_error, "startsInSeconds": wait,
                 "confirm": self.confirm, "waiting": waiting, "prompt": prompt, "sending": sending, "batch": batch,
-                "voice": list(getattr(self, "voice", [])), "telex": len(self.telex_sent), "telexOn": bool(self.hoppie), "history": self.history()}
+                "voice": list(getattr(self, "voice", [])), "telex": len(self.telex_sent), "telexOn": bool(self.hoppie) and TELEX_ENABLED, "history": self.history()}
 
     # --- the decision
     def already_sent(self, cs):
@@ -499,7 +503,7 @@ class RclAuto:
             if self.already_sent(cs) or not self.due(rec):
                 continue
             due_list.append((cs, rec, tr))
-        if self.hoppie and due_list:
+        if self.hoppie and due_list and TELEX_ENABLED:
             due_list = self.telex_stage(sender, due_list, t)
         if self.confirm:
             mins = {}
@@ -547,6 +551,7 @@ class RclAuto:
                     self.batch["failed"].append(cs)
         if not info:
             return
+        self.wake.set()                                     # the next waiting reminder goes straight away
         if ok:
             with self.store.lock:
                 self.store.db.execute("INSERT OR REPLACE INTO rcl_auto VALUES (?, ?)", (cs, self.now()))
@@ -579,4 +584,5 @@ class RclAuto:
                     self.purge()
             except Exception:
                 log.exception("auto RCL check failed")
-            time.sleep(TICK_SECONDS)
+            self.wake.wait(TICK_SECONDS)
+            self.wake.clear()

@@ -406,6 +406,10 @@ class TelexTests(Base):
         super().setUp()
         self.st = FakeStation()
         self.rcl.hoppie = lambda sender: self.st
+        self._was, r.TELEX_ENABLED = r.TELEX_ENABLED, True      # the telex step is off by default; these tests are about it
+
+    def tearDown(self):
+        r.TELEX_ENABLED = self._was
 
     def test_pilot_online_on_hoppie_gets_a_telex_and_nothing_is_typed(self):
         self.st.online.add("BAW1")
@@ -488,3 +492,25 @@ class TelexTests(Base):
         self.t[0] += 10
         self.poll()
         self.assertEqual(self.rcl.tick(), "BAW1")
+
+
+class NoTelexByDefaultTests(Base):
+    def test_a_pilot_online_on_hoppie_still_gets_only_the_euroscope_message(self):
+        st = FakeStation()
+        st.online.add("BAW1")
+        self.rcl.hoppie = lambda sender: st
+        self.poll()
+        self.assertEqual(self.rcl.tick(), "BAW1")                     # typed in EuroScope straight away
+        self.assertEqual(st.sent, [])                                 # nothing went out as a telex
+        self.assertFalse(self.rcl.status()["telexOn"])
+
+
+class QuickFollowTests(Base):
+    def test_a_finished_reminder_wakes_the_loop(self):
+        self.poll()
+        self.assertEqual(self.rcl.tick(), "BAW1")
+        self.rcl.wake.clear()
+        got = self.q.pending_for("CZQO_CTR")                            # (collecting them marks them taken, so ask once)
+        cmd = got[0] if got else {"callsign": "BAW1"}
+        self.rcl.done(cmd, True)
+        self.assertTrue(self.rcl.wake.is_set())                       # the next one need not wait for the 10 s tick
