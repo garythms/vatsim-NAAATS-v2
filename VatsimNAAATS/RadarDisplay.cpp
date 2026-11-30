@@ -210,8 +210,9 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 	// Auto RCL: select 131.900 in the channel list at the bottom left first, so the message goes out on that channel
 	if (clickFreq && CDataHandler::RclFreqClick) {
 		if (!ClickEsFreq(es, why)) return false;
-		Sleep(300);
+		Sleep(100);
 	}
+	const bool quick = clickFreq;      // the Auto RCL path (which clicks 131.900 first) runs with shorter waits: a batch of reminders has to go out one by one without long gaps
 	// True while EuroScope is still the window in front. Typing goes to whichever window is in front, so this is checked before every
 	// key press: if the controller clicks into another program (Discord, a browser...) the typing stops at once instead of carrying on there.
 	auto esInFront = [&]() -> bool {
@@ -242,7 +243,7 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 	key(VK_END);                                  // empty the command line: End and plenty of Backspaces (harmless on an empty line), whatever was left in it
 	for (int n = 0; n < 300; n++) key(VK_BACK);
 	send(in);
-	Sleep(300);
+	Sleep(quick ? 120 : 300);
 	if (!esInFront()) { why = interrupted; return false; }
 	// One character at a time with a short pause: EuroScope shows a dot-command hint while ".msg" is being typed and could
 	// swallow the space that follows it (".msgBAW123 Hello"). Spaces are sent as a real Space key press.
@@ -260,7 +261,7 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 				INPUT u = d; u.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP; in.push_back(u);
 			}
 			send(in);
-			Sleep(ch == ' ' ? 60 : 10);
+			Sleep(ch == ' ' ? (quick ? 30 : 60) : (quick ? 6 : 10));
 		}
 		return true;
 	};
@@ -302,7 +303,7 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 			INPUT vu = v; vu.ki.dwFlags = KEYEVENTF_KEYUP; in.push_back(vu);
 			INPUT cu = c; cu.ki.dwFlags = KEYEVENTF_KEYUP; in.push_back(cu);
 			send(in);
-			Sleep(300);                           // let EuroScope take the paste before the clipboard is changed back
+			Sleep(quick ? 150 : 300);             // let EuroScope take the paste before the clipboard is changed back
 			if (OpenClipboard(NULL)) {
 				EmptyClipboard();
 				if (hadText) {
@@ -315,7 +316,7 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 			CLogger::Log(CLogType::NORM, "Pasted " + to_string(tail.size()) + " characters with Ctrl+V after \"" + head + "\"", "TypeIntoEuroScope");
 		}
 	}
-	Sleep(300);
+	Sleep(quick ? 120 : 300);
 	if (!esInFront()) { why = interrupted; return false; }
 	key(VK_RETURN); send(in);
 	return true;
@@ -380,13 +381,13 @@ static bool ClickEsFreq(HWND es, string& why) {
 	POINT back; GetCursorPos(&back);
 	g_ignoreClicksUntil = clock() + 1500;
 	SetCursorPos(sp.x - 2, sp.y - 2);
-	Sleep(80);
+	Sleep(40);
 	SetCursorPos(sp.x, sp.y);
-	Sleep(150);
-	mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
 	Sleep(60);
+	mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+	Sleep(40);
 	mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
-	Sleep(150);
+	Sleep(60);
 	SetCursorPos(back.x, back.y);
 	CLogger::Log(CLogType::NORM, "Clicked 131.900 at screen " + to_string(sp.x) + "," + to_string(sp.y) + " before typing", "ClickEsFreq");
 	return true;
@@ -630,8 +631,9 @@ void CRadarDisplay::RunRemoteCommands()
 	// Send any waiting log lines to the admin log (background thread, every 5 s at most)
 	CLogger::MaybeFlushRemote();
 
-	// Ask the server for new commands about every 2 seconds
-	if (!CDataHandler::RemotePollBusy && (double)(clock() - CDataHandler::RemoteLastPoll) / (double)CLOCKS_PER_SEC >= 1.0) {
+	// Ask the server for new commands every second; every quarter of a second for 6 seconds after a command finished (Auto RCL sends a batch one by one)
+	double pollEvery = (CDataHandler::RemoteLastResult != 0 && (double)(clock() - CDataHandler::RemoteLastResult) / (double)CLOCKS_PER_SEC < 6.0) ? 0.25 : 1.0;
+	if (!CDataHandler::RemotePollBusy && (double)(clock() - CDataHandler::RemoteLastPoll) / (double)CLOCKS_PER_SEC >= pollEvery) {
 		CDataHandler::RemoteLastPoll = clock();
 		CDataHandler::RemotePollBusy = true;
 		_beginthread(CDataHandler::PollRemoteCommands, 0, nullptr);

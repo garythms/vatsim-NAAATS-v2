@@ -363,8 +363,9 @@ class TypedCommandTests(unittest.TestCase):
         self.assertIsNotNone(c.clean_command({"type": "selcal", "callsign": "BAW1", "selcal": "AB1"})[3])
         self.assertEqual(c.clean_command({"type": "selcal", "callsign": "BAW1", "selcal": "ab-12"})[2], {"text": ".selcal AB12"})
         t = c.clean_command({"type": "natmsg", "callsign": "BAW1"})[2]["text"]
-        self.assertTrue(t.startswith(".msg BAW1 Hello, you will soon be entering oceanic airspace."))
+        self.assertTrue(t.startswith(".msg BAW1 *THIS IS AN AUTOMATED MESSAGE* - Your flight plan"))      # the RCL REQ button and Auto RCL send the same message
         ta = c.clean_command({"type": "natmsg", "callsign": "BAW1", "auto": True})[2]["text"]
+        self.assertEqual(t, ta)
         self.assertTrue(ta.startswith(".msg BAW1 *THIS IS AN AUTOMATED MESSAGE* - Your flight plan"))
         self.assertTrue(ta.endswith("Further details and assistance can be found at https://ganderoceanic.ca/"))
 

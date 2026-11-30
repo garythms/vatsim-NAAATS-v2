@@ -49,6 +49,8 @@ EuroScope command for you to paste into the command line.
 NEW IN 1.5b3: a red * beside the callsign on the radar tag means a natTrak reminder was sent to that pilot from the FDD (aircraft menu > NatTrak).
 It disappears when the pilot requests clearance or an oceanic controller tracks the aircraft.
 
+NEW IN 2.9.6: Auto RCL reminders are typed one after another with shorter waits and the plugin asks the server for commands four times a second for a few seconds after each one, so a batch of reminders runs with about 2 seconds or less between them.
+
 NEW IN 2.9.5: the server can name the oldest plugin allowed to run. A plugin older than that shows "A plugin update is required" and switches itself off until it is updated. If the server cannot be reached the plugin keeps running.
 
 NEW IN 2.9.4: (1) pilot comms: /T/ and /R/ from the pilot's flight plan remarks show on the EuroScope tag, and the Flight Plan window has a control for it. (2) voice position report flights are drawn on the EuroScope screen: untracked ones move with the real position in green; tracked ones are drawn at a calculated position that moves along the direct line from the last report to the next fix, arriving at the estimate, and a new report re-anchors it. If the estimate passes by more than 3 minutes the tag is held at that fix and flashes white. No conflict alerts for these flights. (3) the 5-degree grid layers are no longer drawn over the FIR boundaries in the radar screen file. (4) the plugin no longer re-applies and logs unchanged web/server values for every aircraft on every poll (it did so about every 5 seconds each); it now acts only when the level, Mach, track or SELCAL really changes. Replace only VatsimNAAATS.dll and keep your vnaaats.cfg.
