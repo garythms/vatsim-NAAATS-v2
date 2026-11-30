@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.12.7 - 2026-11-30
+- FDD for Windows: when the sector pack or the plugin is out of date, the start screen now says "Update required" with two buttons, Update now and Quit. There is no Not now. Quit closes the app, so the update has to be done before vNAAATS can be used. The sector pack goes first, then the plugin is checked and updated straight after it. (The Quit button needs the new FDD for Windows; an older copy just closes its window.)
+
 ## 2.12.6 - 2026-11-30
 - Fix: the yellow note in the aircraft menu pushed the FL, Mach and SELCAL boxes out of line. It now sits on its own line under them.
 - Fix: the Transfer list in the aircraft menu left out Madrid, Lisboa, New York, Montreal, Edmonton and Nuuk (and the Shanwick/Gander short callsigns), because only the CPDLC login stations were listed. Any centre or FSS position that covers one of the handoff facilities is now listed. Server deploy needed.

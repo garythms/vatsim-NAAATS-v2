@@ -286,6 +286,15 @@ async fn update_sector(window: WebviewWindow, app: tauri::AppHandle) -> Result<S
     Ok(format!("sector pack {} ({} files)", name, count))
 }
 
+/// Closes the whole app at once, without the "Quit FDD for Windows?" question. Used by the "update required" screen when the controller
+/// chooses Quit instead of updating.
+#[tauri::command]
+async fn quit_app(window: WebviewWindow, app: tauri::AppHandle) -> Result<(), String> {
+    check_origin(&window)?;
+    app.exit(0);
+    Ok(())
+}
+
 /// Rewrites vnaaats.cfg from the server's current template (comments and option list), keeping the controller's own values.
 #[tauri::command]
 async fn refresh_cfg(window: WebviewWindow, app: tauri::AppHandle) -> Result<bool, String> {
@@ -840,7 +849,7 @@ fn main() {
             }
         })
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![status, pick_folder, update_plugin, update_sector, refresh_cfg, save_key, save_contact_key, profile_get, profile_save, oceanic_status, oceanic_install, presence_set, presence_clear, pick_exe, launch, open_url, cred_get, cred_save, cred_forget, open_nattrak, nattrak_open, nattrak_signed_in, open_popout, app_update_check, app_update_install])
+        .invoke_handler(tauri::generate_handler![quit_app, status, pick_folder, update_plugin, update_sector, refresh_cfg, save_key, save_contact_key, profile_get, profile_save, oceanic_status, oceanic_install, presence_set, presence_clear, pick_exe, launch, open_url, cred_get, cred_save, cred_forget, open_nattrak, nattrak_open, nattrak_signed_in, open_popout, app_update_check, app_update_install])
         .run(tauri::generate_context!())
         .expect("the vNAAATS app could not start");
 }
