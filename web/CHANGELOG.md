@@ -2,16 +2,22 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
-## 2.13.5 - 2026-11-30
+## 2.13.6 - 2026-11-30
 - An aircraft nobody has tracked yet shows the level it is flying (to the nearest 10) when that is well above the level filed on VATSIM, for example flying FL400 on a filed FL240. Below that, the filed level is still shown.
 - Clearance requests: the Mach is now read from every common wording (MACH 0.84M, M0.84, M084, M.84, 0.84M), so it is filled into natTrak. "MACH 0.84M" was being missed.
 - A CPDLC climb, descend or maintain message now moves the strip to the new level whichever way it is sent (level buttons, typed text, or a reply to a request). Expect climb and conditional messages (AT / WHEN / AFTER / BEFORE) do not.
 - The level on the radar tag in EuroScope follows it (plugin 2.9.7).
 
-## 2.13.4 - 2026-11-30
+## 2.13.5 - 2026-11-30
 - Auto RCL now only types the reminder in EuroScope chat. It no longer sends a Hoppie telex first.
 - The RCL REQ button now sends the same message as Auto RCL (the automated-message wording with the Gander Oceanic link), and so does Copy and paste.
 - Reminders in a batch follow each other faster.
+
+## 2.13.4 - 2026-11-30
+- CPDLC clearance requests: new red **Refused** button. It sends the pilot "RCL REFUSED - CONTACT <station> STATION ON VOICE" (CZQO, EGGX or NAT_FSS, the same name as the "RCL RECEIVED BY" message). You see the text first and can edit it. It works even when the flight is not in natTrak.
+
+## 2.13.3 - 2026-11-30
+- Code signing page now says plainly that the installer is not signed, why, and how to check it is genuine (the SignPath application was not approved).
 
 ## 2.13.2 - 2026-11-30
 - Code signing page: lists what the app connects to; date updated.

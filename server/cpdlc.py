@@ -81,6 +81,11 @@ def rcl_received_text(oca):
     return "RCL RECEIVED BY %s" % (oca or "NAT_FSS")
 
 
+def rcl_refused_text(oca):
+    """What the pilot is told when the controller refuses the request. oca = the area the flight enters (CZQO or EGGX)."""
+    return "RCL REFUSED - CONTACT %s STATION ON VOICE" % (oca or "NAT_FSS")
+
+
 def entry_contact_text(oca):
     """Sent once, at the oceanic entry point, to a pilot who is connected by CPDLC (needs ROGER)."""
     return "THIS IS AN AUTOMATED MESSAGE TO CONFIRM CPDLC CONTACT WITH %s CENTER" % ("GANDER" if oca == "CZQO" else "SHANWICK")
