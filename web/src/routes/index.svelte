@@ -167,7 +167,7 @@ onMount(() => {
             {#each pages as pg}<a class="hlink" href={pg.href}>{pg.label}</a>{/each}
         </div>
         <div>Copyright © Andrew Ogden 2020-2021 (original vNAAATS). Version 2 © Gary Thomas 2026. FOR FLIGHT SIMULATION ONLY. NOT TO BE USED FOR REAL WORLD NAVIGATION.</div>
-        <div>Independent community project, not run or endorsed by VATSIM. <a href="/privacy" class="underline">Privacy and data handling</a>. <a href="/code-signing" class="underline">Code signing policy</a>.</div>
+        <div>Independent community project, not run or endorsed by VATSIM. <a href="/privacy" class="underline">Privacy and data handling</a>. <a href="/code-signing" class="underline">Code signing</a>.</div>
         <div>Learn more about the VATSIM network <a href="https://vatsim.net" class="underline">here</a>.</div>
     </div>
 </div>
