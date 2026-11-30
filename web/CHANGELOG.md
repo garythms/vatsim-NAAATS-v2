@@ -2,6 +2,10 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.12.6 - 2026-11-30
+- Fix: the yellow note in the aircraft menu pushed the FL, Mach and SELCAL boxes out of line. It now sits on its own line under them.
+- Fix: the Transfer list in the aircraft menu left out Madrid, Lisboa, New York, Montreal, Edmonton and Nuuk (and the Shanwick/Gander short callsigns), because only the CPDLC login stations were listed. Any centre or FSS position that covers one of the handoff facilities is now listed. Server deploy needed.
+
 ## 2.12.5 - 2026-11-28
 - The aircraft menu now closes only with its own Close button. Clicking outside it no longer closes it, so a quick mouse move while typing the FL and Mach does not lose what you typed.
 - For an aircraft you are tracking, FL, Mach and SELCAL save by themselves about a second after you stop typing, or as soon as you leave the box or press Close. Half-typed values are never sent, and nothing is sent if nothing changed. An aircraft you are not tracking still needs Track aircraft. Server deploy needed (web files); FDD for Windows needs no new build.
