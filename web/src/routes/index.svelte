@@ -42,6 +42,12 @@ const partners: { href: string; src: string; alt: string }[] = [
 
 onMount(() => {
     site.setTitle("Homepage");
+    // app.html starts the page invisible (opacity 0) so the layout can settle; every page has to bring it back
+    document.body.style.opacity = "0%";
+    setTimeout(() => {
+        document.body.style.animation = "0.2s ease-in 0s fadein";
+        document.body.style.opacity = "100%";
+    }, 100);
     // Someone who has asked their system for less motion gets the video paused (they can still press play)
     try {
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches && heroVideo) { heroVideo.pause(); heroPlaying = false; }
