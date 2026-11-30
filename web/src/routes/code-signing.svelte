@@ -11,7 +11,7 @@
   <div class="max-w-2xl w-full">
     <a href="/" class="underline text-sm opacity-80">&larr; Homepage</a>
     <h1 class="text-4xl font-bold mt-3 mb-1">vNAAATS - code signing policy</h1>
-    <div class="opacity-80 mb-6">Last updated 31 October 2026</div>
+    <div class="opacity-80 mb-6">Last updated 30 November 2026</div>
 
     <p class="p-4 mb-6 border-2 border-blue-10 bg-blue-3"><b>Status:</b> the FDD for Windows installer is being set up for free code signing. Until that is approved, the installer is not signed and Windows may show a "Windows protected your PC" notice (choose "More info" then "Run anyway"). This page describes how signing will work.</p>
 
@@ -31,6 +31,7 @@
 
     <h2 class="text-2xl font-bold mb-2">Privacy</h2>
     <p class="mb-6 opacity-90">This program will not transfer any information to other networking systems unless specifically requested by the user or the person installing or operating it. What the app and website do with data is described on the <a class="underline" href="/privacy">privacy and data handling</a> page.</p>
+    <p class="mb-6 opacity-90">To do its job the app connects only to: the vNAAATS server (vnaaats.com) for the plugin, the sector pack and the flight data display; GitHub for its own updates and downloads; and, if you have Discord open, your own Discord program for the "Playing vNAAATS" card. Each of these happens because you installed and are using the app.</p>
 
     <p class="text-sm opacity-80"><a class="underline" href="/">Back to vNAAATS</a></p>
   </div>
