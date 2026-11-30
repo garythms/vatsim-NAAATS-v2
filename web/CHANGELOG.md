@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.13.3 - 2026-11-30
+- Code signing page now says plainly that the installer is not signed, why, and how to check it is genuine (the SignPath application was not approved).
+
 ## 2.13.2 - 2026-11-30
 - Code signing page: lists what the app connects to; date updated.
 
