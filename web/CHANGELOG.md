@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.13.1 - 2026-11-30
+- Fix: the new home page showed only a blue screen (the page was left invisible).
+
 ## 2.13.0 - 2026-11-30
 - New home page: a darker, cleaner design with a "What is vNAAATS?" summary, the same content and links, and the "Pages" menu turned into footer links.
 
