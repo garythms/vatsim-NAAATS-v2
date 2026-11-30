@@ -1,10 +1,8 @@
 <script lang="ts">
 import { onMount } from "svelte";
- 
 import * as site from "../typescript/site";
 import StatusPill from "../props/status_pill.svelte";
 
-let pagesOpen: boolean = false;
 let heroVideo: HTMLVideoElement;
 let heroPlaying: boolean = true;
 function toggleHero() {
@@ -24,208 +22,146 @@ const pages: { href: string; label: string }[] = [
     { href: "/code-signing", label: "Code signing" },
     { href: "/privacy", label: "Privacy" },
 ];
+const features: { href: string; title: string; text: string; icon: string; external?: boolean }[] = [
+    { href: "https://github.com/garythms/vatsim-NAAATS-v2", external: true, title: "Oceanic EuroScope Plugin", text: "Oceanic clearances, track and route tools inside EuroScope.", icon: "M12 3v18M3 12h18M6 6l12 12M18 6L6 18" },
+    { href: "/tablet", title: "Tablet or iPad use", text: "Watch how to put the Flight Data Display on a tablet or iPad, from FDD for Windows.", icon: "M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2" },
+    { href: "/windows", title: "FDD for Windows", text: "The recommended way on Windows: one installer, and plugin updates and setup look after themselves.", icon: "M3 4h8v8H3zM13 4h8v8h-8zM3 14h8v6H3zM13 14h8v6h-8z" },
+    { href: "/guide", title: "VACS Call Alerts", text: "A headphones button that flashes when VACS is calling you.", icon: "M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H4zM17 15h3v5h-3z" },
+    { href: "/manual", title: "Dedicated Network & API", text: "Our own server keeps every controller on the same data.", icon: "M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01" },
+    { href: "/training", title: "Oceanic Training", text: "Trainee video, how-to videos and a checklist for your first session.", icon: "M8 5v14l11-7z" },
+    { href: "/manual", title: "Dedicated CPDLC Interaction", text: "Message pilots from the FDD. Auto RCL reminders ask first.", icon: "M4 4h16v12H9l-5 4z" },
+    { href: "/manual#nattrak", title: "natTrak and CPDLC Oceanic Requests for Clearances (RCLs)", text: "Requests from natTrak and CPDLC show on the strip with an RCL REQ badge, and the cleared status is on the aircraft menu.", icon: "M9 4h6l1 2h3v14H5V6h3zM9 13l2 2 4-4" },
+    { href: "/manual#topbar", title: "TrackAudio", text: "A green box on the strip shows who is transmitting and fades after 5 seconds. Two aircraft can show at once.", icon: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4" },
+];
+const partners: { href: string; src: string; alt: string }[] = [
+    { href: "https://vatsim.net/", src: "/VATSIM_Logo_No_Tagline.png", alt: "VATSIM" },
+    { href: "https://ganderoceanic.net/", src: "/ZQO_BANNER_TRANSPARENTWHITE.png", alt: "Gander Oceanic" },
+    { href: "https://vatcan.ca/", src: "/vatcanlogowhite.png", alt: "VATCAN" },
+    { href: "https://vatsim.uk/", src: "/vatsimuk_whiteblue.png", alt: "VATSIM UK" },
+];
 
-onMount(async () => {
+onMount(() => {
     site.setTitle("Homepage");
     // Someone who has asked their system for less motion gets the video paused (they can still press play)
     try {
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches && heroVideo) { heroVideo.pause(); heroPlaying = false; }
     } catch (e) { /* ignore */ }
-    document.body.style.opacity = "0%";
-
-    // Called 300ms after mount
-    setTimeout(() => {
-        // Do this to hide the messy content organisation that happens at first load
-        document.body.style.animation = "0.2s ease-in 0s fadein";
-        document.body.style.opacity = "100%";
-
-        //
-        document.getElementById("logo")!.style.animation = "0.8s linear 0s translateFromLeft normal";
-        document.getElementById("logo-text")!.style.animation = "0.8s linear 0s translateFromRight normal";
-        document.getElementById("learn-more")!.style.animation = "0.8s ease-in 0s fadein";
-	},300);
-    
 });
-  
 </script>
 
-<div class="h-screen scrollbar-none overflow-x-hidden" id="topDiv">
-    <div class="relative flex flex-col items-center justify-center h-full backdrop-filter" style="background-image: url(/banner.jpg); overflow-hidden;">
+<style>
+    .hbtn { transition: transform 0.2s; }
+    .hbtn:hover { transform: translateY(-2px); }
+    .fcard { transition: transform 0.2s, border-color 0.2s; }
+    .fcard:hover { transform: translateY(-3px); border-color: #4DB2FF; }
+    .hlink:hover { color: #4DB2FF; }
+</style>
+
+<div class="h-screen scrollbar-none overflow-x-hidden font-web" id="topDiv" style="background:#0B1B30;color:#E8F0FA;">
+    <!-- top bar -->
+    <div class="flex flex-wrap items-center justify-between gap-4 px-6 md:px-16 py-5" style="border-bottom:1px solid #1F3A5C;">
+        <a href="/" class="font-bitmap text-2xl tracking-wider select-none">v<span style="color:#4DB2FF;">NAAATS</span></a>
+        <nav class="flex flex-wrap items-center gap-x-7 gap-y-2 text-base font-semibold">
+            <a class="hlink" href="/windows">FDD for Windows</a>
+            <a class="hlink" href="/manual">Manual</a>
+            <a class="hlink" href="/videos">Videos</a>
+            <a class="hlink" href="/training">Training</a>
+            <a class="hlink" href="/status">Status</a>
+            <a class="hbtn rounded px-5 py-2 font-bold" href="/access" style="background:#4DB2FF;color:#04111F;">Get access</a>
+        </nav>
+    </div>
+
+    <!-- hero -->
+    <div class="relative flex flex-wrap items-center gap-14 px-6 md:px-16 pt-24 pb-16" style="background:radial-gradient(ellipse at 80% 0%,#173558 0%,#0B1B30 60%);">
         <StatusPill />
-        <div class="flex flex-col items-center justify-center h-1/3">
+        <div class="flex flex-col gap-6" style="flex:1 1 460px;min-width:0;">
+            <h1 class="font-bitmap tracking-wide" style="font-size:clamp(2.2rem,4.4vw,3.75rem);line-height:1.08;">The Virtual North Atlantic Advanced Air Traffic System</h1>
+            <p style="font-size:1.25rem;line-height:1.55;color:#B7C9DE;max-width:36rem;">FDD for Windows: the One Fits All Program. Flight strips, natTrak, CPDLC, VACS and audio in a single window.</p>
+            <div class="flex flex-wrap gap-4 mt-2">
+                <a class="hbtn rounded px-7 py-3 font-bold text-lg" href="/windows" style="background:#4DB2FF;color:#04111F;">FDD for Windows</a>
+                <a class="hbtn rounded px-7 py-3 font-bold text-lg" href="/access" style="border:2px solid #4DB2FF;">Get access</a>
+                <a class="hbtn rounded px-7 py-3 font-bold text-lg" href="/download" style="border:2px solid #2B4A70;">Downloads</a>
+            </div>
+            <div class="text-sm" style="color:#9FB4CC;">Version 2 &ndash; Modernised by Gary Thomas</div>
         </div>
-        <div class="flex flex-col items-center justify-start h-1/3">
-            <img src="/vNAAATS.png" class="overflow-hidden select-none" id="logo" width="80%" alt="Logo">
-            <div class="text-white font-bitmap text-3xl pt-4 select-none" id="logo-text">
-                The Virtual North Atlantic Advanced Air Traffic System
+        <div style="flex:1 1 520px;min-width:0;">
+            <div class="relative overflow-hidden rounded-lg" style="border:1px solid #2B4A70;box-shadow:0 24px 60px rgba(0,0,0,0.45);background:#0F2542;">
+                <video bind:this={heroVideo} src="/vNAAATS-hero.mp4" poster="/vNAAATS-hero-poster.jpg" class="block w-full" style="aspect-ratio: 16 / 9;" autoplay muted loop playsinline preload="metadata" aria-label="A short video showing the vNAAATS flight data display in use"></video>
+                <button type="button" on:click={toggleHero} class="absolute right-3 bottom-3 px-3 py-1 text-sm font-bold rounded bg-blue-1 bg-opacity-80 border border-blue-10 hover:bg-blue-5" aria-label={heroPlaying ? "Pause the video" : "Play the video"}>
+                    {heroPlaying ? "Pause" : "Play"}
+                </button>
             </div>
-            <div class="text-white font-bitmap text-2xl pt-2 select-none opacity-90" id="version-credit">
-                Version 2 &ndash; Modernised by Gary Thomas
+        </div>
+    </div>
+
+    <!-- what is vNAAATS -->
+    <div class="px-6 md:px-16 pt-20 pb-16">
+        <div class="flex flex-wrap gap-12 mx-auto" style="max-width:1100px;">
+            <div style="flex:1 1 440px;min-width:0;">
+                <div class="text-sm tracking-widest uppercase mb-3" style="color:#4DB2FF;">What is vNAAATS?</div>
+                <h2 class="font-bitmap tracking-wide mb-5" style="font-size:clamp(1.8rem,3vw,2.4rem);line-height:1.15;">The flight data display for oceanic control on VATSIM</h2>
+                <p class="mb-4" style="font-size:1.125rem;line-height:1.65;color:#B7C9DE;">vNAAATS is a simulation of the North Atlantic Advanced Air Traffic System, used by controllers to manage oceanic traffic across the North Atlantic on the VATSIM network.</p>
+                <p style="font-size:1.125rem;line-height:1.65;color:#B7C9DE;">Version 2 brings it up to date: a modern display, its own server, and one Windows app that sets everything up.</p>
             </div>
-            <div class="flex flex-row justify-center mt-10">
-                <a href="/windows" class="border-2 rounded px-4 py-2 hover:cursor-pointer scale-100 bg-blue-5 bg-opacity-100 transition duration-500 
-                hover:scale-110 hover:bg-opacity-100 font-bitmap font-normal tracking-wider text-lg">
-                    FDD for Windows
+            <div class="flex flex-col gap-4" style="flex:1 1 440px;min-width:0;">
+                <div class="rounded-lg p-5" style="background:#122843;border:1px solid #24405F;"><div class="font-bold text-lg mb-1">Flight strips and tracks</div><div style="color:#A9BED6;line-height:1.55;">See your aircraft, the NAT tracks and their clearances in one display.</div></div>
+                <div class="rounded-lg p-5" style="background:#122843;border:1px solid #24405F;"><div class="font-bold text-lg mb-1">Linked to EuroScope</div><div style="color:#A9BED6;line-height:1.55;">The plugin keeps the display and EuroScope in step, and our server keeps every controller on the same data.</div></div>
+                <div class="rounded-lg p-5" style="background:#122843;border:1px solid #24405F;"><div class="font-bold text-lg mb-1">Clearances and comms</div><div style="color:#A9BED6;line-height:1.55;">natTrak, CPDLC, VACS and audio all work from the same window.</div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- see it in action -->
+    <div class="px-6 md:px-16 py-16" id="see-it" style="background:#0F2238;border-top:1px solid #1F3A5C;border-bottom:1px solid #1F3A5C;">
+        <div class="flex flex-wrap items-center justify-between gap-8 mx-auto" style="max-width:1100px;">
+            <div style="flex:1 1 420px;min-width:0;">
+                <h2 class="font-bitmap tracking-wide mb-3" style="font-size:clamp(1.8rem,3vw,2.3rem);">See it in action</h2>
+                <p style="font-size:1.125rem;line-height:1.55;color:#B7C9DE;">Revolutionising North Atlantic ATC on the VATSIM Network.</p>
+            </div>
+            <div class="flex flex-wrap gap-4">
+                <a class="hbtn rounded px-6 py-3 font-bold" href="/access" style="background:#4DB2FF;color:#04111F;">Get access</a>
+                <a class="hbtn rounded px-6 py-3 font-bold" href="/windows" style="border:2px solid #2B4A70;">Download for Windows</a>
+                <a class="hbtn rounded px-6 py-3 font-bold" href="/videos" style="border:2px solid #2B4A70;">More videos</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- features -->
+    <div class="px-6 md:px-16 pt-20 pb-10">
+        <h2 class="font-bitmap tracking-wide text-center mb-2" style="font-size:clamp(1.8rem,3vw,2.4rem);">Features &amp; Toolsets</h2>
+        <p class="text-center mx-auto mb-12" style="max-width:38rem;font-size:1.0625rem;color:#9FB4CC;">Everything a North Atlantic controller needs, in one display.</p>
+        <div class="flex flex-wrap gap-6 mx-auto" style="max-width:1280px;">
+            {#each features as f}
+                <a class="fcard flex flex-col gap-3 rounded-lg p-6" href={f.href} target={f.external ? "_blank" : undefined} rel={f.external ? "noopener" : undefined} style="flex:1 1 340px;min-width:0;background:#122843;border:1px solid #24405F;">
+                    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#4DB2FF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={f.icon} /></svg>
+                    <div class="font-bold text-xl" style="line-height:1.25;">{f.title}</div>
+                    <div style="font-size:0.9375rem;line-height:1.55;color:#A9BED6;">{f.text}</div>
                 </a>
-                <a href="/access" class="border-2 rounded px-4 py-2 ml-4 hover:cursor-pointer scale-100 bg-blue-5 bg-opacity-0 transition duration-500 
-                hover:scale-110 hover:bg-opacity-100 font-bitmap font-normal tracking-wider text-lg">
-                    Get access
-                </a>
-                <a href="/download" class="border-2 rounded px-4 py-2 ml-4 hover:cursor-pointer scale-100 bg-blue-5 bg-opacity-0 transition duration-500 
-                hover:scale-110 hover:bg-opacity-100 font-bitmap font-normal tracking-wider text-lg">
-                    Downloads
-                </a>
-                <div class="relative ml-4">
-                    <button type="button" aria-haspopup="true" aria-expanded={pagesOpen} on:click={() => (pagesOpen = !pagesOpen)} on:keydown={(e) => { if (e.key === "Escape") pagesOpen = false; }}
-                    class="border-2 rounded px-4 py-2 hover:cursor-pointer scale-100 bg-blue-5 bg-opacity-0 transition duration-500 hover:scale-110 hover:bg-opacity-100 font-bitmap font-normal tracking-wider text-lg">
-                        Pages &#9662;
-                    </button>
-                    {#if pagesOpen}
-                        <div class="absolute right-0 mt-2 w-56 z-50 text-left bg-blue-1 border-2 rounded shadow-5xl font-bitmap text-lg">
-                            {#each pages as pg}
-                                <a href={pg.href} class="block px-4 py-2 hover:bg-blue-5">{pg.label}</a>
-                            {/each}
-                        </div>
-                    {/if}
-                </div>
-            </div>
-        </div>
-        <div class="flex flex-col justify-end items-center h-1/3 font-bitmap font-normal text-2xl">
-            <div class="pt-10 select-none" id="learn-more">
-                Learn more
-            </div>
-            <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" 
-            class="mb-8 fill-current opacity-10 text-white animate-pulse scale-110 select-none" version="1.1" width="75" height="75" viewBox="0 0 24 24">
-            <path d="M7,10L12,15L17,10H7Z" />
-        </svg>
+            {/each}
         </div>
     </div>
-    <div class="flex flex-col items-center bg-blue-0 px-6 py-14 font-web" id="see-it">
-        <div class="text-center 2xl:text-5xl xl:text-4xl text-3xl font-bitmap font-semibold tracking-wider select-none">
-            See it in action
-        </div>
-        <div class="mt-3 mb-8 text-center text-xl opacity-80 max-w-3xl">FDD for Windows: the One Fits All Program. Flight strips, natTrak, CPDLC, VACS and audio in a single window.</div>
-        <div class="relative w-full max-w-5xl border-2 border-blue-10 rounded shadow-5xl overflow-hidden bg-blue-1">
-            <video bind:this={heroVideo} src="/vNAAATS-hero.mp4" poster="/vNAAATS-hero-poster.jpg" class="block w-full" style="aspect-ratio: 16 / 9;" autoplay muted loop playsinline preload="metadata" aria-label="A short tour of FDD for Windows"></video>
-            <button type="button" on:click={toggleHero} class="absolute right-3 bottom-3 px-3 py-1 text-sm font-bold rounded bg-blue-1 bg-opacity-80 border border-blue-10 hover:bg-blue-5" aria-label={heroPlaying ? "Pause the video" : "Play the video"}>
-                {heroPlaying ? "Pause" : "Play"}
-            </button>
-        </div>
-        <div class="flex flex-row flex-wrap justify-center gap-4 mt-8 font-bitmap tracking-wider text-lg">
-            <a href="/access" class="border-2 rounded px-5 py-2 bg-blue-5 transition duration-500 hover:scale-105">Get access</a>
-            <a href="/windows" class="border-2 rounded px-5 py-2 transition duration-500 hover:scale-105 hover:bg-blue-5">Download for Windows</a>
-            <a href="/videos" class="border-2 rounded px-5 py-2 transition duration-500 hover:scale-105 hover:bg-blue-5">More videos</a>
-        </div>
-    </div>
-    <div class="flex flex-col h-1/2 justify-evenly overflow-hidden bg-blue-1" >
-        <div class="px-12 2xl:pt-8 xl:pt-14 2xl:pb-2 xl:pb-0 text-center 2xl:text-5xl xl:text-4xl font-bitmap font-semibold tracking-wider select-none">
-            Revolutionising North Atlantic ATC on the VATSIM Network.
-        </div>
-        <div class="shadow-5xl p-6 mx-10 2xl:mt-18 xl:mt-6 2xl:mb-10 xl:mb-16" style="background-color: #152C48; border-color: #152C48;">
-            <div class="px-12 pt-4 text-center text-3xl font-web font-bold select-none">
-                Proudly supported by:
-            </div>
-            <div class="flex flex-row justify-evenly">
-                <div class="flex flex-row justify-center w-1/4">
-                    <a href="https://vatsim.net/" class="flex items-center overflow-hidden scale-70 object-contain transition duration-500 hover:scale-80">
-                        <img src="/VATSIM_Logo_No_Tagline.png" alt="VATSIM">
+
+    <!-- supported by -->
+    <div class="px-6 md:px-16 pt-10 pb-16">
+        <div class="mx-auto text-center" style="max-width:1100px;">
+            <div class="text-sm tracking-widest uppercase mb-6" style="color:#9FB4CC;">Proudly supported by</div>
+            <div class="flex flex-wrap justify-center gap-5">
+                {#each partners as p}
+                    <a href={p.href} class="flex items-center justify-center rounded-lg p-5 transition duration-500 hover:scale-105" style="flex:1 1 200px;max-width:240px;background:#0F2238;border:1px solid #24405F;height:110px;">
+                        <img src={p.src} alt={p.alt} class="max-h-full max-w-full object-contain">
                     </a>
-                </div>
-                <div class="flex flex-row justify-center w-1/4">
-                    <a href="https://ganderoceanic.net/" class="flex items-center overflow-hidden scale-70 object-contain transition duration-500 hover:scale-80">
-                        <img src="/ZQO_BANNER_TRANSPARENTWHITE.png"  alt="ZQO">
-                    </a>
-                </div>
-                <div class="flex flex-row justify-center w-1/4">
-                    <a href="https://vatcan.ca/" class="flex items-top overflow-hidden scale-70 object-contain transition duration-500 hover:scale-80">
-                        <img src="/vatcanlogowhite.png" alt="VATCAN">
-                    </a>
-                </div>
-                <div class="flex flex-row justify-end w-1/4">
-                    <a href="https://vatsim.uk/" class="flex items-center overflow-hidden scale-70 object-contain transition duration-500 hover:scale-80">
-                        <img src="/vatsimuk_whiteblue.png" alt="VATUK">
-                    </a>
-                </div>
+                {/each}
             </div>
         </div>
     </div>
-    <div class="flex flex-col justify-start shadow-5xl pb-6" style="background-color: #1A3351; min-height: 50%;">
-        <div class="flex flex-row justify-center w-full">
-            <div class="py-8 px-12 text-center 2xl:text-5xl xl:text-4xl font-bitmap font-semibold tracking-widest select-none">
-                Features &amp; Toolsets
-            </div>
+
+    <!-- footer -->
+    <div class="px-6 md:px-16 py-10 text-sm" style="background:#08152A;border-top:1px solid #1F3A5C;line-height:1.7;color:#9FB4CC;">
+        <div class="flex flex-wrap gap-x-6 gap-y-2 mb-5 text-base">
+            {#each pages as pg}<a class="hlink" href={pg.href}>{pg.label}</a>{/each}
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 w-11/12 max-w-7xl mx-auto py-4 font-web font-bold">
-            <a href="https://github.com/garythms/vatsim-NAAATS-v2" target="_blank" rel="noopener" class="flex justify-center items-stretch scale-100 transition duration-500 hover:scale-105">
-                <div class="flex flex-col justify-center items-center w-full p-5 min-h-56 text-center shadow-5xl bg-blue-1 border-2 border-blue-1 rounded">
-                    <div class="2xl:text-3xl xl:text-2xl">Oceanic EuroScope Plugin</div>
-                    <svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="90" height="90" viewBox="0 0 24 24" class="py-4 fill-current text-white" aria-hidden="true"><path d="M19.07,4.93L17.66,6.34C19.1,7.79 20,9.79 20,12A8,8 0 0,1 12,20A8,8 0 0,1 4,12C4,7.92 7.05,4.56 11,4.07V6.09C8.16,6.57 6,9.03 6,12A6,6 0 0,0 12,18A6,6 0 0,0 18,12C18,10.34 17.33,8.84 16.24,7.76L14.83,9.17C15.55,9.9 16,10.9 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12C8,10.14 9.28,8.59 11,8.14V10.28C10.4,10.63 10,11.26 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12C14,11.26 13.6,10.62 13,10.28V2H12A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12C22,9.24 20.88,6.74 19.07,4.93Z" /></svg>
-                    <div class="font-normal text-base opacity-80">Oceanic clearances, track and route tools inside EuroScope.</div>
-                </div>
-            </a>
-            <a href="/tablet" class="flex justify-center items-stretch scale-100 transition duration-500 hover:scale-105">
-                <div class="flex flex-col justify-center items-center w-full p-5 min-h-56 text-center shadow-5xl bg-blue-1 border-2 border-blue-1 rounded">
-                    <div class="2xl:text-3xl xl:text-2xl">Tablet or iPad use</div>
-                    <svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="90" height="90" viewBox="0 0 24 24" class="py-4 fill-current text-white" aria-hidden="true"><path d="M19 12V13.5C21.21 13.5 23 15.29 23 17.5C23 18.32 22.76 19.08 22.33 19.71L21.24 18.62C21.41 18.28 21.5 17.9 21.5 17.5C21.5 16.12 20.38 15 19 15V16.5L16.75 14.25L19 12M19 23V21.5C16.79 21.5 15 19.71 15 17.5C15 16.68 15.25 15.92 15.67 15.29L16.76 16.38C16.59 16.72 16.5 17.1 16.5 17.5C16.5 18.88 17.62 20 19 20V18.5L21.25 20.75L19 23M4 3H18C19.11 3 20 3.9 20 5V11L19.5 11C17.66 11 16 11.77 14.81 13H12V17H13L13 17.5C13 18 13.06 18.5 13.17 19H4C2.9 19 2 18.11 2 17V5C2 3.9 2.9 3 4 3M4 7V11H10V7H4M12 7V11H18V7H12M4 13V17H10V13H4Z" /></svg>
-                    <div class="font-normal text-base opacity-80">Watch how to put the Flight Data Display on a tablet or iPad, from FDD for Windows.</div>
-                </div>
-            </a>
-            <a href="/windows" class="flex justify-center items-stretch scale-100 transition duration-500 hover:scale-105">
-                <div class="flex flex-col justify-center items-center w-full p-5 min-h-56 text-center shadow-5xl bg-blue-1 border-2 border-blue-1 rounded">
-                    <div class="2xl:text-3xl xl:text-2xl">FDD for Windows</div>
-                    <svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="90" height="90" viewBox="0 0 24 24" class="py-4 fill-current text-white" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z" /></svg>
-                    <div class="font-normal text-base opacity-80">The recommended way on Windows: one installer, and plugin updates and setup look after themselves.</div>
-                </div>
-            </a>
-            <a href="/guide" class="flex justify-center items-stretch scale-100 transition duration-500 hover:scale-105">
-                <div class="flex flex-col justify-center items-center w-full p-5 min-h-56 text-center shadow-5xl bg-blue-1 border-2 border-blue-1 rounded">
-                    <div class="2xl:text-3xl xl:text-2xl">VACS Call Alerts</div>
-                    <svg xmlns="http://www.w3.org/2000/svg" width="90" height="90" viewBox="0 0 24 24" fill="none" stroke="#7fe0a2" stroke-width="1.6" class="my-4" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3" /><rect x="3" y="14" width="4" height="6" rx="1.5" /><rect x="17" y="14" width="4" height="6" rx="1.5" /></svg>
-                    <div class="font-normal text-base opacity-80">A headphones button that flashes when VACS is calling you.</div>
-                </div>
-            </a>
-            <a href="/manual" class="flex justify-center items-stretch scale-100 transition duration-500 hover:scale-105">
-                <div class="flex flex-col justify-center items-center w-full p-5 min-h-56 text-center shadow-5xl bg-blue-1 border-2 border-blue-1 rounded">
-                    <div class="2xl:text-3xl xl:text-2xl">Dedicated Network &amp; API</div>
-                    <svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="90" height="90" viewBox="0 0 24 24" class="py-4 fill-current text-white" aria-hidden="true"><path d="M10,2C8.89,2 8,2.89 8,4V7C8,8.11 8.89,9 10,9H11V11H2V13H6V15H5C3.89,15 3,15.89 3,17V20C3,21.11 3.89,22 5,22H9C10.11,22 11,21.11 11,20V17C11,15.89 10.11,15 9,15H8V13H16V15H15C13.89,15 13,15.89 13,17V20C13,21.11 13.89,22 15,22H19C20.11,22 21,21.11 21,20V17C21,15.89 20.11,15 19,15H18V13H22V11H13V9H14C15.11,9 16,8.11 16,7V4C16,2.89 15.11,2 14,2H10M10,4H14V7H10V4M5,17H9V20H5V17M15,17H19V20H15V17Z" /></svg>
-                    <div class="font-normal text-base opacity-80">Our own server keeps every controller on the same data.</div>
-                </div>
-            </a>
-            <a href="/training" class="flex justify-center items-stretch scale-100 transition duration-500 hover:scale-105">
-                <div class="flex flex-col justify-center items-center w-full p-5 min-h-56 text-center shadow-5xl bg-blue-1 border-2 border-blue-1 rounded">
-                    <div class="2xl:text-3xl xl:text-2xl">Oceanic Training</div>
-                    <svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="90" height="90" viewBox="0 0 24 24" class="py-4 fill-current text-white" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
-                    <div class="font-normal text-base opacity-80">Trainee video, how-to videos and a checklist for your first session.</div>
-                </div>
-            </a>
-            <a href="/manual" class="flex justify-center items-stretch scale-100 transition duration-500 hover:scale-105">
-                <div class="flex flex-col justify-center items-center w-full p-5 min-h-56 text-center shadow-5xl bg-blue-1 border-2 border-blue-1 rounded">
-                    <div class="2xl:text-3xl xl:text-2xl">Dedicated CPDLC Interaction</div>
-                    <svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="90" height="90" viewBox="0 0 24 24" class="py-4 fill-current text-white" aria-hidden="true"><path d="M20,2H4A2,2 0 0,0 2,4V22L6,18H20A2,2 0 0,0 22,16V4A2,2 0 0,0 20,2M6,9H18V11H6M14,14H6V12H14M18,8H6V6H18" /></svg>
-                    <div class="font-normal text-base opacity-80">Message pilots from the FDD. Auto RCL reminders ask first.</div>
-                </div>
-            </a>
-            <a href="/manual#nattrak" class="flex justify-center items-stretch scale-100 transition duration-500 hover:scale-105">
-                <div class="flex flex-col justify-center items-center w-full p-5 min-h-56 text-center shadow-5xl bg-blue-1 border-2 border-blue-1 rounded">
-                    <div class="2xl:text-3xl xl:text-2xl">natTrak and CPDLC Oceanic Requests for Clearances (RCLs)</div>
-                    <svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="90" height="90" viewBox="0 0 24 24" class="py-4 fill-current text-white" aria-hidden="true"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1s-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm-2 14l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" /></svg>
-                    <div class="font-normal text-base opacity-80">Requests from natTrak and CPDLC show on the strip with an RCL REQ badge, and the cleared status is on the aircraft menu.</div>
-                </div>
-            </a>
-            <a href="/manual#topbar" class="flex justify-center items-stretch scale-100 transition duration-500 hover:scale-105">
-                <div class="flex flex-col justify-center items-center w-full p-5 min-h-56 text-center shadow-5xl bg-blue-1 border-2 border-blue-1 rounded">
-                    <div class="2xl:text-3xl xl:text-2xl">TrackAudio</div>
-                    <svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="90" height="90" viewBox="0 0 24 24" class="py-4 fill-current text-white" aria-hidden="true"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z" /></svg>
-                    <div class="font-normal text-base opacity-80">A green box on the strip shows who is transmitting and fades after 5 seconds. Two aircraft can show at once.</div>
-                </div>
-            </a>
-        </div>
-    </div>
-    <div class="flex flex-row h-1/14 justify-evenly items-center font-web font-semibold overflow-hidden bg-blue-0" >
-        <div class="tracking-wide text-center">
-            Copyright © Andrew Ogden 2020-2021 (original vNAAATS). Version 2 © Gary Thomas 2026. FOR FLIGHT SIMULATION ONLY. NOT TO BE USED FOR REAL WORLD NAVIGATION.
-            <br />Independent community project, not run or endorsed by VATSIM. <a href="/privacy" class="underline">Privacy and data handling</a>. <a href="/code-signing" class="underline">Code signing policy</a>.
-            <br />Learn more about the VATSIM network <a href="https://vatsim.net" class="underline">here</a>.
-        </div>
+        <div>Copyright © Andrew Ogden 2020-2021 (original vNAAATS). Version 2 © Gary Thomas 2026. FOR FLIGHT SIMULATION ONLY. NOT TO BE USED FOR REAL WORLD NAVIGATION.</div>
+        <div>Independent community project, not run or endorsed by VATSIM. <a href="/privacy" class="underline">Privacy and data handling</a>. <a href="/code-signing" class="underline">Code signing policy</a>.</div>
+        <div>Learn more about the VATSIM network <a href="https://vatsim.net" class="underline">here</a>.</div>
     </div>
 </div>
