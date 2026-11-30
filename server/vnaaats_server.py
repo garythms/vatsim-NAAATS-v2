@@ -2277,13 +2277,19 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._send(502, {"error": str(e)})
                     # A climb / descent / maintain clearance moves the strip (and, through the plugin, the radar tag) to the new level
                     fl = cpdlc_mod.level_clearance(msg.get("text", ""))
-                    if fl:
+                    mc = cpdlc_mod.mach_clearance(msg.get("text", ""))
+                    if fl or mc:
                         cs = str(msg.get("callsign") or body.get("callsign", "")).strip().upper()
                         base = None
                         if network and not store.get(cs):
                             base = next((f for f in network.all() if f.get("callsign") == cs), None)
-                        if store.edit(cs, {"assignedLevel": fl}, ("%s (%s)" % (sess["position"], sess["name"]))[:60], base):
-                            msg = dict(msg, levelSet=fl)
+                        changes = {}
+                        if fl:
+                            changes["assignedLevel"] = fl
+                        if mc:
+                            changes["assignedMach"] = mc
+                        if store.edit(cs, changes, ("%s (%s)" % (sess["position"], sess["name"]))[:60], base):
+                            msg = dict(msg, **({"levelSet": fl} if fl else {}), **({"machSet": mc} if mc else {}))
                     return self._send(200, msg)
                 if p == "/settings":
                     sess = self._session()

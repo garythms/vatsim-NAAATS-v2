@@ -125,7 +125,7 @@
 
   onMount(() => { timer = setInterval(refresh, 3000); });
   onDestroy(() => clearInterval(timer));
-  $: if ($cpdlcOpen && shown) { messages = []; totalMsgs = 0; replyTo = null; lvlVerb = null; lvlPick = 0; refresh(); }
+  $: if ($cpdlcOpen && shown) { messages = []; totalMsgs = 0; replyTo = null; lvlVerb = null; lvlPick = 0; spdVerb = null; spdPick = 0; refresh(); }
 
   // --- clearance requests: prepare in natTrak, then send the answer to the pilot (always previewed, never automatic)
   let dlg: { r: cp.RclRequest; kind: "clx" | "processed" | "refused"; msgs: string[]; err: string; busy: boolean; telex?: boolean } | null = null;
@@ -155,7 +155,7 @@
     if (err) { sendOk = false; sendMsg = err; setTimeout(() => (sendMsg = ""), 8000); } else cpdlcOpen.set(false);
   }
   function pick(callsign: string): void { cpdlcPick.set(callsign); cp.clearAttention(callsign); }
-  function useTemplate(t: { text: string; ra: string }): void { text = t.text; ra = t.ra; lvlVerb = null; }
+  function useTemplate(t: { text: string; ra: string }): void { text = t.text; ra = t.ra; lvlVerb = null; spdVerb = null; }
   // Level messages: pick the verb (climb / descend / maintain / expect climb), then the flight level; the message is filled in for you.
   const LEVELS: number[] = [300, 310, 320, 330, 340, 350, 360, 370, 380, 390, 400, 410];
   let lvlVerb: { label: string; text: string; ra: string } | null = null;
@@ -163,7 +163,7 @@
   const LEVEL_LABELS = ["Climb and maintain", "Descend and maintain", "Maintain level", "Expect climb"];
   const LEVEL_SHORT: Record<string, string> = { "Climb and maintain": "Climb", "Descend and maintain": "Descend", "Maintain level": "Maintain", "Expect climb": "Expect climb" };
   function pickVerb(t: { label: string; text: string; ra: string }): void {
-    lvlVerb = t; ra = t.ra; replyTo = null;
+    lvlVerb = t; spdVerb = null; ra = t.ra; replyTo = null;
     text = lvlPick ? t.text.replace(/@FL\d+@/, "@FL" + lvlPick + "@") : t.text.replace(/@FL\d+@/, "").trimEnd() + " ";
   }
   const AKEY = "vnaaats.cpdlcSendOnClick";
@@ -174,6 +174,22 @@
     if (!lvlVerb || busy) return;
     lvlPick = fl;
     text = lvlVerb.text.replace(/@FL\d+@/, "@FL" + fl + "@");
+    if (sendOnClick) send();
+  }
+  // Speed messages: pick Change or Maintain, then the Mach number
+  const MACHS: number[] = [76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88];
+  const SPEED_LABELS = ["Change speed", "Maintain speed", "Maintain present speed", "Resume normal speed"];
+  let spdVerb: { label: string; text: string; ra: string } | null = null;
+  let spdPick: number = 0;
+  function pickSpeedVerb(t: { label: string; text: string; ra: string }): void {
+    if (!/@M\.\d+@/.test(t.text)) { useTemplate(t); spdVerb = null; return; }          // present / normal speed need no number
+    spdVerb = t; lvlVerb = null; ra = t.ra; replyTo = null;
+    text = spdPick ? t.text.replace(/@M\.\d+@/, "@M." + spdPick + "@") : t.text.replace(/@M\.\d+@/, "").trimEnd() + " ";
+  }
+  function pickMach(m: number): void {
+    if (!spdVerb || busy) return;
+    spdPick = m;
+    text = spdVerb.text.replace(/@M\.\d+@/, "@M." + m + "@");
     if (sendOnClick) send();
   }
   function answer(m: cp.CpdlcMessage, t: { text: string; ra: string }): void { replyTo = m; text = t.text; ra = t.ra; }
@@ -200,7 +216,8 @@
     const err = await cp.sendUplink(target, text, ra, replyTo ? replyTo.min : null);
     busy = false;
     sendOk = err === "";
-    sendMsg = err === "" ? (lm ? "Sent - level on the strip and radar tag is now FL" + parseInt(lm[1], 10) : "Sent") : err;
+    const sm = /^\s*(?:CHANGE\s+SPEED\s+TO|ADJUST\s+SPEED\s+TO|MAINTAIN)\s+@?M\s?\.?0?\.?(\d{2})@?(?!\d)(?!\s+(?:AT|WHEN|AFTER|BEFORE)\b)/i.exec(text.trim());
+    sendMsg = err === "" ? (lm ? "Sent - level on the strip and radar tag is now FL" + parseInt(lm[1], 10) : sm ? "Sent - Mach on the strip is now M." + sm[1] : "Sent") : err;
     if (err === "") { text = ""; replyTo = null; lvlVerb = null; lvlPick = 0; refresh(); }
     setTimeout(() => (sendMsg = ""), 5000);
   }
@@ -227,6 +244,7 @@
   // Ready-made messages in groups
   const GROUPS: { name: string; labels: string[] }[] = [
     { name: "Level", labels: ["Climb and maintain", "Descend and maintain", "Maintain level", "Expect climb"] },
+    { name: "Speed", labels: SPEED_LABELS },
     { name: "Contact / squawk", labels: ["Contact", "Squawk"] },
     { name: "Replies", labels: ["Standby", "Roger", "Unable", "Affirm", "Negative"] },
   ];
@@ -487,12 +505,25 @@
                       {#each g.items as t}
                         <button class="px-2 py-0.5 text-xs border {lvlVerb?.label === t.label ? 'bg-blue-10 text-black font-bold border-blue-10' : 'bg-blue-3 border-blue-6 hover:bg-blue-4'}" on:click={() => pickVerb(t)}>{LEVEL_SHORT[t.label] ?? t.label}</button>
                       {/each}
+                    {:else if g.name === "Speed"}
+                      {#each g.items as t}
+                        <button class="px-2 py-0.5 text-xs border {spdVerb?.label === t.label ? 'bg-blue-10 text-black font-bold border-blue-10' : 'bg-blue-3 border-blue-6 hover:bg-blue-4'}" on:click={() => pickSpeedVerb(t)}>{t.label}</button>
+                      {/each}
                     {:else}
                       {#each g.items as t}
                         <button class="px-2 py-0.5 text-xs bg-blue-3 border border-blue-6 hover:bg-blue-4" on:click={() => useTemplate(t)}>{t.label}</button>
                       {/each}
                     {/if}
                   </div>
+                  {#if g.name === "Speed"}
+                    <div class="flex flex-row flex-wrap items-center gap-1 pl-24">
+                      {#each MACHS as m}
+                        <button class="w-11 py-0.5 text-xs font-bold border {spdPick === m && spdVerb ? 'bg-yellow-300 text-black border-yellow-300' : 'bg-blue-2 border-blue-6 hover:bg-blue-4'} disabled:opacity-40 disabled:hover:bg-blue-2" disabled={!spdVerb}
+                          title={spdVerb ? "M." + m : "Pick Change speed or Maintain speed first"} on:click={() => pickMach(m)}>.{m}</button>
+                      {/each}
+                      {#if !spdVerb}<span class="text-xs opacity-60 ml-1">Pick Change or Maintain speed first, then a Mach number</span>{/if}
+                    </div>
+                  {/if}
                   {#if g.name === "Level"}
                     <div class="flex flex-row flex-wrap items-center gap-1 pl-24">
                       {#each LEVELS as fl}

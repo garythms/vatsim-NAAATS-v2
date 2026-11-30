@@ -210,7 +210,7 @@ export async function sendUplink(callsign: string, text: string, ra: string, mrn
   const r = await post("/cpdlc/send", { callsign, text, ra, mrn: mrn ?? "" });
   if (r.ok) {
     refreshCpdlc();
-    if (r.data.levelSet) { await dataHandler.populateAllAircraft(); dataHandler.reselect(callsign.toUpperCase()); }   // a level clearance moved the strip
+    if (r.data.levelSet || r.data.machSet) { await dataHandler.populateAllAircraft(); dataHandler.reselect(callsign.toUpperCase()); }   // a level clearance moved the strip
     return "";
   }
   return r.data.error ?? "send failed";
@@ -261,6 +261,9 @@ export const templates: { label: string; text: string; ra: string }[] = [
   { label: "Expect climb", text: "EXPECT CLIMB TO @FL350@", ra: "R" },
   { label: "Contact", text: "CONTACT @STATION@ @FREQUENCY@", ra: "WU" },
   { label: "Squawk", text: "SQUAWK @2000@", ra: "WU" },
+  { label: "Change speed", text: "CHANGE SPEED TO @M.84@", ra: "WU" },
+  { label: "Maintain speed", text: "MAINTAIN @M.84@", ra: "WU" },
+  { label: "Maintain present speed", text: "MAINTAIN PRESENT SPEED", ra: "WU" },
   { label: "Resume normal speed", text: "RESUME NORMAL SPEED", ra: "WU" },
   { label: "Contact by voice", text: "CONTACT @STATION@ BY VOICE", ra: "WU" },
   { label: "Standby", text: "STANDBY", ra: "NE" },
