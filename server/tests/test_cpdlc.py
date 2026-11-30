@@ -563,6 +563,17 @@ class HttpTests(unittest.TestCase):
         texts = [m["text"] for m in self.call("/cpdlc/messages?callsign=BAW123", None, ck)[1]]
         self.assertIn("EXPECT CLIMB FL370 AT 30W", texts)
 
+    def test_level_clearance_moves_the_strip(self):
+        ck = self.ck
+        before = self.call("/GetSingleFlightData?callsign=BAW123", None, ck)[1][0]["assignedLevel"]
+        code, msg, _ = self.call("/cpdlc/send", {"callsign": "BAW123", "text": "EXPECT CLIMB TO FL410", "ra": "R"}, ck)
+        self.assertEqual(code, 200)
+        self.assertNotIn("levelSet", msg)
+        self.assertEqual(self.call("/GetSingleFlightData?callsign=BAW123", None, ck)[1][0]["assignedLevel"], before)
+        code, msg, _ = self.call("/cpdlc/send", {"callsign": "BAW123", "text": "CLIMB TO AND MAINTAIN @FL400@", "ra": "WU"}, ck)
+        self.assertEqual((code, msg.get("levelSet")), (200, 400))
+        self.assertEqual(self.call("/GetSingleFlightData?callsign=BAW123", None, ck)[1][0]["assignedLevel"], 400)
+
     def test_unicom_button_and_plugin_handoff_endpoint(self):
         ck = self.ck
         code, msg, _ = self.call("/cpdlc/unicom", {"callsign": "BAW123"}, ck)
@@ -765,3 +776,23 @@ class TransferListTests(unittest.TestCase):
     def test_other_positions_are_not(self):
         for cs in ("LECM_TWR", "LECM_APP", "EGLL_TWR", "LPPC_ATIS", "KJFK_GND"):
             self.assertFalse(c.station_listed(cs), cs)
+
+
+class LevelClearanceTests(unittest.TestCase):
+    def test_clearances(self):
+        lc = c.level_clearance
+        self.assertEqual(lc("CLIMB TO AND MAINTAIN @FL400@"), 400)
+        self.assertEqual(lc("climb to and maintain fl390"), 390)
+        self.assertEqual(lc("CLIMB TO FL400"), 400)
+        self.assertEqual(lc("DESCEND TO AND MAINTAIN FL350 REPORT LEVEL FL350"), 350)
+        self.assertEqual(lc("MAINTAIN FL370"), 370)
+        self.assertEqual(lc("CLIMB TO AND MAINTAIN F400 CROSS 30W AT F400"), 400)
+
+    def test_not_clearances(self):
+        lc = c.level_clearance
+        self.assertIsNone(lc("EXPECT CLIMB TO FL400"))
+        self.assertIsNone(lc("FLIGHT LEVEL 400 IS NOW AVAILABLE - PLEASE ADVISE"))
+        self.assertIsNone(lc("CLIMB TO FL400 AT 30W"))
+        self.assertIsNone(lc("CLIMB TO FL400 WHEN READY"))
+        self.assertIsNone(lc("ROGER"))
+        self.assertIsNone(lc(""))

@@ -530,9 +530,14 @@ POINT CAcTargets::RenderTag(Graphics* g, CDC* dc, CRadarScreen* screen, CRadarTa
 
 		FontSelector::SelectMonoFont(12, dc);
 		dc->SetTextColor(textColour);
-		text = to_string(target->GetPosition().GetFlightLevel() / 100);
+		int actualFl = target->GetPosition().GetFlightLevel() / 100;
+		text = to_string(actualFl);
+		// A cleared level that differs from where the aircraft is (e.g. a CPDLC climb): show it too, 390^400 climbing, 400v380 descending
+		int clearedFl = fp.IsValid ? atoi(fp.FlightLevel.c_str()) : 0;
+		if (fp.IsValid && fp.IsCleared && clearedFl >= 10 && abs(clearedFl - actualFl) >= 2)
+			text += string(clearedFl > actualFl ? "^" : "v") + to_string(clearedFl);
 		dc->TextOutA(tagRect.left, tagRect.top + offsetY, text.c_str());
-		offsetX += 50;
+		offsetX += max(50, (int)dc->GetTextExtent(text.c_str()).cx + 8);
 
 		// Speed: once a controller is tracking the aircraft and a Mach number has been entered, show the assigned Mach (M84);
 		// otherwise show the ground speed in knots (N485)

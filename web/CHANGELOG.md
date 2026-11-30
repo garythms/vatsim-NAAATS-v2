@@ -2,6 +2,10 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.13.5 - 2026-11-30
+- A CPDLC climb, descend or maintain message now moves the strip to the new level whichever way it is sent (level buttons, typed text, or a reply to a request). Expect climb and conditional messages (AT / WHEN / AFTER / BEFORE) do not.
+- The level on the radar tag in EuroScope follows it (plugin 2.9.7).
+
 ## 2.13.4 - 2026-11-30
 - Auto RCL now only types the reminder in EuroScope chat. It no longer sends a Hoppie telex first.
 - The RCL REQ button now sends the same message as Auto RCL (the automated-message wording with the Gander Oceanic link), and so does Copy and paste.

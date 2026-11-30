@@ -64,6 +64,18 @@ MSG_OCA_UNABLE = "UNABLE TO PROVIDE OCEANIC CLEARANCES VIA CPDLC. PLEASE VISIT N
 RCL_STATION_NAMES = {"CZQX": "CZQO", "EGGX": "EGGX", "NATX": "NAT_FSS"}      # Hoppie station -> the name the pilot sees when the entry area is not known
 
 
+LEVEL_CLEARANCE_RE = re.compile(r"^\s*(?:(?:CLIMB|DESCEND)\s+TO(?:\s+AND\s+MAINTAIN)?|MAINTAIN)\s+@?(?:FL|F)?\s?(\d{2,3})@?(?!\d)(?!\s+(?:AT|WHEN|AFTER|BEFORE)\b)", re.I)
+
+
+def level_clearance(text):
+    """The flight level a CLIMB / DESCEND TO (AND MAINTAIN) or MAINTAIN uplink gives, or None. EXPECT CLIMB and conditional clearances (AT / WHEN / AFTER / BEFORE) do not count."""
+    m = LEVEL_CLEARANCE_RE.match(text or "")
+    if not m:
+        return None
+    fl = int(m.group(1))
+    return fl if 10 <= fl <= 600 else None
+
+
 def rcl_received_text(oca):
     """What the pilot is told when the request arrives. oca = the area the flight enters (CZQO or EGGX)."""
     return "RCL RECEIVED BY %s" % (oca or "NAT_FSS")
