@@ -928,6 +928,17 @@ def parse_level(alt):
     return n // 100 if n >= 1000 else n
 
 
+def pilot_level(pilot, fp):
+    """The level to show for a flight nobody has tracked yet. Normally the cruise level filed on VATSIM, but a pilot who is flying well above
+    what was filed (filed FL240, flying FL400) is shown at the level actually flown, to the nearest 10."""
+    filed = parse_level((fp or {}).get("altitude"))
+    try:
+        flown = int(round(float((pilot or {}).get("altitude")) / 1000.0)) * 10
+    except (TypeError, ValueError):
+        return filed
+    return flown if flown >= 250 and flown >= filed + 10 else filed
+
+
 def _plain_fix(token):
     """A named 5-letter fix (ALLRY, MALOT) - not DCT, an airway, a procedure or a coordinate."""
     t = _SPEEDLEVEL.sub("", token.upper())
@@ -996,7 +1007,7 @@ def convert_network_pilot(pilot, tracks):
             break
     return {
         "callsign": pilot.get("callsign", "").upper(), "type": fp.get("aircraft_short") or "",
-        "assignedLevel": parse_level(fp.get("altitude")), "assignedMach": 0,
+        "assignedLevel": pilot_level(pilot, fp), "assignedMach": 0,
         "track": track, "route": " ".join(names), "routeEtas": " ".join(["--"] * len(names)),
         "departure": fp.get("departure") or "", "arrival": fp.get("arrival") or "",
         "direction": direction, "etd": fp.get("deptime") or "", "selcal": selcal_from_remarks(fp.get("remarks")),
@@ -1013,7 +1024,7 @@ def _tango_record(pilot, fp, tg):
     tid, flown, north = tg
     return {
         "callsign": pilot.get("callsign", "").upper(), "type": fp.get("aircraft_short") or "",
-        "assignedLevel": parse_level(fp.get("altitude")), "assignedMach": 0,
+        "assignedLevel": pilot_level(pilot, fp), "assignedMach": 0,
         "track": tid, "route": " ".join(flown), "routeEtas": " ".join(["--"] * len(flown)),
         "departure": fp.get("departure") or "", "arrival": fp.get("arrival") or "",
         "direction": north, "etd": fp.get("deptime") or "", "selcal": selcal_from_remarks(fp.get("remarks")),
@@ -1045,7 +1056,7 @@ def _rr_record(pilot, fp, tracks):
     dep = (fp.get("departure") or "").upper()
     return {
         "callsign": pilot.get("callsign", "").upper(), "type": fp.get("aircraft_short") or "",
-        "assignedLevel": parse_level(fp.get("altitude")), "assignedMach": 0,
+        "assignedLevel": pilot_level(pilot, fp), "assignedMach": 0,
         "track": "RR", "route": " ".join(names), "routeEtas": " ".join(["--"] * len(names)),
         "departure": dep, "arrival": fp.get("arrival") or "",
         "direction": not dep[:1] in ("E", "L", "B"), "etd": fp.get("deptime") or "", "selcal": selcal_from_remarks(fp.get("remarks")),
@@ -2207,8 +2218,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         if not cpdlc_mod.RCL_SEND:
                             return self._send(403, {"error": "sending clearances from the display is not switched on yet"})
                         kind = str(body.get("kind", ""))
-                        if kind not in ("clx", "processed"):
-                            return self._send(400, {"error": "kind must be clx or processed"})
+                        if kind not in ("clx", "processed", "refused"):
+                            return self._send(400, {"error": "kind must be clx, processed or refused"})
                         try:
                             req = st.rcl_get(int(body.get("id", 0)))
                         except (TypeError, ValueError):
@@ -2217,11 +2228,11 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                             return self._send(404, {"error": "that request is no longer in the list"})
                         cs = req["callsign"].upper()
                         nt = (natrak.by_callsign() if natrak else {}).get(cs)
-                        if natrak and not nt and not getattr(natrak, "error", None):
+                        if kind != "refused" and natrak and not nt and not getattr(natrak, "error", None):          # a refusal needs no natTrak entry
                             return self._send(409, {"error": "%s is not on natTrak yet. Enter and check it there first." % cs})
                         rec = (store.get(cs) if store else None) or {}
                         rec = dict(rec, callsign=cs)
-                        msgs = clx_mod.build(kind, rec, nt, sess["position"])
+                        msgs = [cpdlc_mod.rcl_refused_text(st.oca_name(cs))] if kind == "refused" else clx_mod.build(kind, rec, nt, sess["position"])
                         if p == "/cpdlc/rcl-preview":
                             return self._send(200, {"messages": msgs, "callsign": cs, "natTrak": bool(nt), "telex": not st.is_connected(cs)})
                         given = body.get("messages")
@@ -2238,7 +2249,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                                 if viatelex:
                                     st.send_telex(cs, m, by=by)
                                 else:
-                                    st.send(cs, m, "WU" if i == 0 else "NE", None, by=by)      # the clearance itself needs WILCO
+                                    st.send(cs, m, "WU" if i == 0 and kind != "refused" else "NE", None, by=by)      # the clearance itself needs WILCO; a refusal needs no answer
                         except (ValueError, RuntimeError) as e:
                             return self._send(400, {"error": str(e)})
                         st.rcl_mark_sent(req["id"], by, kind)
@@ -2264,6 +2275,15 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._send(400, {"error": str(e)})
                     except RuntimeError as e:
                         return self._send(502, {"error": str(e)})
+                    # A climb / descent / maintain clearance moves the strip (and, through the plugin, the radar tag) to the new level
+                    fl = cpdlc_mod.level_clearance(msg.get("text", ""))
+                    if fl:
+                        cs = str(msg.get("callsign") or body.get("callsign", "")).strip().upper()
+                        base = None
+                        if network and not store.get(cs):
+                            base = next((f for f in network.all() if f.get("callsign") == cs), None)
+                        if store.edit(cs, {"assignedLevel": fl}, ("%s (%s)" % (sess["position"], sess["name"]))[:60], base):
+                            msg = dict(msg, levelSet=fl)
                     return self._send(200, msg)
                 if p == "/settings":
                     sess = self._session()

@@ -64,9 +64,26 @@ MSG_OCA_UNABLE = "UNABLE TO PROVIDE OCEANIC CLEARANCES VIA CPDLC. PLEASE VISIT N
 RCL_STATION_NAMES = {"CZQX": "CZQO", "EGGX": "EGGX", "NATX": "NAT_FSS"}      # Hoppie station -> the name the pilot sees when the entry area is not known
 
 
+LEVEL_CLEARANCE_RE = re.compile(r"^\s*(?:(?:CLIMB|DESCEND)\s+TO(?:\s+AND\s+MAINTAIN)?|MAINTAIN)\s+@?(?:FL|F)?\s?(\d{2,3})@?(?!\d)(?!\s+(?:AT|WHEN|AFTER|BEFORE)\b)", re.I)
+
+
+def level_clearance(text):
+    """The flight level a CLIMB / DESCEND TO (AND MAINTAIN) or MAINTAIN uplink gives, or None. EXPECT CLIMB and conditional clearances (AT / WHEN / AFTER / BEFORE) do not count."""
+    m = LEVEL_CLEARANCE_RE.match(text or "")
+    if not m:
+        return None
+    fl = int(m.group(1))
+    return fl if 10 <= fl <= 600 else None
+
+
 def rcl_received_text(oca):
     """What the pilot is told when the request arrives. oca = the area the flight enters (CZQO or EGGX)."""
     return "RCL RECEIVED BY %s" % (oca or "NAT_FSS")
+
+
+def rcl_refused_text(oca):
+    """What the pilot is told when the controller refuses the request. oca = the area the flight enters (CZQO or EGGX)."""
+    return "RCL REFUSED - CONTACT %s STATION ON VOICE" % (oca or "NAT_FSS")
 
 
 def entry_contact_text(oca):
@@ -239,7 +256,7 @@ def parse_blocks(text):
     return head, out, blocks
 
 
-MACH_RE = re.compile(r"\bM(?:ACH)?\s*0?\.?(\d{2})\d?\b")
+MACH_RE = re.compile(r"\bM(?:ACH)?\s*:?\s*0?\.?(\d{2})\d?(?!\d)|(?<![\d.])0?\.(\d{2})\d?M?(?![\d.])")      # M084, M0.84, M.84, M84, MACH 0.84M, 0.84M, .84
 LEVEL_RE = re.compile(r"\bF(?:L)?\s*(\d{3})\b")
 MAXFL_RE = re.compile(r"\bMAX\s*(?:FL|F)?\s*(\d{3})\b")
 
@@ -251,7 +268,7 @@ def parse_rcl_text(text):
     if mx:
         t = t[:mx.start()] + " " + t[mx.end():]                  # "MAX FL380" is the highest acceptable level, not the requested one
     m, f = MACH_RE.search(t), LEVEL_RE.search(t)
-    return {"mach": int(m.group(1)) if m else None, "level": int(f.group(1)) if f else None, "max": int(mx.group(1)) if mx else None}
+    return {"mach": int(m.group(1) or m.group(2)) if m else None, "level": int(f.group(1)) if f else None, "max": int(mx.group(1)) if mx else None}
 
 
 def parse_cpdlc_packet(packet):

@@ -118,7 +118,7 @@ export async function commandState(id: number): Promise<{ state: string; msg: st
 }
 
 export function natTrakCommand(callsign: string): string {
-  return ".msg " + callsign + " Hello, you will soon be entering oceanic airspace. Please send your oceanic clearance request (RCL) by CPDLC, or via nattrak.vatsim.net, between 90 and 30 minutes before your oceanic entry point, and include the highest level you can accept (MAX FL). Squawk 2000 within 10 mins after the oceanic entry point.";
+  return ".msg " + callsign + " *THIS IS AN AUTOMATED MESSAGE* - Your flight plan has you entering the NAT Oceanic Airspace. You are required to send a request for oceanic clearance (RCL), between 90 and 30 minutes before your oceanic entry point. Include in this request the highest flight level you can accept (MAX FL). This can be sent via CPDLC, or via nattrak.vatsim.net. Set Squawk 2000 within 10 mins after the oceanic entry point and contact the oceanic controller at the oceanic entry point with your Callsign only on first contact. Further details and assistance can be found at https://ganderoceanic.ca/";
 }
 
 // Remember (sent = true) or forget (false) that the natTrak reminder was sent. Returns an error message or "".

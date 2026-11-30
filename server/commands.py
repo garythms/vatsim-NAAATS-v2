@@ -24,7 +24,7 @@ RELIEF_CPDLC_TEXT = "THERE IS A CONTROLLER CHANGE IN PROGRESS WHICH REQUIRES YOU
 NATMSG = ("Hello, you will soon be entering oceanic airspace. Please send your oceanic clearance request (RCL) by CPDLC, or via nattrak.vatsim.net, "
           "between 90 and 30 minutes before your oceanic entry point, and include the highest level you can accept (MAX FL). Squawk 2000 within 10 mins after the oceanic entry point.")
 
-# The Auto RCL version: says it is automated and points to the website (the manual RCL REQ button keeps the plain NATMSG above)
+# The Auto RCL version: says it is automated and points to the website. The RCL REQ button on the FDD sends this one too, so a pilot gets the same message either way
 NATMSG_AUTO = ("*THIS IS AN AUTOMATED MESSAGE* - Your flight plan has you entering the NAT Oceanic Airspace. "
                "You are required to send a request for oceanic clearance (RCL), between 90 and 30 minutes before your oceanic entry point. "
                "Include in this request the highest flight level you can accept (MAX FL). "
@@ -124,7 +124,7 @@ def clean_command(body):
     elif typ == "contactme":
         args = {"text": ".contactme"}        # EuroScope's .contactme takes no callsign: it acts on the selected aircraft (the plugin selects it first)
     elif typ == "natmsg":
-        args = {"text": ".msg " + cs + " " + (NATMSG_AUTO if body.get("auto") else NATMSG)}
+        args = {"text": ".msg " + cs + " " + NATMSG_AUTO}
     elif typ in ("planget", "highlight", "takeover"):      # highlight: the plugin circles the aircraft in white for a few seconds
         args = {}
     elif typ == "planset":

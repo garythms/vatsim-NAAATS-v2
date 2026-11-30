@@ -46,6 +46,7 @@ std::map<string, CDataHandler::CPendingNet> CDataHandler::pending;
 vector<CDataHandler::CRemoteCommand> CDataHandler::remoteQueue;
 std::atomic<bool> CDataHandler::RemotePollBusy(false);
 clock_t CDataHandler::RemoteLastPoll = 0;
+clock_t CDataHandler::RemoteLastResult = 0;
 bool CDataHandler::SquawkOnClearance = false;   // removed: the server now tells pilots to squawk 2000 over CPDLC; the cfg key is ignored
 bool CDataHandler::AutoType = false;
 string CDataHandler::SettingsUrl = "";
@@ -986,6 +987,7 @@ vector<CDataHandler::CRemoteCommand> CDataHandler::TakeRemoteCommands() {
 struct CRemoteResult { int Id; bool Ok; string Msg; };
 
 void CDataHandler::ReportRemoteResult(int id, bool ok, const string& msg) {
+	RemoteLastResult = clock();
 	if (id <= 0) { // a command the plugin gave itself (automatic re-track): there is no server queue entry, just log how it went
 		CLogger::Log(ok ? CLogType::NORM : CLogType::WARN, "Automatic re-track: " + msg, "CDataHandler::ReportRemoteResult");
 		return;

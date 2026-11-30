@@ -121,6 +121,7 @@ class CDataHandler
 	static void ReportRemoteResult(int id, bool ok, const string& msg);
 	static std::atomic<bool> RemotePollBusy;
 	static clock_t RemoteLastPoll;
+	static clock_t RemoteLastResult;   // when the plugin last finished a command from the FDD: polling is quicker for a few seconds after, so a batch of reminders runs without gaps
 	static void PostCpdlcHandoff(void* args); // tell the server a handoff was started (it messages the pilot if on CPDLC)
 	
 	private:

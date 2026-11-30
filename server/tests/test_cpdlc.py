@@ -99,6 +99,8 @@ class StationTests(unittest.TestCase):
         f = c.parse_rcl_text
         self.assertEqual(f("OCEAN REQUEST ENTRY POINT: VENER AT: 0812Z REQ: M0.85 FL370"), {"mach": 85, "level": 370, "max": None})
         self.assertEqual(f("REQUEST CLEARANCE M086 F400"), {"mach": 86, "level": 400, "max": None})
+        for t in ("REQUEST MACH 0.84M FLIGHT LEVEL FL350 MAX FL350", "REQ M.84 FL350", "REQUEST MACH .84 FL350", "REQ: M84 FL350", "REQ 0.84M FL350", "REQUEST MACH: 0.84 FL350"):
+            self.assertEqual((f(t)["mach"], f(t)["level"]), (84, 350), t)
         self.assertEqual(f("OCEANIC CLEARANCE REQUEST"), {"mach": None, "level": None, "max": None})
 
     def test_rcl_enrich_uses_the_asked_mach(self):
@@ -563,6 +565,17 @@ class HttpTests(unittest.TestCase):
         texts = [m["text"] for m in self.call("/cpdlc/messages?callsign=BAW123", None, ck)[1]]
         self.assertIn("EXPECT CLIMB FL370 AT 30W", texts)
 
+    def test_level_clearance_moves_the_strip(self):
+        ck = self.ck
+        before = self.call("/GetSingleFlightData?callsign=BAW123", None, ck)[1][0]["assignedLevel"]
+        code, msg, _ = self.call("/cpdlc/send", {"callsign": "BAW123", "text": "EXPECT CLIMB TO FL410", "ra": "R"}, ck)
+        self.assertEqual(code, 200)
+        self.assertNotIn("levelSet", msg)
+        self.assertEqual(self.call("/GetSingleFlightData?callsign=BAW123", None, ck)[1][0]["assignedLevel"], before)
+        code, msg, _ = self.call("/cpdlc/send", {"callsign": "BAW123", "text": "CLIMB TO AND MAINTAIN @FL400@", "ra": "WU"}, ck)
+        self.assertEqual((code, msg.get("levelSet")), (200, 400))
+        self.assertEqual(self.call("/GetSingleFlightData?callsign=BAW123", None, ck)[1][0]["assignedLevel"], 400)
+
     def test_unicom_button_and_plugin_handoff_endpoint(self):
         ck = self.ck
         code, msg, _ = self.call("/cpdlc/unicom", {"callsign": "BAW123"}, ck)
@@ -765,3 +778,42 @@ class TransferListTests(unittest.TestCase):
     def test_other_positions_are_not(self):
         for cs in ("LECM_TWR", "LECM_APP", "EGLL_TWR", "LPPC_ATIS", "KJFK_GND"):
             self.assertFalse(c.station_listed(cs), cs)
+
+
+class RclRefusedTests(unittest.TestCase):
+    def test_text_names_the_area(self):
+        self.assertEqual(c.rcl_refused_text("CZQO"), "RCL REFUSED - CONTACT CZQO STATION ON VOICE")
+        self.assertEqual(c.rcl_refused_text("EGGX"), "RCL REFUSED - CONTACT EGGX STATION ON VOICE")
+
+    def test_text_falls_back_to_nat_fss(self):
+        self.assertEqual(c.rcl_refused_text(None), "RCL REFUSED - CONTACT NAT_FSS STATION ON VOICE")
+
+
+class LevelClearanceTests(unittest.TestCase):
+    def test_clearances(self):
+        lc = c.level_clearance
+        self.assertEqual(lc("CLIMB TO AND MAINTAIN @FL400@"), 400)
+        self.assertEqual(lc("climb to and maintain fl390"), 390)
+        self.assertEqual(lc("CLIMB TO FL400"), 400)
+        self.assertEqual(lc("DESCEND TO AND MAINTAIN FL350 REPORT LEVEL FL350"), 350)
+        self.assertEqual(lc("MAINTAIN FL370"), 370)
+        self.assertEqual(lc("CLIMB TO AND MAINTAIN F400 CROSS 30W AT F400"), 400)
+
+    def test_not_clearances(self):
+        lc = c.level_clearance
+        self.assertIsNone(lc("EXPECT CLIMB TO FL400"))
+        self.assertIsNone(lc("FLIGHT LEVEL 400 IS NOW AVAILABLE - PLEASE ADVISE"))
+        self.assertIsNone(lc("CLIMB TO FL400 AT 30W"))
+        self.assertIsNone(lc("CLIMB TO FL400 WHEN READY"))
+        self.assertIsNone(lc("ROGER"))
+        self.assertIsNone(lc(""))
+
+
+class PilotLevelTests(unittest.TestCase):
+    def test_flown_level_when_well_above_filed(self):
+        f = s.pilot_level
+        self.assertEqual(f({"altitude": 40012}, {"altitude": "24000"}), 400)      # filed FL240 but flying FL400
+        self.assertEqual(f({"altitude": 38000}, {"altitude": "FL380"}), 380)
+        self.assertEqual(f({"altitude": 31000}, {"altitude": "FL390"}), 390)       # still climbing to the filed level
+        self.assertEqual(f({"altitude": 12000}, {"altitude": "FL240"}), 240)       # low: keep what was filed
+        self.assertEqual(f({}, {"altitude": "FL350"}), 350)

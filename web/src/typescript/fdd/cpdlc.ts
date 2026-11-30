@@ -208,7 +208,11 @@ async function post(path: string, body: any): Promise<{ ok: boolean; data: any }
 // Returns an error message, or "" on success
 export async function sendUplink(callsign: string, text: string, ra: string, mrn?: number | null): Promise<string> {
   const r = await post("/cpdlc/send", { callsign, text, ra, mrn: mrn ?? "" });
-  if (r.ok) { refreshCpdlc(); return ""; }
+  if (r.ok) {
+    refreshCpdlc();
+    if (r.data.levelSet) { await dataHandler.populateAllAircraft(); dataHandler.reselect(callsign.toUpperCase()); }   // a level clearance moved the strip
+    return "";
+  }
   return r.data.error ?? "send failed";
 }
 
@@ -267,14 +271,14 @@ export const templates: { label: string; text: string; ra: string }[] = [
 ];
 
 
-// Messages that would go to the pilot for a clearance request: kind "clx" (reclearance) or "processed" (no change). Nothing is sent.
-export async function rclPreview(id: number, kind: "clx" | "processed"): Promise<{ messages: string[]; error: string; telex?: boolean }> {
+// Messages that would go to the pilot for a clearance request: kind "clx" (reclearance), "processed" (no change) or "refused" (contact the station on voice). Nothing is sent.
+export async function rclPreview(id: number, kind: "clx" | "processed" | "refused"): Promise<{ messages: string[]; error: string; telex?: boolean }> {
   const r = await post("/cpdlc/rcl-preview", { id, kind });
   return r.ok ? { messages: r.data.messages ?? [], error: "", telex: !!r.data.telex } : { messages: [], error: r.data.error ?? "could not prepare the message" };
 }
 
 // Send the (possibly edited) messages. Returns an error message, or "" on success.
-export async function rclSend(id: number, kind: "clx" | "processed", messages: string[]): Promise<string> {
+export async function rclSend(id: number, kind: "clx" | "processed" | "refused", messages: string[]): Promise<string> {
   const r = await post("/cpdlc/rcl-send", { id, kind, messages });
   refreshCpdlc();
   return r.ok ? "" : (r.data.error ?? "could not send");

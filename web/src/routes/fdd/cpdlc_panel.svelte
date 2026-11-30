@@ -128,11 +128,11 @@
   $: if ($cpdlcOpen && shown) { messages = []; totalMsgs = 0; replyTo = null; lvlVerb = null; lvlPick = 0; refresh(); }
 
   // --- clearance requests: prepare in natTrak, then send the answer to the pilot (always previewed, never automatic)
-  let dlg: { r: cp.RclRequest; kind: "clx" | "processed"; msgs: string[]; err: string; busy: boolean; telex?: boolean } | null = null;
+  let dlg: { r: cp.RclRequest; kind: "clx" | "processed" | "refused"; msgs: string[]; err: string; busy: boolean; telex?: boolean } | null = null;
   let fillFor: number = 0;
   let fillNote: string = "";
   let copied: string = "";
-  async function openPreview(r: cp.RclRequest, kind: "clx" | "processed"): Promise<void> {
+  async function openPreview(r: cp.RclRequest, kind: "clx" | "processed" | "refused"): Promise<void> {
     dlg = { r, kind, msgs: [], err: "", busy: true };
     const p = await cp.rclPreview(r.id, kind);
     if (dlg) { dlg.msgs = p.messages; dlg.err = p.error; dlg.telex = p.telex; dlg.busy = false; dlg = dlg; }
@@ -149,7 +149,7 @@
     fillNote = res === "filled" ? "natTrak is open in its own window with the fields filled in. Check them and press Create there." : "natTrak is open in your browser. Copy these values into the form, then press Create.";
   }
   async function copy(v: string): Promise<void> { try { await navigator.clipboard.writeText(v); copied = v; setTimeout(() => (copied = ""), 1200); } catch (e) { /* copy blocked */ } }
-  function sentText(r: cp.RclRequest): string { return r.sent ? "sent " + hhmm(r.sent.ts) + (r.sent.by ? " by " + r.sent.by.replace(/^.*\((.*)\)$/, "$1") : "") : ""; }
+  function sentText(r: cp.RclRequest): string { return r.sent ? (r.sent.kind === "refused" ? "refused " : "sent ") + hhmm(r.sent.ts) + (r.sent.by ? " by " + r.sent.by.replace(/^.*\((.*)\)$/, "$1") : "") : ""; }
   async function doPop(): Promise<void> {
     const err = await popOut("cpdlc");
     if (err) { sendOk = false; sendMsg = err; setTimeout(() => (sendMsg = ""), 8000); } else cpdlcOpen.set(false);
@@ -194,17 +194,13 @@
   async function send(): Promise<void> {
     if (!text.trim() || !shown) return;
     busy = true;
-    // CLIMB / DESCEND TO AND MAINTAIN FLxxx, or MAINTAIN FLxxx: the strip's level follows the clearance (EXPECT CLIMB does not change it)
-    const lm = /^(?:CLIMB TO AND MAINTAIN|DESCEND TO AND MAINTAIN|MAINTAIN)\s+@?FL(\d{2,3})@?\s*$/i.exec(text.trim());
+    // CLIMB / DESCEND TO (AND MAINTAIN) FLxxx, or MAINTAIN FLxxx: the server moves the strip (and the radar tag) to the new level (EXPECT CLIMB does not)
+    const lm = /^\s*(?:(?:CLIMB|DESCEND)\s+TO(?:\s+AND\s+MAINTAIN)?|MAINTAIN)\s+@?(?:FL|F)?\s?(\d{2,3})@?(?!\d)(?!\s+(?:AT|WHEN|AFTER|BEFORE)\b)/i.exec(text.trim());
     const target = shown;
     const err = await cp.sendUplink(target, text, ra, replyTo ? replyTo.min : null);
     busy = false;
     sendOk = err === "";
-    sendMsg = err === "" ? "Sent" : err;
-    if (err === "" && lm && !replyTo) {
-      const e2 = await sess.editFlight(target, { level: parseInt(lm[1], 10) });
-      sendMsg = e2 === "" ? "Sent - level on the strip is now FL" + parseInt(lm[1], 10) : "Sent, but the strip level was not changed: " + e2;
-    }
+    sendMsg = err === "" ? (lm ? "Sent - level on the strip and radar tag is now FL" + parseInt(lm[1], 10) : "Sent") : err;
     if (err === "") { text = ""; replyTo = null; lvlVerb = null; lvlPick = 0; refresh(); }
     setTimeout(() => (sendMsg = ""), 5000);
   }
@@ -262,7 +258,7 @@
   {#if dlg}
     <div class="absolute inset-0 z-30 flex items-center justify-center p-4" style="background: rgba(0,0,0,0.6);">
       <div class="w-full max-w-xl bg-blue-1 border-2 border-blue-10 shadow-5xl">
-        <div class="px-3 py-2 bg-blue-3 font-bold select-none flex flex-row justify-between"><span>{dlg.kind === "clx" ? "Send reclearance" : "RCL processed"} to {dlg.r.callsign}</span><button on:click={() => (dlg = null)} title="Cancel">&#10005;</button></div>
+        <div class="px-3 py-2 bg-blue-3 font-bold select-none flex flex-row justify-between"><span>{dlg.kind === "clx" ? "Send reclearance" : dlg.kind === "refused" ? "RCL refused" : "RCL processed"} to {dlg.r.callsign}</span><button on:click={() => (dlg = null)} title="Cancel">&#10005;</button></div>
         <div class="p-3 text-sm">
           {#if dlg.busy && dlg.msgs.length === 0}
             <div class="opacity-70">Preparing...</div>
@@ -398,6 +394,7 @@
                 {#if $cpdlcStatus.rclSend}
                 <button class="px-2 py-0.5 text-xs font-bold {r.natTrak || r.ntDown ? 'bg-blue-10 text-black' : 'border border-blue-6 opacity-40'}" disabled={!(r.natTrak || r.ntDown)} title="Tell the pilot: RCL processed, fly the flight plan route" on:click={() => openPreview(r, "processed")}>RCL processed</button>
                 <button class="px-2 py-0.5 text-xs font-bold {r.natTrak || r.ntDown ? 'bg-blue-10 text-black' : 'border border-blue-6 opacity-40'}" disabled={!(r.natTrak || r.ntDown)} title="Send the pilot their reclearance" on:click={() => openPreview(r, "clx")}>Send reclearance</button>
+                <button class="px-2 py-0.5 text-xs font-bold border border-red-300 text-red-300 hover:bg-red-700 hover:text-white" title="Refuse the request: tell the pilot to contact the station on voice" on:click={() => openPreview(r, "refused")}>Refused</button>
                 {/if}
                 {#if r.sent}<span class="px-1.5 text-xs border border-blue-10 text-blue-10" title="Sent to the pilot">&#10003; {sentText(r)}</span>{/if}
                 {#if $cpdlcStatus.rclSend && !r.natTrak && !r.ntDown}<span class="text-xs opacity-70">Enter it in natTrak first. The send buttons unlock when it appears there.</span>{/if}
