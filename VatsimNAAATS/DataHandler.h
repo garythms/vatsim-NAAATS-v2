@@ -22,6 +22,9 @@ class CDataHandler
 	public:
 	// Check plugin version number
 	static int CheckPluginVersion(CPlugIn* plugin);
+	// Is this plugin older than the oldest version the server allows? Fails open (false) if the server cannot be reached.
+	static void CheckMinimumVersion();
+	static bool Blocked;
 
 	// Download nat track data
 	static int PopulateLatestTrackData(CPlugIn* plugin);
@@ -126,6 +129,7 @@ class CDataHandler
 
 		// Version URL
 		static const string PluginVersion;       // GitHub copy, used only if our own server cannot be reached
+		static string MinVersionUrl;             // <server>/pluginminversion: the oldest plugin allowed to run, or "none"
 		static string VersionUrl;                // our own server: <server>/pluginversion (plain text)
 
 		// NAT Track URL
