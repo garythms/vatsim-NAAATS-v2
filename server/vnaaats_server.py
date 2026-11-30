@@ -1590,10 +1590,18 @@ class Auth:
 def _http_json(url, form=None, bearer=None):
     req = urllib.request.Request(url, data=urllib.parse.urlencode(form).encode() if form else None)
     req.add_header("Accept", "application/json")
+    req.add_header("User-Agent", "vNAAATS-server/2 (+https://vnaaats.com)")      # the default "Python-urllib" identity is refused (403) by some firewalls, VATSIM Connect's included
     if bearer:
         req.add_header("Authorization", "Bearer " + bearer)
-    with urllib.request.urlopen(req, timeout=15) as r:
-        return json.loads(r.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            detail = e.read().decode("utf-8", "replace")[:200].replace("\n", " ")
+        except Exception:
+            detail = ""
+        raise ValueError("HTTP %s from %s%s" % (e.code, urllib.parse.urlsplit(url).path, (": " + detail) if detail else "")) from None
 
 
 LATLON_OK = re.compile(r"\d{2}(?:30)?/\d{2}")          # 51/20 = 51N 020W; 5130/20 = 51 30N 020W (half degree, as on the tracks)
