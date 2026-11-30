@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.13.2 - 2026-11-30
+- Code signing page: lists what the app connects to; date updated.
+
 ## 2.13.1 - 2026-11-30
 - Fix: the new home page showed only a blue screen (the page was left invisible).
 
