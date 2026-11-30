@@ -20,6 +20,11 @@ async function call<T>(cmd: string, args: Record<string, unknown> = {}): Promise
 }
 
 export const status = (): Promise<AppStatus> => call<AppStatus>("status");
+/** Closes FDD for Windows at once. A copy of the app that is too old to have this command closes its window instead (it may ask "Quit?" first). */
+export async function quitApp(): Promise<void> {
+  try { await call("quit_app"); return; } catch (e) { /* older app */ }
+  try { window.close(); } catch (e) { /* nothing more to try */ }
+}
 export const pickFolder = (): Promise<string | null> => call("pick_folder");
 export const refreshCfg = (): Promise<boolean> => call("refresh_cfg");
 export const updatePlugin = (): Promise<string> => call("update_plugin");

@@ -28,6 +28,8 @@ string CDataHandler::TrackURL = DEFAULT_SERVER + "/GetAllNatTracks";
 map<string, CAircraftFlightPlan> CDataHandler::flights;
 
 string CDataHandler::VersionUrl = DEFAULT_SERVER + "/pluginversion";
+string CDataHandler::MinVersionUrl = DEFAULT_SERVER + "/pluginminversion";
+bool CDataHandler::Blocked = false;
 const string CDataHandler::PluginVersion = "https://raw.githubusercontent.com/garythms/vatsim-naaats-v2/server-and-squawk/pluginversion.txt";
 string CDataHandler::TrackSource = DEFAULT_SERVER + "/GetTrackSource";
 string CDataHandler::GetSingleAircraft = DEFAULT_SERVER + "/GetSingleFlightData?callsign=";
@@ -116,6 +118,7 @@ void CDataHandler::LoadSettings() {
 	while (!server.empty() && server.back() == '/') server.pop_back();
 	FddUrl = server + "/fdd";
 	VersionUrl = server + "/pluginversion";
+	MinVersionUrl = server + "/pluginminversion";
 	DownloadUrl = server + "/download";
 	TrackURL = server + "/GetAllNatTracks";
 	TrackSource = server + "/GetTrackSource";
@@ -135,8 +138,55 @@ void CDataHandler::LoadSettings() {
 	if (key.empty()) CLogger::Log(CLogType::WARN, "No API key in vnaaats.cfg - flight data cannot be saved to the server.", "CDataHandler::LoadSettings");
 }
 
+// Compares dotted versions (2.9.4 against 2.10.0): negative if a is older than b
+static int CompareVersions(const string& a, const string& b)
+{
+	size_t i = 0, j = 0;
+	while (i < a.size() || j < b.size()) {
+		int x = 0, y = 0;
+		while (i < a.size() && a[i] != '.') { x = x * 10 + (a[i] - '0'); i++; }
+		while (j < b.size() && b[j] != '.') { y = y * 10 + (b[j] - '0'); j++; }
+		if (x != y) return x < y ? -1 : 1;
+		i++; j++;
+	}
+	return 0;
+}
+
+// The server can name the oldest plugin allowed to run. An older plugin is switched off (nothing is drawn or sent) until it is updated.
+// Any problem reaching the server, or an answer that is not a version ("none"), leaves the plugin running.
+void CDataHandler::CheckMinimumVersion()
+{
+	string got = "";
+	try {
+		LPCSTR lpcURL = MinVersionUrl.c_str();
+		DeleteUrlCacheEntry(lpcURL);
+		CComPtr<IStream> pStream;
+		if (FAILED(URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL))) return;
+		char buf[256];
+		DWORD n = 0;
+		pStream->Read(buf, sizeof(buf), &n);
+		for (DWORD i = 0; i < n; i++) got += buf[i];
+	}
+	catch (exception&) { return; }
+	while (!got.empty() && isspace((unsigned char)got.back())) got.pop_back();
+	while (!got.empty() && isspace((unsigned char)got.front())) got.erase(got.begin());
+	bool ok = !got.empty() && got.size() <= 16 && isdigit((unsigned char)got.front());
+	for (char ch : got) if (!isdigit((unsigned char)ch) && ch != '.') ok = false;
+	if (!ok) return;
+	if (CompareVersions(PLUGIN_VERSION, got) < 0) {
+		Blocked = true;
+		CLogger::Log(CLogType::WARN, "Plugin " + string(PLUGIN_VERSION) + " is older than the required " + got + ": switched off.", "CDataHandler::CheckMinimumVersion");
+		int msgBox = MessageBox(NULL, (LPCSTR)("A plugin update is required. vNAAATS " + got + " or newer is needed; yours is " + PLUGIN_VERSION +
+			". vNAAATS is switched off until you update.\n\nClick OK to open the download page, or update with FDD for Windows.\nClose EuroScope, then replace ONLY VatsimNAAATS.dll. Keep your vnaaats.cfg.").c_str(),
+			(LPCSTR)"vNAAATS - update required", MB_ICONSTOP | MB_OK);
+		if (msgBox == IDOK) ShellExecute(NULL, "open", DownloadUrl.c_str(), NULL, NULL, SW_SHOWNORMAL);
+	}
+}
+
 int CDataHandler::CheckPluginVersion(CPlugIn* plugin)
 {
+	CheckMinimumVersion();
+	if (Blocked) return -1;
 	// Try and get data and pass into string
 	// Our own server first (the PC already trusts it for everything else), GitHub only if that fails. A failed check is only a
 	// warning: it must not pop up in EuroScope or raise an error report, because nothing is wrong with the plugin itself.

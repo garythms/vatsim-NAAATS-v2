@@ -895,6 +895,7 @@ void CRadarDisplay::RunRemoteCommands()
 
 void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 {
+	if (CDataHandler::Blocked) return;   // plugin older than the server's minimum: switched off until updated
 	if (Phase == REFRESH_PHASE_BEFORE_TAGS) {
 		RunRemoteCommands();
 

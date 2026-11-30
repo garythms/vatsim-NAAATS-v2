@@ -6,6 +6,7 @@
   "remote": { "urls": ["https://vnaaats.com/*"] },
   "permissions": [
     "core:default",
+    "allow-quit-app",
     "allow-status",
     "allow-pick-folder",
     "allow-update-plugin",
