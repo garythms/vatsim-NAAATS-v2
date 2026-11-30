@@ -27,6 +27,8 @@ import time
 import urllib.parse
 import urllib.request
 
+import handoff as handoff_mod
+
 log = logging.getLogger("vnaaats.cpdlc")
 
 DEFAULT_URL = "https://www.hoppie.nl/acars/system/connect.html"
@@ -158,8 +160,13 @@ def station_display_name(callsign):
 
 def station_listed(callsign):
     """True if this controller callsign is one of the stations in topsky_cpdlc.txt (the only ones aircraft are transferred to)."""
-    prefix = (callsign or "").strip().upper().split("_")[0]
-    return CALLSIGN_ALIASES.get(prefix, prefix) in STATION_NAMES or prefix in STATION_SHORT
+    cs = (callsign or "").strip().upper()
+    prefix = cs.split("_")[0]
+    if CALLSIGN_ALIASES.get(prefix, prefix) in STATION_NAMES or prefix in STATION_SHORT:
+        return True
+    # The neighbours an oceanic flight is handed to (Madrid, Lisboa, New York, Montreal, Edmonton, Nuuk ...) are not all CPDLC logins in
+    # topsky_cpdlc.txt, so also list any centre or FSS position that covers one of the handoff facilities (server/handoff.py).
+    return cs.endswith(("_CTR", "_FSS")) and any(cs.startswith(p) for pre in handoff_mod.FACILITY.values() for p in pre)
 
 
 def nm_between(lat1, lon1, lat2, lon2):

@@ -253,7 +253,6 @@
         {#if tab === "track"}
           <div class="flex flex-row flex-wrap items-start gap-x-4 gap-y-3">
             <button class="px-2 py-1 {BTN}" disabled={busy || !canEdit || !machToUse} title={machToUse ? "" : "Enter the Mach number first"} on:click={track}>{trackedByMe ? "Update aircraft" : "Track aircraft"}</button>
-            {#if trackedByMe}<span class="text-xs text-yellow-300 self-center">FL, Mach and SELCAL save by themselves when you stop typing</span>{/if}
             <label class="text-sm">FL <input class="w-16 px-1 text-black" bind:value={level} on:input={scheduleAuto} on:blur={flushAuto} placeholder={ntLevel || "optional"} /></label>
             <label class="text-sm">Mach <input class="w-16 px-1 text-black placeholder:text-gray-400" bind:value={mach} on:input={scheduleAuto} on:blur={flushAuto} placeholder={ntMach || "required"} title="Required. The faint number is the Mach on natTrak and is used if you leave the box blank." /></label>
             <div class="flex flex-col items-start">
@@ -261,6 +260,7 @@
               <button class="px-2 py-1 mt-2 {BTN}" disabled={busy || !canEdit || !m.validSelcal(selcal)} title="Types .selcal into EuroScope for this aircraft" on:click={() => typeIn({ type: "selcal", selcal: selcal.toUpperCase() }, m.selcalCommand(selcal))}>SELCAL Check</button>
             </div>
           </div>
+          {#if trackedByMe}<div class="mt-2 text-xs text-yellow-300">FL, Mach and SELCAL save by themselves when you stop typing.</div>{/if}
         {:else if tab === "remove"}
           <div class="text-sm mb-2 text-yellow-300">Hide {callsign} from your display? Only you stop seeing it, and only for 12 hours. Nobody else is affected and EuroScope and VATSIM are not touched. To bring it back, use the Hidden list or type the callsign in Add callsign.</div>
           <button class="px-2 py-1 bg-red-700 border-2 border-red-300 font-bold" on:click={hideThis}>Yes, hide {callsign}</button>
