@@ -754,3 +754,14 @@ class MaxFlTests(unittest.TestCase):
         self.assertEqual(f("REQUEST OCEANIC CLEARANCE M085 FL360 MAX F360"), {"mach": 85, "level": 360, "max": 360})
         self.assertEqual(f("RCL M084 F350")["max"], None)
         self.assertEqual(f("MAX FL380 REQ FL360 M084")["level"], 360)
+
+
+class TransferListTests(unittest.TestCase):
+    def test_handoff_neighbours_are_listed(self):
+        # Madrid, Lisboa, New York, Montreal, Edmonton and Nuuk are handed flights but are not CPDLC logins in topsky_cpdlc.txt
+        for cs in ("LECM_CTR", "LECM_W_CTR", "LPPC_CTR", "KZWY_CTR", "NY_CTR", "CZUL_CTR", "CZEG_CTR", "BGGL_CTR", "EISN_CTR", "LFXX_CTR"):
+            self.assertTrue(c.station_listed(cs), cs)
+
+    def test_other_positions_are_not(self):
+        for cs in ("LECM_TWR", "LECM_APP", "EGLL_TWR", "LPPC_ATIS", "KJFK_GND"):
+            self.assertFalse(c.station_listed(cs), cs)
