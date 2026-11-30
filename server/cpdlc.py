@@ -251,7 +251,7 @@ def parse_blocks(text):
     return head, out, blocks
 
 
-MACH_RE = re.compile(r"\bM(?:ACH)?\s*0?\.?(\d{2})\d?\b")
+MACH_RE = re.compile(r"\bM(?:ACH)?\s*:?\s*0?\.?(\d{2})\d?(?!\d)|(?<![\d.])0?\.(\d{2})\d?M?(?![\d.])")      # M084, M0.84, M.84, M84, MACH 0.84M, 0.84M, .84
 LEVEL_RE = re.compile(r"\bF(?:L)?\s*(\d{3})\b")
 MAXFL_RE = re.compile(r"\bMAX\s*(?:FL|F)?\s*(\d{3})\b")
 
@@ -263,7 +263,7 @@ def parse_rcl_text(text):
     if mx:
         t = t[:mx.start()] + " " + t[mx.end():]                  # "MAX FL380" is the highest acceptable level, not the requested one
     m, f = MACH_RE.search(t), LEVEL_RE.search(t)
-    return {"mach": int(m.group(1)) if m else None, "level": int(f.group(1)) if f else None, "max": int(mx.group(1)) if mx else None}
+    return {"mach": int(m.group(1) or m.group(2)) if m else None, "level": int(f.group(1)) if f else None, "max": int(mx.group(1)) if mx else None}
 
 
 def parse_cpdlc_packet(packet):

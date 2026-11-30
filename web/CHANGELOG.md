@@ -3,6 +3,7 @@
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
 ## 2.13.5 - 2026-11-30
+- Clearance requests: the Mach is now read from every common wording (MACH 0.84M, M0.84, M084, M.84, 0.84M), so it is filled into natTrak. "MACH 0.84M" was being missed.
 - A CPDLC climb, descend or maintain message now moves the strip to the new level whichever way it is sent (level buttons, typed text, or a reply to a request). Expect climb and conditional messages (AT / WHEN / AFTER / BEFORE) do not.
 - The level on the radar tag in EuroScope follows it (plugin 2.9.7).
 

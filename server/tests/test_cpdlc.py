@@ -99,6 +99,8 @@ class StationTests(unittest.TestCase):
         f = c.parse_rcl_text
         self.assertEqual(f("OCEAN REQUEST ENTRY POINT: VENER AT: 0812Z REQ: M0.85 FL370"), {"mach": 85, "level": 370, "max": None})
         self.assertEqual(f("REQUEST CLEARANCE M086 F400"), {"mach": 86, "level": 400, "max": None})
+        for t in ("REQUEST MACH 0.84M FLIGHT LEVEL FL350 MAX FL350", "REQ M.84 FL350", "REQUEST MACH .84 FL350", "REQ: M84 FL350", "REQ 0.84M FL350", "REQUEST MACH: 0.84 FL350"):
+            self.assertEqual((f(t)["mach"], f(t)["level"]), (84, 350), t)
         self.assertEqual(f("OCEANIC CLEARANCE REQUEST"), {"mach": None, "level": None, "max": None})
 
     def test_rcl_enrich_uses_the_asked_mach(self):
