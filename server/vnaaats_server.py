@@ -928,6 +928,17 @@ def parse_level(alt):
     return n // 100 if n >= 1000 else n
 
 
+def pilot_level(pilot, fp):
+    """The level to show for a flight nobody has tracked yet. Normally the cruise level filed on VATSIM, but a pilot who is flying well above
+    what was filed (filed FL240, flying FL400) is shown at the level actually flown, to the nearest 10."""
+    filed = parse_level((fp or {}).get("altitude"))
+    try:
+        flown = int(round(float((pilot or {}).get("altitude")) / 1000.0)) * 10
+    except (TypeError, ValueError):
+        return filed
+    return flown if flown >= 250 and flown >= filed + 10 else filed
+
+
 def _plain_fix(token):
     """A named 5-letter fix (ALLRY, MALOT) - not DCT, an airway, a procedure or a coordinate."""
     t = _SPEEDLEVEL.sub("", token.upper())
@@ -996,7 +1007,7 @@ def convert_network_pilot(pilot, tracks):
             break
     return {
         "callsign": pilot.get("callsign", "").upper(), "type": fp.get("aircraft_short") or "",
-        "assignedLevel": parse_level(fp.get("altitude")), "assignedMach": 0,
+        "assignedLevel": pilot_level(pilot, fp), "assignedMach": 0,
         "track": track, "route": " ".join(names), "routeEtas": " ".join(["--"] * len(names)),
         "departure": fp.get("departure") or "", "arrival": fp.get("arrival") or "",
         "direction": direction, "etd": fp.get("deptime") or "", "selcal": selcal_from_remarks(fp.get("remarks")),
@@ -1013,7 +1024,7 @@ def _tango_record(pilot, fp, tg):
     tid, flown, north = tg
     return {
         "callsign": pilot.get("callsign", "").upper(), "type": fp.get("aircraft_short") or "",
-        "assignedLevel": parse_level(fp.get("altitude")), "assignedMach": 0,
+        "assignedLevel": pilot_level(pilot, fp), "assignedMach": 0,
         "track": tid, "route": " ".join(flown), "routeEtas": " ".join(["--"] * len(flown)),
         "departure": fp.get("departure") or "", "arrival": fp.get("arrival") or "",
         "direction": north, "etd": fp.get("deptime") or "", "selcal": selcal_from_remarks(fp.get("remarks")),
@@ -1045,7 +1056,7 @@ def _rr_record(pilot, fp, tracks):
     dep = (fp.get("departure") or "").upper()
     return {
         "callsign": pilot.get("callsign", "").upper(), "type": fp.get("aircraft_short") or "",
-        "assignedLevel": parse_level(fp.get("altitude")), "assignedMach": 0,
+        "assignedLevel": pilot_level(pilot, fp), "assignedMach": 0,
         "track": "RR", "route": " ".join(names), "routeEtas": " ".join(["--"] * len(names)),
         "departure": dep, "arrival": fp.get("arrival") or "",
         "direction": not dep[:1] in ("E", "L", "B"), "etd": fp.get("deptime") or "", "selcal": selcal_from_remarks(fp.get("remarks")),

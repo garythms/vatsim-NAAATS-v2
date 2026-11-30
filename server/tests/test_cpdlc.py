@@ -798,3 +798,13 @@ class LevelClearanceTests(unittest.TestCase):
         self.assertIsNone(lc("CLIMB TO FL400 WHEN READY"))
         self.assertIsNone(lc("ROGER"))
         self.assertIsNone(lc(""))
+
+
+class PilotLevelTests(unittest.TestCase):
+    def test_flown_level_when_well_above_filed(self):
+        f = s.pilot_level
+        self.assertEqual(f({"altitude": 40012}, {"altitude": "24000"}), 400)      # filed FL240 but flying FL400
+        self.assertEqual(f({"altitude": 38000}, {"altitude": "FL380"}), 380)
+        self.assertEqual(f({"altitude": 31000}, {"altitude": "FL390"}), 390)       # still climbing to the filed level
+        self.assertEqual(f({"altitude": 12000}, {"altitude": "FL240"}), 240)       # low: keep what was filed
+        self.assertEqual(f({}, {"altitude": "FL350"}), 350)
