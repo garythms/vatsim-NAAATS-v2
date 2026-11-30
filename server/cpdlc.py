@@ -76,6 +76,18 @@ def level_clearance(text):
     return fl if 10 <= fl <= 600 else None
 
 
+MACH_CLEARANCE_RE = re.compile(r"^\s*(?:CHANGE\s+SPEED\s+TO|ADJUST\s+SPEED\s+TO|MAINTAIN)\s+@?M\s?\.?0?\.?(\d{2})@?(?!\d)(?!\s+(?:AT|WHEN|AFTER|BEFORE)\b)", re.I)
+
+
+def mach_clearance(text):
+    """The Mach (in hundredths, 84 = M.84) a CHANGE SPEED TO / MAINTAIN M.xx uplink gives, or None."""
+    m = MACH_CLEARANCE_RE.match(text or "")
+    if not m:
+        return None
+    mc = int(m.group(1))
+    return mc if 50 <= mc <= 99 else None
+
+
 def rcl_received_text(oca):
     """What the pilot is told when the request arrives. oca = the area the flight enters (CZQO or EGGX)."""
     return "RCL RECEIVED BY %s" % (oca or "NAT_FSS")

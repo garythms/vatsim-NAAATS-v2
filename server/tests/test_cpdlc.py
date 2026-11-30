@@ -817,3 +817,21 @@ class PilotLevelTests(unittest.TestCase):
         self.assertEqual(f({"altitude": 31000}, {"altitude": "FL390"}), 390)       # still climbing to the filed level
         self.assertEqual(f({"altitude": 12000}, {"altitude": "FL240"}), 240)       # low: keep what was filed
         self.assertEqual(f({}, {"altitude": "FL350"}), 350)
+
+
+class MachClearanceTests(unittest.TestCase):
+    def test_clearances(self):
+        mc = c.mach_clearance
+        self.assertEqual(mc("CHANGE SPEED TO @M.84@"), 84)
+        self.assertEqual(mc("MAINTAIN @M.85@"), 85)
+        self.assertEqual(mc("maintain m.82"), 82)
+        self.assertEqual(mc("MAINTAIN M0.80"), 80)
+
+    def test_not_clearances(self):
+        mc = c.mach_clearance
+        self.assertIsNone(mc("MAINTAIN FL350"))
+        self.assertIsNone(mc("MAINTAIN PRESENT SPEED"))
+        self.assertIsNone(mc("RESUME NORMAL SPEED"))
+        self.assertIsNone(mc("MAINTAIN M.84 WHEN ABLE"))
+        self.assertIsNone(c.level_clearance("CHANGE SPEED TO @M.84@"))
+        self.assertIsNone(c.level_clearance("MAINTAIN @M.84@"))

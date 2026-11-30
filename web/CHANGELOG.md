@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.13.7 - 2026-11-30
+- CPDLC: new Speed messages - Change speed and Maintain speed with a row of Mach buttons (.76 to .88), plus Maintain present speed. A Mach message also sets the Mach on the strip. Resume normal speed is in the same group.
+
 ## 2.13.6 - 2026-11-30
 - An aircraft nobody has tracked yet shows the level it is flying (to the nearest 10) when that is well above the level filed on VATSIM, for example flying FL400 on a filed FL240. Below that, the filed level is still shown.
 - Clearance requests: the Mach is now read from every common wording (MACH 0.84M, M0.84, M084, M.84, 0.84M), so it is filled into natTrak. "MACH 0.84M" was being missed.
