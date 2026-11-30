@@ -168,7 +168,7 @@
 {#if show && mode === "update"}
   <div class="fixed inset-0 z-[60] flex items-center justify-center" style="background: rgba(11,27,48,0.92);">
     <div class="w-[30rem] max-w-full bg-blue-3 border-2 border-blue-10 text-white font-regular p-4">
-      <div class="text-xl font-bold mb-2">{updated ? "Updated" : "Before you start"}</div>
+      <div class="text-xl font-bold mb-2">{updated ? "Updated" : (pluginOk && sectorOk ? "Before you start" : "Update required")}</div>
       <StartupDetails bind:missing={detailsMissing} />
       <SelcalOceanic offer />
       {#if keyBad}
@@ -185,7 +185,7 @@
         </div>
       {/if}
       {#if st && !updated && !(pluginOk && sectorOk)}
-        <div class="text-sm mb-1">An update is available:</div>
+        <div class="text-sm mb-1">The sector pack and plugin must be up to date to use vNAAATS. Update now, or quit FDD for Windows:</div>
         <ul class="list-disc ml-5 mb-3 text-sm">
           {#if st.up_to_date === false}<li>A newer vNAAATS plugin{st.latest_version ? " (" + st.latest_version + ")" : ""}</li>{/if}
           {#if st.airlines_up_to_date === false}<li>A newer airline list (ICAO_Airlines.txt)</li>{/if}
@@ -202,7 +202,11 @@
         {#if msg}<div class="mb-2 text-sm text-yellow-300">{msg}{#if msg.startsWith("✖") && $errDetail} <button class="underline text-xs ml-1" on:click={copyDetails}>{copied ? "Copied" : "Copy details"}</button>{/if}</div>{/if}
         <div class="flex gap-2">
           {#if !(pluginOk && sectorOk)}<button class="flex-1 py-2 {BTN}" disabled={busy} on:click={doUpdate}>{busy ? "Updating..." : "Update now"}</button>{/if}
-          <button class="flex-1 py-2 border border-blue-6" disabled={busy} on:click={notNow}>{pluginOk && sectorOk ? "Continue" : "Not now"}</button>
+          {#if pluginOk && sectorOk}
+            <button class="flex-1 py-2 border border-blue-6" disabled={busy} on:click={notNow}>Continue</button>
+          {:else}
+            <button class="flex-1 py-2 border border-blue-6" disabled={busy} on:click={app.quitApp}>Quit</button>
+          {/if}
         </div>
       {/if}
     </div>
