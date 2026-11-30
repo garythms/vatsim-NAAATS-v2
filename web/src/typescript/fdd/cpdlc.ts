@@ -208,7 +208,11 @@ async function post(path: string, body: any): Promise<{ ok: boolean; data: any }
 // Returns an error message, or "" on success
 export async function sendUplink(callsign: string, text: string, ra: string, mrn?: number | null): Promise<string> {
   const r = await post("/cpdlc/send", { callsign, text, ra, mrn: mrn ?? "" });
-  if (r.ok) { refreshCpdlc(); return ""; }
+  if (r.ok) {
+    refreshCpdlc();
+    if (r.data.levelSet) { await dataHandler.populateAllAircraft(); dataHandler.reselect(callsign.toUpperCase()); }   // a level clearance moved the strip
+    return "";
+  }
   return r.data.error ?? "send failed";
 }
 

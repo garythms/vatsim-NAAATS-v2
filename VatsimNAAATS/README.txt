@@ -49,6 +49,8 @@ EuroScope command for you to paste into the command line.
 NEW IN 1.5b3: a red * beside the callsign on the radar tag means a natTrak reminder was sent to that pilot from the FDD (aircraft menu > NatTrak).
 It disappears when the pilot requests clearance or an oceanic controller tracks the aircraft.
 
+NEW IN 2.9.7: after a CPDLC climb or descent clearance the level on the radar tag shows the cleared level as well as where the aircraft is, for example 390^400 (climbing to 400) or 400v380 (descending to 380).
+
 NEW IN 2.9.6: Auto RCL reminders are typed one after another with shorter waits and the plugin asks the server for commands four times a second for a few seconds after each one, so a batch of reminders runs with about 2 seconds or less between them.
 
 NEW IN 2.9.5: the server can name the oldest plugin allowed to run. A plugin older than that shows "A plugin update is required" and switches itself off until it is updated. If the server cannot be reached the plugin keeps running.
