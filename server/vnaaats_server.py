@@ -2207,8 +2207,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         if not cpdlc_mod.RCL_SEND:
                             return self._send(403, {"error": "sending clearances from the display is not switched on yet"})
                         kind = str(body.get("kind", ""))
-                        if kind not in ("clx", "processed"):
-                            return self._send(400, {"error": "kind must be clx or processed"})
+                        if kind not in ("clx", "processed", "refused"):
+                            return self._send(400, {"error": "kind must be clx, processed or refused"})
                         try:
                             req = st.rcl_get(int(body.get("id", 0)))
                         except (TypeError, ValueError):
@@ -2217,11 +2217,11 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                             return self._send(404, {"error": "that request is no longer in the list"})
                         cs = req["callsign"].upper()
                         nt = (natrak.by_callsign() if natrak else {}).get(cs)
-                        if natrak and not nt and not getattr(natrak, "error", None):
+                        if kind != "refused" and natrak and not nt and not getattr(natrak, "error", None):          # a refusal needs no natTrak entry
                             return self._send(409, {"error": "%s is not on natTrak yet. Enter and check it there first." % cs})
                         rec = (store.get(cs) if store else None) or {}
                         rec = dict(rec, callsign=cs)
-                        msgs = clx_mod.build(kind, rec, nt, sess["position"])
+                        msgs = [cpdlc_mod.rcl_refused_text(st.oca_name(cs))] if kind == "refused" else clx_mod.build(kind, rec, nt, sess["position"])
                         if p == "/cpdlc/rcl-preview":
                             return self._send(200, {"messages": msgs, "callsign": cs, "natTrak": bool(nt), "telex": not st.is_connected(cs)})
                         given = body.get("messages")
@@ -2238,7 +2238,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                                 if viatelex:
                                     st.send_telex(cs, m, by=by)
                                 else:
-                                    st.send(cs, m, "WU" if i == 0 else "NE", None, by=by)      # the clearance itself needs WILCO
+                                    st.send(cs, m, "WU" if i == 0 and kind != "refused" else "NE", None, by=by)      # the clearance itself needs WILCO; a refusal needs no answer
                         except (ValueError, RuntimeError) as e:
                             return self._send(400, {"error": str(e)})
                         st.rcl_mark_sent(req["id"], by, kind)

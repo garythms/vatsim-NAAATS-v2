@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.13.3 - 2026-11-30
+- CPDLC clearance requests: new red **Refused** button. It sends the pilot "RCL REFUSED - CONTACT <station> STATION ON VOICE" (CZQO, EGGX or NAT_FSS, the same name as the "RCL RECEIVED BY" message). You see the text first and can edit it. It works even when the flight is not in natTrak.
+
 ## 2.13.2 - 2026-11-30
 - Code signing page: lists what the app connects to; date updated.
 

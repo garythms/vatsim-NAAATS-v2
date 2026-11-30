@@ -765,3 +765,12 @@ class TransferListTests(unittest.TestCase):
     def test_other_positions_are_not(self):
         for cs in ("LECM_TWR", "LECM_APP", "EGLL_TWR", "LPPC_ATIS", "KJFK_GND"):
             self.assertFalse(c.station_listed(cs), cs)
+
+
+class RclRefusedTests(unittest.TestCase):
+    def test_text_names_the_area(self):
+        self.assertEqual(c.rcl_refused_text("CZQO"), "RCL REFUSED - CONTACT CZQO STATION ON VOICE")
+        self.assertEqual(c.rcl_refused_text("EGGX"), "RCL REFUSED - CONTACT EGGX STATION ON VOICE")
+
+    def test_text_falls_back_to_nat_fss(self):
+        self.assertEqual(c.rcl_refused_text(None), "RCL REFUSED - CONTACT NAT_FSS STATION ON VOICE")
