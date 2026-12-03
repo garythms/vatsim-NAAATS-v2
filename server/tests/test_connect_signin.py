@@ -99,17 +99,16 @@ class ConnectSignInTest(unittest.TestCase):
         mine = next(m for m in self.members.listing() if m["cid"] == "1700100")
         self.assertEqual((mine["email"], mine["ip"]), ("a@b.co", "127.0.0.1"))
 
-    def test_only_oceanic_ratings_or_the_roster_may_sign_in(self):
+    def test_only_oceanic_ratings_may_sign_in_and_the_roster_is_not_used(self):
         def attempt(cid, rating):
             _, d, _, _ = self.call("POST", "/auth/get-key-connect", {"email": "a@b.co", "agree": True})
             return self.sign_in_as(cid, self.state_of(d["url"]), rating)[2]
         for rating in (5, 7, 8, 10, 11, 12):                                                              # C1 C3 I1 I3 SUP ADM
             self.assertTrue(attempt("17002%02d" % rating, rating).startswith("/get-key?claim="), rating)
-        for rating in (1, 2, 3, 4):                                                                       # OBS S1 S2 S3, not on the roster
+        for rating in (1, 2, 3, 4):                                                                       # OBS S1 S2 S3
             self.assertEqual(attempt("17003%02d" % rating, rating), "/get-key?connect=notlisted", rating)
-        self.assertTrue(attempt("1800100", 2).startswith("/get-key?claim="))                              # a student on the roster
-        self.assertTrue(attempt("1800001", 1).startswith("/get-key?claim="))                              # certified on the roster
-        self.assertEqual(attempt("1800200", 3), "/get-key?connect=notlisted")                             # on the roster but not certified or a student
+        self.assertEqual(attempt("1800100", 2), "/get-key?connect=notlisted")                             # a student on the Gander roster still needs an instructor
+        self.assertEqual(attempt("1800001", 1), "/get-key?connect=notlisted")                             # and so does a certified member rated below C1
         self.assertEqual(self.members.info("1700304").get("exists"), False)                               # nothing was issued to the refused
         # the display sign-in applies the same rule
         self.members.issue("1700399", "No Longer", days=90, manual=True)
@@ -122,13 +121,12 @@ class ConnectSignInTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/auth/get-key", dict(body, cid="1800003"), port=self.srv_off.server_port)[0], 200)  # the form still works where VATSIM sign-in is not set up
         self.assertEqual(self.call("POST", "/auth/get-key", dict(body, cid="1799999"), port=self.srv_off.server_port)[0], 403)
 
-    def test_unreadable_roster_does_not_let_unrated_people_in(self):
-        def broken():
-            raise OSError("down")
-        down = mm.RosterWatch(self.members, "x", fetch=broken)
-        self.assertTrue(s.qualifies(down, "1", 5))                                                        # a rating needs no roster
-        self.assertIsNone(s.qualifies(down, "1", 3))
-        self.assertFalse(s.qualifies(None, "1", 3))                                                       # roster switched off: ratings only
+    def test_the_rule_is_a_rating_or_a_live_student_pass(self):
+        self.assertTrue(s.qualifies("1", 5))
+        self.assertFalse(s.qualifies("1", 3))
+        self.assertFalse(s.qualifies("1", -1))                                                            # VATSIM gave no rating: not allowed
+        self.members.issue("1700140", "Student", days=2 / 24.0, manual=True)
+        self.assertTrue(s.qualifies("1700140", 2, self.members))                                          # an instructor's student access
 
     def test_a_state_works_once_and_unknown_states_fail(self):
         _, d, _, _ = self.call("POST", "/auth/get-key-connect", {"email": "a@b.co", "agree": True})
@@ -200,8 +198,69 @@ class ConnectSignInTest(unittest.TestCase):
         self.members.revoke("1700111")
         code, d, _, _ = self.call("POST", "/auth/connect-login", {}, cookie=ck)
         self.assertEqual(code, 401)
-        self.assertIn("get-key", d["error"])
+        self.assertIn("Sign in with VATSIM again", d["error"])
         self.assertEqual(self.call("POST", "/auth/connect-login", {}, cookie=ck)[0], 401)                 # and the pending sign-in is gone
+
+    def test_the_app_gets_the_plugin_key_after_vatsim_sign_in_and_nothing_else_does(self):
+        app = {"X-Vnaaats-App": "1"}
+        _, _, _, cookie = self.sign_in_as("1700120", self.state_of(self.call("GET", "/auth/login")[2]))
+        ck = cookie.split(";")[0]
+        os.environ["VNAAATS_APP_ONLY"] = "on"
+        try:
+            self.assertEqual(self.call("POST", "/auth/plugin-key", {}, cookie=ck)[0], 403)                    # a plain browser is refused
+        finally:
+            os.environ["VNAAATS_APP_ONLY"] = "off"
+        self.assertEqual(self.call("POST", "/auth/plugin-key", {})[0], 401)                                    # no VATSIM sign-in on this browser
+        first = self.members.info("1700120")
+        code, d, _, _ = self.call("POST", "/auth/plugin-key", {}, cookie=ck)
+        self.assertEqual(code, 200)
+        self.assertEqual(self.members.check_key(d["key"])[0], "1700120")                                       # the app saves this into vnaaats.cfg
+        self.assertAlmostEqual((d["expires"] - time.time()) / 86400, 90, delta=0.05)
+        self.assertNotEqual(first["created"], self.members.info("1700120")["created"])                          # a fresh key replaced the earlier one
+
+    def test_expired_access_is_remade_on_the_next_vatsim_sign_in(self):
+        self.members.issue("1700121", "Test 1700121", days=90, manual=True)
+        self.members.revoke("1700122") if self.members.info("1700122").get("exists") else self.members.issue("1700122", "Gone", days=90, manual=True) and self.members.revoke("1700122")
+        n = self.members.expire_all()
+        self.assertGreaterEqual(n, 1)
+        self.assertTrue(self.members.info("1700121")["expired"])
+        self.assertTrue(self.members.info("1700122")["revoked"])                                               # withdrawn on purpose stays withdrawn
+        st, _, where, cookie = self.sign_in_as("1700121", self.state_of(self.call("GET", "/auth/login")[2]))
+        self.assertEqual((st, where), (302, "/fdd?connect=1"))
+        self.assertFalse(self.members.info("1700121")["expired"])                                              # a fresh 90 days, made behind the scenes
+        _, _, where, cookie = self.sign_in_as("1700122", self.state_of(self.call("GET", "/auth/login")[2]))
+        self.assertEqual((where, cookie), ("/fdd?connect=blocked", ""))
+
+    def test_a_student_pass_lets_a_student_sign_in_and_keeps_its_own_end_time(self):
+        s_cid = "1700130"                                                                                      # S1, not on the roster
+        _, _, where, _ = self.sign_in_as(s_cid, self.state_of(self.call("GET", "/auth/login")[2]), 2)
+        self.assertEqual(where, "/fdd?connect=notlisted")
+        self.members.issue(s_cid, "Student", days=2 / 24.0, manual=True)                                       # what the instructor's page does
+        _, _, where, cookie = self.sign_in_as(s_cid, self.state_of(self.call("GET", "/auth/login")[2]), 2)
+        self.assertEqual(where, "/fdd?connect=1")
+        code, d, _, _ = self.call("POST", "/auth/plugin-key", {}, cookie=cookie.split(";")[0])
+        self.assertEqual(code, 200)
+        self.assertLess(d["expires"] - time.time(), 2 * 3600 + 60)                                             # not a 90-day key
+        self.members.expire_all()
+        _, _, where, _ = self.sign_in_as(s_cid, self.state_of(self.call("GET", "/auth/login")[2]), 2)
+        self.assertEqual(where, "/fdd?connect=notlisted")                                                      # the pass ended with the reset
+
+    def test_the_vatsim_sign_in_survives_a_server_restart_and_cannot_be_forged(self):
+        self.members.issue("1700150", "Test", days=90, manual=True)
+        _, _, _, cookie = self.sign_in_as("1700150", self.state_of(self.call("GET", "/auth/login")[2]))
+        ck = cookie.split(";")[0]
+        tok = ck.split("=", 1)[1]
+        again = s.Auth(ENV)                                                                                  # a restarted server: nothing in memory
+        self.assertEqual(again.get_pending(tok)["cid"], "1700150")
+        self.assertIsNone(s.Auth(dict(ENV, VNAAATS_CONNECT_CLIENT_SECRET="changed")).get_pending(tok))         # a new secret ends them all
+        body, sig = tok.split(".")
+        self.assertIsNone(again.get_pending(body + "." + sig[::-1]))                                         # tampering is refused
+        self.assertIsNone(again.get_pending(""))
+        self.assertIsNone(again.get_pending("junk"))
+        self.members.revoke("1700150")
+        code, _, _, clear = self.call("POST", "/auth/connect-login", {}, cookie=ck)
+        self.assertEqual(code, 401)
+        self.assertIn("Max-Age=0", clear)                                                                    # a lapsed sign-in tells the browser to forget it
 
     def test_use_a_different_account_forgets_the_vatsim_sign_in(self):
         self.members.issue("1700112", "Test 1700112", days=90, manual=True)
@@ -209,8 +268,7 @@ class ConnectSignInTest(unittest.TestCase):
         ck = cookie.split(";")[0]
         code, _, _, clear = self.call("POST", "/auth/connect-forget", {}, cookie=ck)
         self.assertEqual(code, 200)
-        self.assertIn("Max-Age=0", clear)
-        self.assertEqual(self.call("GET", "/auth/status", cookie=ck)[1]["connectPending"], False)
+        self.assertIn("Max-Age=0", clear)                                                                    # this browser forgets the VATSIM sign-in
 
     def test_an_allow_list_still_applies(self):
         a = s.Auth(dict(ENV, VNAAATS_ALLOWED_CIDS="1111111"))

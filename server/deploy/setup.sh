@@ -61,7 +61,7 @@ fi
 
 echo "== Service"
 cp "$SRC/deploy/vnaaats.service" /etc/systemd/system/vnaaats.service
-mkdir -p "$APP/deploy" && cp "$SRC/deploy/plugin_announce.py" "$SRC/deploy/backup.py" "$APP/deploy/"
+mkdir -p "$APP/deploy" && cp "$SRC/deploy/plugin_announce.py" "$SRC/deploy/backup.py" "$SRC/deploy/reset_access.py" "$APP/deploy/"
 cp "$SRC/deploy/vnaaats-backup.service" "$SRC/deploy/vnaaats-backup.timer" /etc/systemd/system/
 cp "$SRC/deploy/vnaaats-plugin-notice.service" "$SRC/deploy/vnaaats-plugin-notice.timer" /etc/systemd/system/
 systemctl daemon-reload

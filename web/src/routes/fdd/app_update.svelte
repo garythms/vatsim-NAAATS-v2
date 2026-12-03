@@ -23,7 +23,7 @@
   <div class="fixed inset-0 z-[80] flex items-center justify-center" style="background: rgba(11,27,48,0.92);">
     <div class="w-[28rem] max-w-full bg-blue-3 border-2 border-blue-10 text-white font-regular p-4">
       <div class="text-xl font-bold mb-2">A new version of FDD for Windows is ready</div>
-      <div class="text-sm mb-3">Version {info.version}. Updating takes a moment and the app starts again by itself. Your key, sign-in and settings are kept.</div>
+      <div class="text-sm mb-3">Version {info.version}. Updating takes a moment and the app starts again by itself. Your sign-in and settings are kept.</div>
       {#if err}<div class="mb-2 text-sm text-yellow-300">{err}</div>{/if}
       <button class="w-full mb-2 py-2 font-bold bg-blue-10 text-black disabled:opacity-50" disabled={busy} on:click={go}>{busy ? "Updating... the app will restart" : "Update now"}</button>
       <button class="w-full py-1 text-sm border border-blue-6 bg-blue-4" disabled={busy} on:click={later}>Later</button>
