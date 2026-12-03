@@ -8,6 +8,13 @@ export type Note = { id: string; date: string; items: { title: string; text: str
 
 export const NOTES: Note[] = [
   {
+    id: "2.17.0",
+    date: "3 December 2026",
+    items: [
+      { title: "Your oceanic numbers", text: "The start-up screen now shows your oceanic hours, time on Gander, Shanwick and Shannon, aircraft handled, telexes sent, clearances issued and your busiest track. Only you can see yours, and counting starts today." },
+    ],
+  },
+  {
     id: "2.16.0",
     date: "3 December 2026",
     items: [
