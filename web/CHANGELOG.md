@@ -4,6 +4,7 @@ Version shown in the header (`src/config.json`). Bump it whenever the display ch
 
 ## 2.16.0 - 2026-12-03
 - Access is through VATSIM only (needs server 2.15.0): the word "key" is gone from the display, the install pages, the guide, the manual and the privacy page. Signing in with VATSIM is the only step. In FDD for Windows the app now asks the server for the plugin's access and saves it into vnaaats.cfg by itself (when it is missing, not working, or has under 14 days left), so nothing is copied or pasted. The start-up screen says "access" and offers Sign in with VATSIM when it needs renewing.
+- Staying signed in with VATSIM now survives a server restart or update (needs server 2.15.0): nobody has to sign in with VATSIM again after an update. It lasts up to 30 days or until "Use a different account".
 - Removed: the key entry box on the sign-in screen, the expiry banner (access renews at sign-in), and the Get your key / Request a new key pages (vnaaats.com/get-key and /temp-key now go to /access).
 - Instructor student page: now "student access". An instructor gives a student who is not yet C1 2 hours of access; the student signs in with their own VATSIM account. Nothing is handed over.
 - Server: reset_access.py (deploy folder) makes everyone's access run out so everyone signs in with VATSIM again.

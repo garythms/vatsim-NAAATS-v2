@@ -33,6 +33,7 @@ VNAAATS_INSTRUCTOR_PASSWORD (10+ characters; switches on the hidden /trainee-key
 VNAAATS_CONNECT_BASE (https://auth.vatsim.net, sandbox: https://auth-dev.vatsim.net), VNAAATS_ALLOWED_CIDS (comma list; if empty
 any VATSIM member rated VNAAATS_MIN_RATING or higher, default 2 = S1, may log in).
 """
+import base64
 import hashlib
 import hmac
 import http.cookies
@@ -1440,7 +1441,6 @@ class Auth:
         self.failures = {}        # ip -> [timestamps of failed password attempts]
         self.tablet = {}          # one-time tablet link code -> {session fields, expires}
         self.state_data = {}      # oauth state -> what the sign-in is for ({"purpose": "fdd" | "key", ...})
-        self.pending = {}         # token -> {cid, name, expires}: verified through VATSIM, waiting for a live connection on a position
         self.claims = {}          # one-time code -> {key details, expires}: a key issued after VATSIM sign-in, collected once by the page
 
     @property
@@ -1481,8 +1481,6 @@ class Auth:
         for t in [t for t, e in self.states.items() if e < now]:
             del self.states[t]
             self.state_data.pop(t, None)
-        for t in [t for t, r in self.pending.items() if r["expires"] < now]:
-            del self.pending[t]
         for t in [t for t, r in self.claims.items() if r["expires"] < now]:
             del self.claims[t]
 
@@ -1621,24 +1619,31 @@ class Auth:
             "response_type": "code", "scope": "full_name vatsim_details", "state": self.new_state(data)})
 
     # ---- verified through VATSIM, waiting for a live connection ----
+    # The proof is a signed token kept in the browser's cookie, not in the server's memory, so a server restart or update does not make
+    # everyone sign in with VATSIM again. It is signed with a key made from the Connect client secret; changing that secret ends them all.
+    def _pending_sign(self, body):
+        key = hashlib.sha256(("vnaaats-connect-pending|" + self.client_secret).encode()).digest()
+        return hmac.new(key, body.encode(), hashlib.sha256).hexdigest()[:43]
+
     def make_pending(self, cid, name, key_expires=0, rating=-1):
-        tok = secrets.token_urlsafe(32)
-        with self.lock:
-            self._clean()
-            end = time.time() + CONNECT_PENDING_SECONDS
-            if key_expires:
-                end = min(end, key_expires)
-            self.pending[tok] = {"cid": cid, "name": name, "expires": end, "rating": rating}
-        return tok
+        end = int(time.time() + CONNECT_PENDING_SECONDS)
+        if key_expires:
+            end = min(end, int(key_expires))
+        raw = json.dumps({"c": cid, "n": name, "r": rating, "e": end}, separators=(",", ":")).encode()
+        body = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+        return body + "." + self._pending_sign(body)
 
     def get_pending(self, tok):
-        with self.lock:
-            r = self.pending.get(tok or "")
-            return dict(r) if r and r["expires"] > time.time() else None
-
-    def drop_pending(self, tok):
-        with self.lock:
-            self.pending.pop(tok or "", None)
+        try:
+            body, sig = str(tok or "").split(".")
+            if not self.client_secret or not hmac.compare_digest(sig.encode(), self._pending_sign(body).encode()):
+                return None
+            d = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+            if d["e"] <= time.time():
+                return None
+            return {"cid": str(d["c"]), "name": str(d["n"]), "expires": d["e"], "rating": int(d["r"])}
+        except Exception:
+            return None
 
     def make_claim(self, data):
         code = secrets.token_urlsafe(24)
@@ -2256,8 +2261,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._send(401, {"error": "sign in with VATSIM first"})
                     mine = members.info(pend["cid"])
                     if not mine.get("exists") or mine.get("revoked") or mine.get("expired") or members.is_blocked(pend["cid"]):
-                        auth.drop_pending(ptok)
-                        return self._send(401, {"error": "your sign-in has run out. Sign in with VATSIM again"})
+                        return self._send_cookie_named(401, {"error": "your sign-in has run out. Sign in with VATSIM again"}, self._pending_cookie("", 0))
                     return self._live_sign_in(pend["cid"], "VATSIM")
                 if p == "/auth/plugin-key":                    # FDD for Windows only: after VATSIM sign-in the app asks for the plugin's personal key and saves it into vnaaats.cfg itself, so nobody sees or pastes it
                     if not members or not auth.connect_enabled:
@@ -2286,7 +2290,6 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     log.info("Plugin access made for CID %s on VATSIM sign-in", cid)
                     return self._send(200, {"key": out["key"], "expires": out["expires"]})
                 if p == "/auth/connect-forget":                # "use a different account": forget the VATSIM sign-in on this browser
-                    auth.drop_pending(self._pending_token())
                     return self._send_cookie_named(200, self._status(None), self._pending_cookie("", 0))
                 if p == "/auth/get-key-connect":               # the key page, step 1: check the form, then send them to VATSIM to prove their CID
                     if not members or not auth.connect_enabled:

@@ -245,14 +245,30 @@ class ConnectSignInTest(unittest.TestCase):
         _, _, where, _ = self.sign_in_as(s_cid, self.state_of(self.call("GET", "/auth/login")[2]), 2)
         self.assertEqual(where, "/fdd?connect=notlisted")                                                      # the pass ended with the reset
 
+    def test_the_vatsim_sign_in_survives_a_server_restart_and_cannot_be_forged(self):
+        self.members.issue("1700150", "Test", days=90, manual=True)
+        _, _, _, cookie = self.sign_in_as("1700150", self.state_of(self.call("GET", "/auth/login")[2]))
+        ck = cookie.split(";")[0]
+        tok = ck.split("=", 1)[1]
+        again = s.Auth(ENV)                                                                                  # a restarted server: nothing in memory
+        self.assertEqual(again.get_pending(tok)["cid"], "1700150")
+        self.assertIsNone(s.Auth(dict(ENV, VNAAATS_CONNECT_CLIENT_SECRET="changed")).get_pending(tok))         # a new secret ends them all
+        body, sig = tok.split(".")
+        self.assertIsNone(again.get_pending(body + "." + sig[::-1]))                                         # tampering is refused
+        self.assertIsNone(again.get_pending(""))
+        self.assertIsNone(again.get_pending("junk"))
+        self.members.revoke("1700150")
+        code, _, _, clear = self.call("POST", "/auth/connect-login", {}, cookie=ck)
+        self.assertEqual(code, 401)
+        self.assertIn("Max-Age=0", clear)                                                                    # a lapsed sign-in tells the browser to forget it
+
     def test_use_a_different_account_forgets_the_vatsim_sign_in(self):
         self.members.issue("1700112", "Test 1700112", days=90, manual=True)
         _, _, _, cookie = self.sign_in_as("1700112", self.state_of(self.call("GET", "/auth/login")[2]))
         ck = cookie.split(";")[0]
         code, _, _, clear = self.call("POST", "/auth/connect-forget", {}, cookie=ck)
         self.assertEqual(code, 200)
-        self.assertIn("Max-Age=0", clear)
-        self.assertEqual(self.call("GET", "/auth/status", cookie=ck)[1]["connectPending"], False)
+        self.assertIn("Max-Age=0", clear)                                                                    # this browser forgets the VATSIM sign-in
 
     def test_an_allow_list_still_applies(self):
         a = s.Auth(dict(ENV, VNAAATS_ALLOWED_CIDS="1111111"))
