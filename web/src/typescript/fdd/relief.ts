@@ -8,9 +8,9 @@ export const reliefOpen = writable<boolean>(false);
 
 export type ReliefPlan = { position: string; pluginAlive: boolean; aircraft: { callsign: string; cpdlc: boolean }[]; message: string };
 
-export async function loadPlan(): Promise<ReliefPlan | string> {
+export async function loadPlan(target: string = ""): Promise<ReliefPlan | string> {
   try {
-    const r = await fetch(apiBase + "/relief/plan", { credentials: "same-origin" });
+    const r = await fetch(apiBase + "/relief/plan" + (target ? "?target=" + encodeURIComponent(target) : ""), { credentials: "same-origin" });
     const d = await r.json().catch(() => ({}));
     return r.ok ? d : (d.error ?? "could not read your tracked aircraft");
   } catch (e) { return "cannot reach the server"; }
