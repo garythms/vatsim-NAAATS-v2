@@ -92,7 +92,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.17.1"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.17.2"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -2599,13 +2599,14 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     mine = set(cur["list"]) if cur and time.time() - cur["ts"] <= RETRACK_WINDOW else set()
                     cs_list = [c for c in asked if c in mine]            # only aircraft this position really has
                     by = ("RELIEF %s (%s)" % (pos, sess["name"]))[:60]
+                    relief_msg = commands_mod.relief_text(cpdlc.station_for(target) if cpdlc else "")
                     ids, told = [], []
                     for c in cs_list:
                         ids.append({"callsign": c, "id": queue.add(pos, "transfer", c, {"target": target, "freq": freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", str(freq)) else ""}, by=by)})
                         if cpdlc and cpdlc.is_connected(c):
                             try:
                                 st = cpdlc.station_with(c)
-                                st.send(c, commands_mod.RELIEF_CPDLC_TEXT, ra="NE", by=by)
+                                st.send(c, relief_msg, ra="NE", by=by)
                                 told.append(c)
                             except (ValueError, RuntimeError):
                                 pass
@@ -2887,9 +2888,10 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         cur = tracked_now.get(pos)
                     alive = time.time() - plugin_seen.get(pos, 0) < 30
                     lst = list(cur["list"]) if cur and time.time() - cur["ts"] <= RETRACK_WINDOW else []
+                    tgt = re.sub(r"[^A-Z0-9_]", "", q.get("target", "").upper())[:20]          # the controller taking over, so the message names their station
                     return self._send(200, {"position": pos, "pluginAlive": alive,
                                             "aircraft": [{"callsign": c, "cpdlc": bool(cpdlc and cpdlc.is_connected(c))} for c in lst],
-                                            "message": commands_mod.RELIEF_CPDLC_TEXT})
+                                            "message": commands_mod.relief_text(cpdlc.station_for(tgt) if cpdlc and tgt else "")})
                 if p == "/GetControllers":
                     if not network:
                         return self._send(200, [])

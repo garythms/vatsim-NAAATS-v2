@@ -27,8 +27,12 @@ class QueueTests(unittest.TestCase):
 
     def test_takeover_and_relief_text(self):
         self.assertEqual(cm.clean_command({"type": "takeover", "callsign": "baw123"}), ("takeover", "BAW123", {}, None))
-        self.assertLessEqual(len(cm.RELIEF_CPDLC_TEXT), 240)          # fits one CPDLC uplink
-        self.assertRegex(cm.RELIEF_CPDLC_TEXT, r"^[A-Z0-9 ]+$")       # Hoppie-safe characters
+        for st in ("NATX", "CZQX", "", None):
+            txt = cm.relief_text(st)
+            self.assertLessEqual(len(txt), 240)                       # fits one CPDLC uplink
+            self.assertRegex(txt, r"^[A-Z0-9 -]+$")                   # Hoppie-safe characters
+        self.assertIn("LOGOFF AND LOG BACK ONTO THE STATION NATX - THANK YOU", cm.relief_text("natx"))
+        self.assertIn("CONTROLLER CHANGE ON THIS CONTROLLING POSITION", cm.relief_text("NATX"))
 
     def test_lifecycle(self):
         now = [1000.0]
