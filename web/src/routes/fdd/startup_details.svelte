@@ -80,10 +80,7 @@
     </div>
   {/if}
   {#if !missing && usState === "signin"}
-    <div class="mb-3 p-2 border border-blue-6 bg-blue-4 text-sm flex items-center justify-between gap-2">
-      <span>Sign in with VATSIM to see your oceanic numbers.</span>
-      <button class={BTN} on:click={() => sess.vatsimLogin()}>Sign in with VATSIM</button>
-    </div>
+    <div class="mb-3"><button class="w-full py-2 {BTN}" on:click={() => sess.vatsimLogin()}>Sign in with VATSIM</button></div>
   {:else if !missing && usState === "error"}
     <div class="mb-3 text-xs opacity-75">Your oceanic numbers could not be read right now.</div>
   {/if}
