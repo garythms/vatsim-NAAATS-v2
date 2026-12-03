@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.13.10 - 2026-12-03
+- Access page: new "Need a new key?" section with a Request a new key button (lost, expired or shared key). The key form shows request-a-new-key wording when opened from it.
+
 ## 2.13.9 - 2026-12-03
 - Manual: Halo now lists 100 NM (the Halo 100 button draws 100 NM from plugin 2.9.8).
 
