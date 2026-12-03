@@ -10,7 +10,6 @@
   let result: { key: string; expires: number; cid: string } | null = null;
   let renew = false;
   let vatsim = false;                               // VATSIM sign-in is set up on this server
-  let showManual = false;
   const problems: Record<string, string> = {
     blocked: "This CID is blocked. Contact info@vnaaats.com.",
     refused: "VATSIM did not accept that sign-in. Try again.",
@@ -101,9 +100,8 @@
         {#if error}<div class="p-3 mb-4 border-2 border-red-500 bg-blue-3">{error}</div>{/if}
         <button class="px-5 py-2 font-bold bg-blue-10 text-black" disabled={busy || !agree || !email} on:click={verify}>{busy ? "Please wait..." : "Verify with VATSIM and get my key"}</button>
         <p class="opacity-70 text-sm mt-2">VATSIM confirms your CID, so you do not need to be connected to the network.</p>
-        {#if !showManual}<button class="mt-4 text-sm underline opacity-80" on:click={() => (showManual = true)}>Rather not sign in with VATSIM? Enter your CID instead</button>{/if}
       {/if}
-      {#if !vatsim || showManual}
+      {#if !vatsim}
         <div class={vatsim ? "mt-5 pt-4 border-t border-blue-10" : ""}>
           <label class="block mb-3">VATSIM CID<input class="block w-full p-2 text-black" bind:value={cid} inputmode="numeric" autocomplete="off" /></label>
           <label class="block mb-3">Your name<input class="block w-full p-2 text-black" bind:value={name} autocomplete="name" /></label>
@@ -113,7 +111,6 @@
             {#if error}<div class="p-3 mb-4 border-2 border-red-500 bg-blue-3">{error}</div>{/if}
           {/if}
           <button class="px-5 py-2 font-bold bg-blue-10 text-black" disabled={busy || !agree || !cid || !email} on:click={submit}>{busy ? "Please wait..." : renew ? "Request my new key" : "Get my API key"}</button>
-          {#if vatsim}<p class="opacity-70 text-sm mt-2">This way you must be connected to VATSIM as that CID when you ask.</p>{/if}
         </div>
       {/if}
       <p class="opacity-70 text-sm mt-4">Gander Oceanic controllers can also get a key from their profile on the Gander Oceanic website, <a class="underline" href="https://ganderoceanic.ca/my/vnaaats">ganderoceanic.ca/my/vnaaats</a>.</p>

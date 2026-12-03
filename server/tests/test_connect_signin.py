@@ -115,11 +115,11 @@ class ConnectSignInTest(unittest.TestCase):
         _, _, loc, cookie = self.sign_in_as("1700399", self.state_of(self.call("GET", "/auth/login")[2]), 3)
         self.assertEqual((loc, cookie), ("/fdd?connect=notlisted", ""))
 
-    def test_manual_cid_form_is_for_roster_members(self):
+    def test_typed_in_cid_form_is_closed_once_vatsim_sign_in_is_set_up(self):
         body = {"agree": True, "email": "a@b.co", "cid": "1800100", "name": "Student"}
-        self.assertEqual(self.call("POST", "/auth/get-key", body)[0], 200)
-        self.assertEqual(self.call("POST", "/auth/get-key", dict(body, cid="1799999"))[0], 403)           # not listed
-        self.assertEqual(self.call("POST", "/auth/get-key", dict(body, cid="1800200"))[0], 403)           # not certified
+        self.assertEqual(self.call("POST", "/auth/get-key", body)[0], 410)                                # anyone can read a CID off the roster
+        self.assertEqual(self.call("POST", "/auth/get-key", body, port=self.srv_off.server_port)[0], 200)  # the form still works where VATSIM sign-in is not set up
+        self.assertEqual(self.call("POST", "/auth/get-key", dict(body, cid="1799999"), port=self.srv_off.server_port)[0], 403)
 
     def test_unreadable_roster_does_not_let_unrated_people_in(self):
         def broken():

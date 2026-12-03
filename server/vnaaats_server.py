@@ -2296,6 +2296,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                 if p in ("/auth/get-key", "/auth/temp-key"):    # anyone can get a 90-day key; signing in needs a live VATSIM connection on a position (see /auth/key-login)
                     if not members:
                         return self._send(404, {"error": "not switched on"})
+                    if auth.connect_enabled:                    # VATSIM can prove who someone is, so a typed-in CID (which anyone could copy from the roster) is no longer accepted
+                        return self._send(410, {"error": "use Verify with VATSIM to get your key"})
                     ip = self._client_ip()
                     cid = re.sub(r"\D", "", str(body.get("cid", "")))
                     if not 6 <= len(cid) <= 9:
