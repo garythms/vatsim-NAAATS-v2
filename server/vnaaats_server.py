@@ -29,7 +29,7 @@ VNAAATS_CONNECT_CLIENT_ID / VNAAATS_CONNECT_CLIENT_SECRET / VNAAATS_PUBLIC_URL (
 VNAAATS_CPDLC=off (CPDLC is on by default; each controller types their own Hoppie code on the FDD), VNAAATS_CPDLC_STATIONS (position=station list,
 default CZQO_*=CZQX, EGGX_*=EGGX, NAT_*=NATX), VNAAATS_HOPPIE_URL, VNAAATS_CPDLC_RCL_SEND (on = show the RCL processed / Send reclearance buttons; off by default), VNAAATS_CPDLC_AUTOACCEPT (1 = accept pilots' logon requests automatically, 0 = off).
 VNAAATS_MIN_PLUGIN (oldest plugin version allowed to run, e.g. 2.9.4; default none = no limit),
-VNAAATS_INSTRUCTOR_PASSWORD (10+ characters; switches on the hidden /trainee-key page where an instructor issues a 2-hour key for a student),
+VNAAATS_INSTRUCTOR_PASSWORD (10+ characters; switches on the hidden /trainee-key page where an instructor issues a 2-hour key for a student, and the hidden /instructor page where an instructor watches a student's display live and points at things on it - see coach.py),
 VNAAATS_CONNECT_BASE (https://auth.vatsim.net, sandbox: https://auth-dev.vatsim.net), VNAAATS_ALLOWED_CIDS (comma list; if empty
 any VATSIM member rated VNAAATS_MIN_RATING or higher, default 2 = S1, may log in).
 """
@@ -64,13 +64,14 @@ import pluginfiles as pluginfiles_mod
 import adminlog as adminlog_mod
 import handoff as handoff_mod
 import online_board as online_board_mod
+import coach as coach_mod
 log = logging.getLogger("vnaaats")
 
 TRAINEE_KEY_HOURS = 2            # how long an instructor-issued trainee key lasts
 NATTRAK_URL = os.environ.get("VNAAATS_NATTRAK_URL", "https://nattrak.vatsim.net/api/tracks")
 REFRESH = int(os.environ.get("VNAAATS_REFRESH_SECONDS", "600"))
 STALE_FLIGHT_SECONDS = 24 * 3600
-SERVER_VERSION = "2.12.2"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.13.0"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -1961,6 +1962,95 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     "keyExpires": int(session.get("keyExpires", 0)) if session else 0,
                     "position": session["position"] if session else "", "positions": [x for x in auth.positions if x != "OBSERVER"]}
 
+        # ---- instructor sessions (coach.py): an instructor watches a student's FDD and points at things on it ----
+        def _coach_instructor(self):
+            return coach_mod.hub.who(self.headers.get("X-Coach-Token", ""))
+
+        def _coach_student(self):
+            sess = self._session()
+            return sess if sess and sess.get("cid") and sess.get("position") != "ADMIN" else None
+
+        def _coach_post(self, p, body):
+            hub = coach_mod.hub
+            if not coach_mod.password():
+                return self._send(404, {"error": "not switched on"})
+            ip = self._client_ip()
+            if p == "/coach/login":
+                if auth.throttled(ip):
+                    return self._send(429, {"error": "too many wrong tries - wait 5 minutes"})
+                if not coach_mod.password_ok(body.get("passphrase", "")):
+                    auth.record_failure(ip)
+                    return self._send(401, {"error": "wrong password"})
+                name = str(body.get("name", "")).strip()[:60]
+                if not name:
+                    return self._send(400, {"error": "enter your own name or CID, so the student can see who is watching"})
+                tok, exp = hub.sign_in(name)
+                log.info("Instructor %s signed in to instructor sessions from %s", name, ip)
+                return self._send(200, {"token": tok, "name": name, "expires": int(exp)})
+            if p == "/coach/join":                          # student
+                st = self._coach_student()
+                if not st:
+                    return self._send(401, {"error": "sign in to the FDD first"})
+                if auth.throttled(ip):
+                    return self._send(429, {"error": "too many wrong codes - wait 5 minutes"})
+                d, why = hub.join(body.get("code", ""), st["cid"], st["name"], st["position"])
+                if not d:
+                    auth.record_failure(ip)
+                    return self._send(404, {"error": why})
+                log.info("Student %s (%s) joined instructor session of %s", st["cid"], st["position"], d["instructor"])
+                return self._send(200, {"id": d["id"], "instructor": d["instructor"], "expires": d["expires"]})
+            if p in ("/coach/push", "/coach/leave"):        # student
+                st = self._coach_student()
+                if not st:
+                    return self._send(401, {"error": "sign in to the FDD first"})
+                sid = str(body.get("id", ""))
+                if p == "/coach/leave":
+                    if hub.leave(sid, st["cid"]):
+                        log.info("Student %s stopped sharing with their instructor", st["cid"])
+                    return self._send(200, {"ok": True})
+                out, why = hub.push(sid, st["cid"], body.get("events", []))
+                return self._send(200 if out else 403, out if out else {"error": why})
+            who = self._coach_instructor()                  # everything below is instructor only
+            if not who:
+                return self._send(401, {"error": "sign in again"})
+            if p == "/coach/start":
+                d = hub.start(who)
+                if not d:
+                    return self._send(429, {"error": "too many sessions are running - end one first"})
+                log.info("Instructor %s started session %s", who, d["id"])
+                return self._send(200, d)
+            if p == "/coach/end":
+                ok = hub.end(str(body.get("id", "")), "instructor")
+                if ok:
+                    log.info("Instructor %s ended session %s", who, str(body.get("id", ""))[:12])
+                return self._send(200, {"ok": ok})
+            if p == "/coach/send":
+                return self._send(200, {"ok": hub.send(str(body.get("id", "")), body.get("cmd"))})
+            return self._send(404, {"error": "not found"})
+
+        def _coach_get(self, p, q):
+            hub = coach_mod.hub
+            if p == "/coach/status":
+                return self._send(200, {"enabled": bool(coach_mod.password())})
+            if not coach_mod.password():
+                return self._send(404, {"error": "not switched on"})
+            wait = to_int(q.get("wait"), 0)
+            if p == "/coach/cmds":                           # student: what the instructor has sent
+                st = self._coach_student()
+                if not st:
+                    return self._send(401, {"error": "sign in to the FDD first"})
+                out = hub.poll_cmds(q.get("id", ""), st["cid"], to_int(q.get("since"), 0), wait, (q["w"] == "1") if "w" in q else None)
+                return self._send(200 if out else 404, out if out else {"error": "no such session"})
+            who = self._coach_instructor()
+            if not who:
+                return self._send(401, {"error": "sign in again"})
+            if p == "/coach/list":
+                return self._send(200, {"sessions": hub.listing()})
+            if p == "/coach/watch":
+                out = hub.watch(q.get("id", ""), to_int(q.get("since"), 0), wait, q.get("k"))
+                return self._send(200 if out else 404, out if out else {"error": "no such session"})
+            return self._send(404, {"error": "not found"})
+
         def do_POST(self):
             p = urlparse(self.path).path.rstrip("/") or "/"
             q_post = {k: v[0] for k, v in parse_qs(urlparse(self.path).query, keep_blank_values=True).items()}
@@ -1968,7 +2058,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                 if "application/json" not in self.headers.get("Content-Type", ""):
                     return self._send(415, {"error": "send JSON"})          # also blocks cross-site form posts
                 n = int(self.headers.get("Content-Length", "0") or 0)
-                if n > 20000:
+                if n > (3_000_000 if p == "/coach/push" else 20000):      # only the instructor-session screen upload is large
                     return self._send(413, {"error": "too large"})
                 try:
                     body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
@@ -1976,6 +2066,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         raise ValueError
                 except ValueError:
                     return self._send(400, {"error": "bad JSON"})
+                if p.startswith("/coach/"):
+                    return self._coach_post(p, body)
                 if p == "/admin/fdd/session":                  # the admin view: the log-viewer token opens a read-only display, no VATSIM connection needed
                     if not logs.token_ok(self.headers.get("X-Admin-Token", ""), self._client_ip()):
                         return self._send(403, {"error": "not allowed"})
@@ -2550,6 +2642,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
             q = {k: v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items()}
             p = u.path.rstrip("/") or "/"
             try:
+                if p.startswith("/coach/"):
+                    return self._coach_get(p, q)
                 if p == "/admin/fdd":                          # token form; the token is checked by POST /admin/fdd/session
                     return self._send(200, adminlog_mod.FDD_PAGE, "text/html")
                 if p == "/admin/log":                          # the page itself holds no data; the token unlocks it
