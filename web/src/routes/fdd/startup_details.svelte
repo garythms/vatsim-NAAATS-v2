@@ -3,6 +3,7 @@
   // into its profile), then greets the controller by the time of day on this computer, with local time and UTC.
   import { onMount, onDestroy } from "svelte";
   import * as app from "../../typescript/fdd/app";
+  import * as sess from "../../typescript/fdd/session";
 
   export let missing: boolean = false;              // true while the name or CID is still blank (the parent holds "open" back)
   export let loaded: boolean = false;
@@ -16,11 +17,13 @@
     clearancesMonth: number; clearancesTotal: number; positions: { position: string; hours: number }[]; busiestTrack: { track: string; aircraft: number } | null;
     last: { at: number; position: string } | null; year: { since: string; hours: number; positions: { position: string; hours: number }[] } | null; live: { aircraft: number; controllers: number } };
   let us: Usage | null = null;
+  let usState: "loading" | "ok" | "signin" | "error" = "loading";
   async function loadUsage(): Promise<void> {
     try {
       const r = await fetch((((import.meta as any).env?.VITE_API_BASE) ?? "") + "/usage/me", { credentials: "include" });
-      us = r.ok ? await r.json() : null;
-    } catch (e) { us = null; }
+      if (r.ok) { us = await r.json(); usState = "ok"; }
+      else { us = null; usState = r.status === 401 ? "signin" : "error"; }
+    } catch (e) { us = null; usState = "error"; }
   }
   const hrs = (h: number) => (h < 10 ? h.toFixed(1) : Math.round(h).toString()) + " h";
   const num = (n: number) => n.toLocaleString("en-GB");
@@ -75,6 +78,14 @@
       <b class="text-yellow-300">{hello}. Before EuroScope opens, enter your details.</b>
       <div class="opacity-80">These fill in the name and CID in EuroScope's Connect dialog (you still type your VATSIM password there). They are saved only in your EuroScope profile{pf.profiles === 1 ? "" : "s"} on this computer and are kept when the sector pack updates.</div>
     </div>
+  {/if}
+  {#if !missing && usState === "signin"}
+    <div class="mb-3 p-2 border border-blue-6 bg-blue-4 text-sm flex items-center justify-between gap-2">
+      <span>Sign in with VATSIM to see your oceanic numbers.</span>
+      <button class={BTN} on:click={() => sess.vatsimLogin()}>Sign in with VATSIM</button>
+    </div>
+  {:else if !missing && usState === "error"}
+    <div class="mb-3 text-xs opacity-75">Your oceanic numbers could not be read right now.</div>
   {/if}
   {#if us && !missing}
     <div class="mb-3 grid grid-cols-2 gap-2 text-sm">

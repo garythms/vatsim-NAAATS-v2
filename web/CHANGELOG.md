@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.18.1 - 2026-12-03
+- The start-up screen now says what is wrong when your oceanic numbers do not show: a Sign in with VATSIM button when this window is not signed in yet, or a short note when the server cannot be read.
+
 ## 2.18.0 - 2026-12-03
 - The start-up screen's hours and time per position now show your hours since 1 January, read from VATSIM's own record of your controlling sessions (needs server 2.17.0), oceanic positions only. While that is being read, it shows the hours counted on FDD.
 
