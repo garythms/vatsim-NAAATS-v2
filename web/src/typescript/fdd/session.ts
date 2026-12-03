@@ -16,6 +16,7 @@ export type Session = {
   position: string;
   positions: string[];
   keyExpires?: number;   // when the API key used to sign in runs out (unix seconds; 0 = not signed in with a key)
+  connectPending?: boolean;   // signed in with VATSIM on this browser and waiting for a live VATSIM connection on a position
 };
 
 export const emptySession: Session = { editing: false, password: false, vatsim: false, loggedIn: false, name: "", cid: "", position: "", positions: [] };
@@ -61,6 +62,19 @@ export async function loginKey(key: string): Promise<KeyResult> {
   if (r.ok && r.data.waiting) return { state: "waiting", msg: "", cid: r.data.cid };
   if (r.ok) { session.set(r.data); return { state: "in", msg: "" }; }
   return { state: "error", msg: r.data.error ?? "sign-in failed" };
+}
+
+// ---- sign in with VATSIM: the VATSIM login proves who you are (the key you hold decides what you may use); then, as with a key, the
+// display opens by itself once you are connected to VATSIM on an oceanic position.
+export async function loginConnect(): Promise<KeyResult> {
+  const r = await post("/auth/connect-login", {});
+  if (r.ok && r.data.waiting) return { state: "waiting", msg: "", cid: r.data.cid };
+  if (r.ok) { session.set(r.data); return { state: "in", msg: "" }; }
+  return { state: "error", msg: r.data.error ?? "sign-in failed" };
+}
+export async function connectForget(): Promise<void> {
+  const r = await post("/auth/connect-forget", {});
+  if (r.ok) session.set(r.data); else session.update((s) => ({ ...s, connectPending: false }));
 }
 
 export async function choosePosition(position: string): Promise<string> {

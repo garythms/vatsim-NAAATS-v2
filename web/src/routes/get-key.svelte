@@ -9,8 +9,31 @@
   let error = "";
   let result: { key: string; expires: number; cid: string } | null = null;
   let renew = false;
-  onMount(() => {
-    renew = new URLSearchParams(location.search).has("new");
+  let vatsim = false;                               // VATSIM sign-in is set up on this server
+  let showManual = false;
+  const problems: Record<string, string> = {
+    blocked: "This CID is blocked. Contact info@vnaaats.com.",
+    refused: "VATSIM did not accept that sign-in. Try again.",
+    limit: "Too many keys have been requested from your network recently. Try again later.",
+    full: "Keys cannot be issued right now. Try again later.",
+  };
+  onMount(async () => {
+    const q = new URLSearchParams(location.search);
+    renew = q.has("new");
+    const c = q.get("connect");
+    if (c) error = problems[c] || "That did not work. Try again.";
+    const claim = q.get("claim");
+    if (claim) {
+      busy = true;
+      try {
+        const r = await fetch("/auth/claim-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ claim }) });
+        const j = await r.json();
+        if (r.ok) result = j; else error = "That key has already been shown or has timed out. Verify with VATSIM again to get a new one.";
+      } catch (e) { error = "Could not reach the server"; }
+      busy = false;
+      history.replaceState(null, "", location.pathname);
+    }
+    try { vatsim = !!(await (await fetch("/auth/status")).json()).vatsim; } catch (e) { vatsim = false; }
     site.setTitle(renew ? "Request a new key" : "Get your API key");
     document.body.style.opacity = "100%";
     const m = document.createElement("meta");
@@ -18,6 +41,23 @@
     m.content = "noindex";
     document.head.appendChild(m);
   });
+  async function verify() {
+    error = "";
+    busy = true;
+    try {
+      const r = await fetch("/auth/get-key-connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, agree }),
+      });
+      const j = await r.json();
+      if (!r.ok) { error = j.error || "Something went wrong"; busy = false; return; }
+      location.href = j.url;
+    } catch (e) {
+      error = "Could not reach the server";
+      busy = false;
+    }
+  }
   async function submit() {
     error = "";
     busy = true;
@@ -53,12 +93,27 @@
       </ul>
     </div>
     {#if !result}
-      <label class="block mb-3">VATSIM CID<input class="block w-full p-2 text-black" bind:value={cid} inputmode="numeric" autocomplete="off" /></label>
-      <label class="block mb-3">Your name<input class="block w-full p-2 text-black" bind:value={name} autocomplete="name" /></label>
-      <label class="block mb-3">Email address<input class="block w-full p-2 text-black" type="email" bind:value={email} autocomplete="email" /></label>
-      <label class="flex items-start gap-2 mb-4"><input class="mt-1" type="checkbox" bind:checked={agree} /> <span>I am a certified oceanic controller, this is my own CID, and I understand the warning above.</span></label>
-      {#if error}<div class="p-3 mb-4 border-2 border-red-500 bg-blue-3">{error}</div>{/if}
-      <button class="px-5 py-2 font-bold bg-blue-10 text-black" disabled={busy || !agree || !cid || !email} on:click={submit}>{busy ? "Please wait..." : renew ? "Request my new key" : "Get my API key"}</button>
+      {#if vatsim}
+        <label class="block mb-3">Email address<input class="block w-full p-2 text-black" type="email" bind:value={email} autocomplete="email" /></label>
+        <label class="flex items-start gap-2 mb-4"><input class="mt-1" type="checkbox" bind:checked={agree} /> <span>I am a certified oceanic controller, this is my own CID, and I understand the warning above.</span></label>
+        {#if error}<div class="p-3 mb-4 border-2 border-red-500 bg-blue-3">{error}</div>{/if}
+        <button class="px-5 py-2 font-bold bg-blue-10 text-black" disabled={busy || !agree || !email} on:click={verify}>{busy ? "Please wait..." : "Verify with VATSIM and get my key"}</button>
+        <p class="opacity-70 text-sm mt-2">VATSIM confirms your CID, so you do not need to be connected to the network.</p>
+        {#if !showManual}<button class="mt-4 text-sm underline opacity-80" on:click={() => (showManual = true)}>Rather not sign in with VATSIM? Enter your CID instead</button>{/if}
+      {/if}
+      {#if !vatsim || showManual}
+        <div class={vatsim ? "mt-5 pt-4 border-t border-blue-10" : ""}>
+          <label class="block mb-3">VATSIM CID<input class="block w-full p-2 text-black" bind:value={cid} inputmode="numeric" autocomplete="off" /></label>
+          <label class="block mb-3">Your name<input class="block w-full p-2 text-black" bind:value={name} autocomplete="name" /></label>
+          {#if !vatsim}
+            <label class="block mb-3">Email address<input class="block w-full p-2 text-black" type="email" bind:value={email} autocomplete="email" /></label>
+            <label class="flex items-start gap-2 mb-4"><input class="mt-1" type="checkbox" bind:checked={agree} /> <span>I am a certified oceanic controller, this is my own CID, and I understand the warning above.</span></label>
+            {#if error}<div class="p-3 mb-4 border-2 border-red-500 bg-blue-3">{error}</div>{/if}
+          {/if}
+          <button class="px-5 py-2 font-bold bg-blue-10 text-black" disabled={busy || !agree || !cid || !email} on:click={submit}>{busy ? "Please wait..." : renew ? "Request my new key" : "Get my API key"}</button>
+          {#if vatsim}<p class="opacity-70 text-sm mt-2">This way you must be connected to VATSIM as that CID when you ask.</p>{/if}
+        </div>
+      {/if}
       <p class="opacity-70 text-sm mt-4">Gander Oceanic controllers can also get a key from their profile on the Gander Oceanic website, <a class="underline" href="https://ganderoceanic.ca/my/vnaaats">ganderoceanic.ca/my/vnaaats</a>.</p>
     {:else}
       <div class="p-4 border-2 border-blue-10 bg-blue-3 mb-4">

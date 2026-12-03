@@ -38,18 +38,25 @@
     savedName = "";
   }
 
-  // Key sign-in: with a saved key the display waits for a live VATSIM connection on an oceanic position, then opens by itself
+  // Key sign-in: with a saved key (or after "Sign in with VATSIM") the display waits for a live VATSIM connection on an oceanic position, then opens by itself
   let keyInput: string = "";
   let savedKeyText: string = sess.getKey();
   let waiting: boolean = false;
   let keyError: string = "";
   let keyTimer: any = null;
+  let connectNote: string = "";
+  $: credential = savedKeyText ? "key" : $session.connectPending ? "connect" : "";
   async function tryKey(): Promise<void> {
-    if (!savedKeyText || $session.loggedIn) return;
+    if (!credential || $session.loggedIn) return;
     waiting = true;
-    const r = await sess.loginKey(savedKeyText);
+    const viaKey = credential === "key";
+    const r = viaKey ? await sess.loginKey(savedKeyText) : await sess.loginConnect();
     if (r.state === "in") { waiting = false; keyError = ""; return; }
-    if (r.state === "error") { keyError = r.msg; if (/not valid|expired/.test(r.msg)) { waiting = false; stopKey(); } return; }
+    if (r.state === "error") {
+      keyError = r.msg;
+      if (/not valid|expired|withdrawn|first/.test(r.msg)) { waiting = false; stopKey(); if (!viaKey) await sess.refreshSession(); }
+      return;
+    }
     keyError = "";
   }
   function startKey(): void { stopKey(); void tryKey(); keyTimer = setInterval(tryKey, 5000); }
@@ -59,16 +66,36 @@
     if (!k) return;
     sess.rememberKey(k); savedKeyText = k; keyInput = ""; keyError = ""; startKey();
   }
-  function forgetKey(): void { heldOut.set(false); sess.rememberKey(""); savedKeyText = ""; waiting = false; keyError = ""; stopKey(); }
+  async function forgetKey(): Promise<void> {
+    heldOut.set(false);
+    if (savedKeyText) { sess.rememberKey(""); savedKeyText = ""; }
+    if ($session.connectPending) await sess.connectForget();
+    waiting = false; keyError = ""; stopKey();
+  }
   $: if ($session.loggedIn) { waiting = false; stopKey(); }
   // The session was closed (the controller left VATSIM for over an hour): wait for the next connection again
   let ready = false;
-  $: if (ready && !$session.loggedIn && savedKeyText && !keyTimer && !keyError && !$heldOut) startKey();
+  $: if (ready && !$session.loggedIn && credential && !keyTimer && !keyError && !$heldOut) startKey();
   function signInAgain(): void { heldOut.set(false); keyError = ""; startKey(); }
+  // Back from the VATSIM sign-in page: say what happened if it did not work out
+  function readConnectResult(): void {
+    try {
+      const u = new URL(location.href);
+      const c = u.searchParams.get("connect");
+      if (!c) return;
+      connectNote = c === "nokey" ? "You are signed in with VATSIM, but you do not have a vNAAATS key yet. Get one at vnaaats.com/get-key (it takes a minute and you do not need to be online), then come back and press Sign in with VATSIM again."
+        : c === "blocked" ? "This CID is blocked. Contact info@vnaaats.com."
+        : c === "refused" ? "VATSIM did not accept that sign-in. Try again, or use your key."
+        : "";
+      u.searchParams.delete("connect");
+      history.replaceState(null, "", u.pathname + (u.search ? u.search : "") + u.hash);
+    } catch (e) { /* no address to read */ }
+  }
 
   onMount(() => {
     loadSaved();
-    sess.refreshSession().then(() => { ready = true; if (savedKeyText && !$session.loggedIn && !$heldOut) startKey(); });
+    readConnectResult();
+    sess.refreshSession().then(() => { ready = true; if (credential && !$session.loggedIn && !$heldOut) startKey(); });
     // Ask again now and then, so a session that has run out brings the sign-in screen back
     const t = setInterval(sess.refreshSession, 30000);
     return () => { clearInterval(t); stopKey(); };
@@ -104,17 +131,17 @@
         <div class="mb-3 p-2 text-sm border border-blue-6 bg-blue-4">On Windows? <b>FDD for Windows</b> is the recommended way: it sets everything up and keeps the plugin up to date. <a class="underline font-bold" href="/get/fdd-windows" rel="external">Download it</a>. This browser version also works, for example on an iPad.</div>
       {/if}
       {#if !$session.loggedIn}
-          {#if savedKeyText && $heldOut}
+          {#if credential && $heldOut}
             <div class="mb-2 text-lg font-bold">You have signed out</div>
             <div class="mb-3 text-sm opacity-90">You will not be signed in again by itself. Press the button when you want to sign in again (you need to be connected to VATSIM on an oceanic position).</div>
             <button class="px-3 py-1 font-bold bg-blue-10 text-black" on:click={signInAgain}>Sign in again</button>
-            <button class="ml-4 text-sm underline opacity-80" on:click={forgetKey}>Use a different key</button>
-          {:else if savedKeyText}
+            <button class="ml-4 text-sm underline opacity-80" on:click={forgetKey}>{credential === "connect" ? "Use a different account" : "Use a different key"}</button>
+          {:else if credential}
             <div class="mb-2 text-lg font-bold text-yellow-300">Awaiting an active VATSIM connection</div>
             <div class="mb-3 text-sm opacity-90">Connect to VATSIM in EuroScope on your oceanic position (for example NAT_FSS, CZQO_FSS or EGGX_CTR). The display opens by itself, on that position, as soon as you are connected.</div>
             {#if keyError}<div class="mb-3 text-sm text-yellow-300">{keyError}</div>{/if}
             <div class="text-sm mb-1 opacity-80">{waiting ? "Checking every few seconds..." : "Stopped."}</div>
-            <button class="mt-2 mr-4 text-sm underline opacity-80" on:click={forgetKey}>Use a different key</button>
+            <button class="mt-2 mr-4 text-sm underline opacity-80" on:click={forgetKey}>{credential === "connect" ? "Use a different account" : "Use a different key"}</button>
           {:else}
             <div class="mb-3 text-sm opacity-90">Enter your vNAAATS key. You do not have one yet? Get it at <a class="underline" href="/get-key">vnaaats.com/get-key</a> (Gander Oceanic controllers can also use ganderoceanic.ca/my/vnaaats).</div>
             <form class="flex gap-2 mb-1" on:submit|preventDefault={saveKey}>
@@ -122,6 +149,12 @@
               <button class="px-3 font-bold bg-blue-10 text-black" disabled={!keyInput.trim()}>Continue</button>
             </form>
             {#if keyError}<div class="mb-2 text-sm text-yellow-300">{keyError}</div>{/if}
+            {#if $session.vatsim}
+              <div class="my-3 text-center text-sm opacity-70">or</div>
+              <button class="w-full py-2 font-bold bg-blue-10 text-black" on:click={sess.vatsimLogin}>Sign in with VATSIM</button>
+              <div class="mt-1 text-xs opacity-70">You still need a key. VATSIM sign-in just proves it is you, so there is nothing to paste.</div>
+            {/if}
+            {#if connectNote}<div class="mt-3 p-2 text-sm border border-yellow-300 bg-blue-4">{connectNote}</div>{/if}
           {/if}
       {:else}
         <div class="mb-3 text-sm opacity-80">Hello {$session.name}. Which position are you working?</div>
