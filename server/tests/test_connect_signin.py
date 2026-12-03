@@ -3,6 +3,7 @@ VATSIM itself is faked: no test reaches the real network."""
 import http.client, json, os, sys, tempfile, threading, time, unittest, urllib.parse
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import members as mm
+os.environ.setdefault("VNAAATS_APP_ONLY", "off")      # these tests sign in as a plain client; test_app_only.py covers the app-only rule
 import vnaaats_server as s
 
 KEY = "k" * 20
@@ -118,7 +119,7 @@ class ConnectSignInTest(unittest.TestCase):
     def test_typed_in_cid_form_is_closed_once_vatsim_sign_in_is_set_up(self):
         body = {"agree": True, "email": "a@b.co", "cid": "1800100", "name": "Student"}
         self.assertEqual(self.call("POST", "/auth/get-key", body)[0], 410)                                # anyone can read a CID off the roster
-        self.assertEqual(self.call("POST", "/auth/get-key", body, port=self.srv_off.server_port)[0], 200)  # the form still works where VATSIM sign-in is not set up
+        self.assertEqual(self.call("POST", "/auth/get-key", dict(body, cid="1800003"), port=self.srv_off.server_port)[0], 200)  # the form still works where VATSIM sign-in is not set up
         self.assertEqual(self.call("POST", "/auth/get-key", dict(body, cid="1799999"), port=self.srv_off.server_port)[0], 403)
 
     def test_unreadable_roster_does_not_let_unrated_people_in(self):
@@ -163,13 +164,11 @@ class ConnectSignInTest(unittest.TestCase):
         code, _, loc, _ = self.call("GET", "/auth/login")
         self.assertEqual(code, 302)
         self.assertTrue(loc.startswith("https://auth.vatsim.net/oauth/authorize?"))
-        # no key yet: sent back with a message, no cookie
+        # no key yet: VATSIM sign-in plus the rating / roster check is enough, the key is made for them
+        self.assertFalse(self.members.info("1700110").get("exists"))
         st, _, where, cookie = self.sign_in_as("1700110", self.state_of(loc))
-        self.assertEqual((st, where, cookie), (302, "/fdd?connect=nokey", ""))
-        # with a key
-        self.members.issue("1700110", "Test 1700110", days=90, manual=True)
-        st, _, where, cookie = self.sign_in_as("1700110", self.state_of(self.call("GET", "/auth/login")[2]))
         self.assertEqual((st, where), (302, "/fdd?connect=1"))
+        self.assertTrue(self.members.info("1700110")["exists"])
         self.assertIn(s.CONNECT_COOKIE + "=", cookie)
         self.assertIn("HttpOnly", cookie)
         ck = cookie.split(";")[0]
@@ -186,6 +185,12 @@ class ConnectSignInTest(unittest.TestCase):
         self.assertEqual((d["loggedIn"], d["position"], d["cid"]), (True, "NAT_FSS", "1700110"))         # opened on the position they are controlling, by itself
         self.assertIn(s.SESSION_COOKIE + "=", set_cookie)
         self.assertEqual(self.call("POST", "/auth/connect-login", {})[0], 401)                            # no VATSIM sign-in on this browser
+
+    def test_a_key_withdrawn_on_purpose_is_not_reissued_by_signing_in(self):
+        self.members.issue("1700113", "Test", days=90, manual=True)
+        self.members.revoke("1700113")
+        st, _, where, cookie = self.sign_in_as("1700113", self.state_of(self.call("GET", "/auth/login")[2]))
+        self.assertEqual((where, cookie), ("/fdd?connect=blocked", ""))
 
     def test_a_withdrawn_key_stops_the_vatsim_sign_in(self):
         self.members.issue("1700111", "Test 1700111", days=90, manual=True)

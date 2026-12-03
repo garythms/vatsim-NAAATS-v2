@@ -3,6 +3,7 @@
  */
 import { writable } from "svelte/store";
 import * as dataHandler from "./data";
+import * as app from "./app";
 
 const apiBase: string = (import.meta as any).env?.VITE_API_BASE ?? "";
 
@@ -30,7 +31,7 @@ export function canEdit(s: Session): boolean {
 
 async function post(path: string, body: any): Promise<{ ok: boolean; data: any }> {
   try {
-    const r = await fetch(apiBase + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" });
+    const r = await fetch(apiBase + path, { method: "POST", headers: app.inApp() ? { "Content-Type": "application/json", "X-Vnaaats-App": "1" } : { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" });   // the header tells the server this is FDD for Windows
     return { ok: r.ok, data: await r.json().catch(() => ({})) };
   } catch (e) {
     return { ok: false, data: { error: "cannot reach the server" } };

@@ -71,6 +71,16 @@ TRAINEE_KEY_HOURS = 2            # how long an instructor-issued trainee key las
 NATTRAK_URL = os.environ.get("VNAAATS_NATTRAK_URL", "https://nattrak.vatsim.net/api/tracks")
 REFRESH = int(os.environ.get("VNAAATS_REFRESH_SECONDS", "600"))
 STALE_FLIGHT_SECONDS = 24 * 3600
+APP_HEADER = "X-Vnaaats-App"
+
+
+def browser_closed(handler):
+    """Signing in to the display is for FDD for Windows (it sends X-Vnaaats-App; tablets open from the app's QR code and need no sign-in of their own).
+    A plain browser is refused. This is a door sign, not a lock: the key and a live oceanic position still decide who is let in.
+    VNAAATS_APP_ONLY=off opens the browser again."""
+    return os.environ.get("VNAAATS_APP_ONLY", "on").lower() != "off" and handler.headers.get(APP_HEADER, "") != "1"
+
+
 OCEANIC_RATINGS = {5, 7, 8, 10, 11, 12}      # VATSIM rating ids that may control oceanic: C1, C3, I1, I3, SUP, ADM
 
 
@@ -2226,6 +2236,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     except ValueError as e:
                         return self._send(400, {"error": str(e)})
                     return self._send(404, {"error": "unknown"})
+                if p in ("/auth/key-login", "/auth/connect-login", "/auth/password") and browser_closed(self):
+                    return self._send(403, {"error": "The display now opens in FDD for Windows only. Download it from vnaaats.com.", "appOnly": True})
                 if p == "/auth/key-login":                     # sign in with your key, once you are connected to VATSIM on an oceanic position
                     if not members or not network:
                         return self._send(404, {"error": "key sign-in is not set up"})
@@ -3061,10 +3073,23 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         log.info("Key issued for CID %s after VATSIM sign-in (%s) from %s", cid, data.get("email", ""), ip)
                         claim = auth.make_claim({"key": out["key"], "password": out["password"], "expires": out["expires"], "cid": out["cid"]})
                         return self._redirect("/get-key?claim=" + claim)
-                    if purpose == "fdd":                         # signing in to the display needs a valid key as well: the key decides who may use it
+                    if purpose == "fdd":                         # VATSIM has proved who this is and the rating / roster check passed: that is the authorisation. The key is made behind the scenes if they have none
                         mine = members.info(cid)
-                        if not mine.get("exists") or mine.get("revoked") or mine.get("expired"):
-                            return self._redirect("/fdd?connect=nokey")
+                        if mine.get("exists") and mine.get("revoked"):
+                            return self._redirect("/fdd?connect=blocked")       # withdrawn on purpose: not brought back by signing in again
+                        if not mine.get("exists") or mine.get("expired"):
+                            ip = self._client_ip()
+                            now_t = time.time()
+                            with TEMP_KEY_LOCK:
+                                recent = [t for t in TEMP_KEY_ISSUED.get(ip, []) if now_t - t < 3600]
+                                TEMP_KEY_ISSUED[ip] = recent
+                                if len(recent) >= 10:
+                                    return self._redirect("/fdd?connect=limit")
+                                TEMP_KEY_ISSUED[ip].append(now_t)
+                            if sum(1 for m in members.listing() if m["manual"] and not m["revoked"] and not m["expired"]) >= 1000:
+                                return self._redirect("/fdd?connect=full")
+                            mine = members.issue(cid, (name or cid)[:60], days=90, manual=True, ip=ip)
+                            log.info("Key made for CID %s on VATSIM sign-in to the display", cid)
                         tok = auth.make_pending(cid, mine.get("name") or name, mine.get("expires", 0))
                         log.info("VATSIM sign-in verified for CID %s; waiting for a live position", cid)
                         return self._redirect("/fdd?connect=1", extra_cookie=self._pending_cookie(tok))
