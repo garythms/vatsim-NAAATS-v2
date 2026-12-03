@@ -19,7 +19,11 @@ SELCAL_OK = re.compile(r"[A-Z0-9]{4}")   # VATSIM pilots can use any four letter
 CALLSIGN_OK = re.compile(r"[A-Z0-9_\-]{2,12}")
 
 
-RELIEF_CPDLC_TEXT = "THERE IS A CONTROLLER CHANGE IN PROGRESS WHICH REQUIRES YOU TO RE LOG INTO THE CPDLC STATIONS ONCE YOU RECEIVE A LOG OFF MESSAGE"
+def relief_text(station):
+    """The uplink for a relief: the controller on this position has changed, so the pilot logs off and logs on again to the new station
+    (its CPDLC station code, e.g. NATX). Hoppie-safe characters only."""
+    code = re.sub(r"[^A-Z0-9]", "", str(station or "").upper()) or "THE NEW STATION"
+    return "THERE HAS BEEN A CONTROLLER CHANGE ON THIS CONTROLLING POSITION AND THEREFORE TO CONTINUE TO USE CPDLC YOU ARE REQUIRED TO LOGOFF AND LOG BACK ONTO THE STATION %s - THANK YOU" % code
 
 NATMSG = ("Hello, you will soon be entering oceanic airspace. Please send your oceanic clearance request (RCL) by CPDLC, or via nattrak.vatsim.net, "
           "between 90 and 30 minutes before your oceanic entry point, and include the highest level you can accept (MAX FL). Squawk 2000 within 10 mins after the oceanic entry point.")

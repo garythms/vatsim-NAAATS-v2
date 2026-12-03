@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.18.3 - 2026-12-03
+- Relief: the CPDLC message to pilots now says there has been a controller change on this controlling position and that, to continue to use CPDLC, they must log off and log back on to the new station (for example NATX). The confirm screen shows the message with the station filled in (needs server 2.17.2).
+
 ## 2.18.2 - 2026-12-03
 - The start-up screen shows your oceanic numbers for the CID you set up in FDD for Windows, without a separate VATSIM sign-in (needs server 2.17.1). The Sign in with VATSIM button only appears when there is no CID or it has never had access.
 

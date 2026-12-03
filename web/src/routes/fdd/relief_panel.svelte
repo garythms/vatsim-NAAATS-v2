@@ -23,6 +23,12 @@
   }
   $: if ($reliefOpen) open(); else if (timer) { clearInterval(timer); timer = null; }
 
+  async function toConfirm(): Promise<void> {       // the message names the new controller's CPDLC station, so read it again now that they are chosen
+    const p = await rl.loadPlan(target);
+    if (typeof p !== "string") plan = p;
+    step = "confirm";
+  }
+
   async function go(): Promise<void> {
     if (!plan) return;
     const r = await rl.startRelief(target, plan.aircraft.map((a) => a.callsign));
@@ -67,7 +73,7 @@
             </select>
           </div>
           <div class="px-3 pb-3">
-            <button class="px-3 py-1 font-bold bg-blue-10 text-black" disabled={!target || plan.aircraft.length === 0 || !plan.pluginAlive} on:click={() => (step = "confirm")}>Continue</button>
+            <button class="px-3 py-1 font-bold bg-blue-10 text-black" disabled={!target || plan.aircraft.length === 0 || !plan.pluginAlive} on:click={toConfirm}>Continue</button>
           </div>
         {:else if step === "confirm"}
           <div class="m-3 p-2 border-2 border-yellow-300 text-sm">
