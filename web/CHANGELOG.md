@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.13.9 - 2026-12-03
+- Manual: Halo now lists 100 NM (the Halo 100 button draws 100 NM from plugin 2.9.8).
+
 ## 2.13.8 - 2026-12-03
 - Manual: new "Radar tools bar" part in section 4 explaining Halo, PTL, Sep, RBL, PIV and QDM in EuroScope, with a pointer from section 12.
 
