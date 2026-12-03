@@ -14,7 +14,7 @@ class ConnectSignInTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.real_http = s._http_json
-        cls.who = {"cid": "1700100", "rating": 1}                     # what the fake VATSIM says about whoever just signed in (an observer: no rating needed)
+        cls.who = {"cid": "1700100", "rating": 5}                     # what the fake VATSIM says about whoever just signed in (C1)
 
         def fake(url, form=None, bearer=None):
             if url.endswith("/oauth/token"):
@@ -29,12 +29,15 @@ class ConnectSignInTest(unittest.TestCase):
         cls.net.slurper_url = "off"
         cls.feed = {"pilots": [], "controllers": []}
         cls.net.refresh(fetch=lambda: cls.feed)
+        roster_rows = [{"cid": 1800000 + i, "certification": "certified", "active": 1} for i in range(6)] + [
+            {"cid": 1800100, "certification": "training", "active": 1}, {"cid": 1800200, "certification": "not_certified", "active": 0}]
+        cls.roster = mm.RosterWatch(cls.members, "x", fetch=lambda: roster_rows)
         cls.auth = s.Auth(ENV)
-        cls.srv = s.ThreadingHTTPServer(("127.0.0.1", 0), s.make_handler(cache, store, KEY, None, cls.net, None, cls.auth, None, None, None, cls.members))
+        cls.srv = s.ThreadingHTTPServer(("127.0.0.1", 0), s.make_handler(cache, store, KEY, None, cls.net, None, cls.auth, None, None, None, cls.members, "", cls.roster))
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.port = cls.srv.server_port
         off = s.Auth({})                                               # a server with VATSIM sign-in not set up
-        cls.srv_off = s.ThreadingHTTPServer(("127.0.0.1", 0), s.make_handler(cache, store, KEY, None, cls.net, None, off, None, None, None, cls.members))
+        cls.srv_off = s.ThreadingHTTPServer(("127.0.0.1", 0), s.make_handler(cache, store, KEY, None, cls.net, None, off, None, None, None, cls.members, "", cls.roster))
         threading.Thread(target=cls.srv_off.serve_forever, daemon=True).start()
 
     @classmethod
@@ -71,7 +74,7 @@ class ConnectSignInTest(unittest.TestCase):
     def state_of(self, url):
         return urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["state"][0]
 
-    def sign_in_as(self, cid, state, rating=1):
+    def sign_in_as(self, cid, state, rating=5):
         self.__class__.who = {"cid": cid, "rating": rating}
         return self.call("GET", "/auth/callback?code=c&state=" + urllib.parse.quote(state))
 
@@ -83,7 +86,7 @@ class ConnectSignInTest(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertTrue(d["url"].startswith("https://auth.vatsim.net/oauth/authorize?"))
         self.assertIn("redirect_uri=https%3A%2F%2Fvnaaats.com%2Fauth%2Fcallback", d["url"])
-        st, _, loc, _ = self.sign_in_as("1700100", self.state_of(d["url"]))                                # an observer, not connected anywhere: fine
+        st, _, loc, _ = self.sign_in_as("1700100", self.state_of(d["url"]))                                # not connected anywhere: fine
         self.assertEqual(st, 302)
         self.assertTrue(loc.startswith("/get-key?claim="), loc)
         claim = loc.split("claim=")[1]
@@ -94,6 +97,37 @@ class ConnectSignInTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/auth/claim-key", {"claim": claim})[0], 404)                  # the key is handed over once
         mine = next(m for m in self.members.listing() if m["cid"] == "1700100")
         self.assertEqual((mine["email"], mine["ip"]), ("a@b.co", "127.0.0.1"))
+
+    def test_only_oceanic_ratings_or_the_roster_may_sign_in(self):
+        def attempt(cid, rating):
+            _, d, _, _ = self.call("POST", "/auth/get-key-connect", {"email": "a@b.co", "agree": True})
+            return self.sign_in_as(cid, self.state_of(d["url"]), rating)[2]
+        for rating in (5, 7, 8, 10, 11, 12):                                                              # C1 C3 I1 I3 SUP ADM
+            self.assertTrue(attempt("17002%02d" % rating, rating).startswith("/get-key?claim="), rating)
+        for rating in (1, 2, 3, 4):                                                                       # OBS S1 S2 S3, not on the roster
+            self.assertEqual(attempt("17003%02d" % rating, rating), "/get-key?connect=notlisted", rating)
+        self.assertTrue(attempt("1800100", 2).startswith("/get-key?claim="))                              # a student on the roster
+        self.assertTrue(attempt("1800001", 1).startswith("/get-key?claim="))                              # certified on the roster
+        self.assertEqual(attempt("1800200", 3), "/get-key?connect=notlisted")                             # on the roster but not certified or a student
+        self.assertEqual(self.members.info("1700304").get("exists"), False)                               # nothing was issued to the refused
+        # the display sign-in applies the same rule
+        self.members.issue("1700399", "No Longer", days=90, manual=True)
+        _, _, loc, cookie = self.sign_in_as("1700399", self.state_of(self.call("GET", "/auth/login")[2]), 3)
+        self.assertEqual((loc, cookie), ("/fdd?connect=notlisted", ""))
+
+    def test_manual_cid_form_is_for_roster_members(self):
+        body = {"agree": True, "email": "a@b.co", "cid": "1800100", "name": "Student"}
+        self.assertEqual(self.call("POST", "/auth/get-key", body)[0], 200)
+        self.assertEqual(self.call("POST", "/auth/get-key", dict(body, cid="1799999"))[0], 403)           # not listed
+        self.assertEqual(self.call("POST", "/auth/get-key", dict(body, cid="1800200"))[0], 403)           # not certified
+
+    def test_unreadable_roster_does_not_let_unrated_people_in(self):
+        def broken():
+            raise OSError("down")
+        down = mm.RosterWatch(self.members, "x", fetch=broken)
+        self.assertTrue(s.qualifies(down, "1", 5))                                                        # a rating needs no roster
+        self.assertIsNone(s.qualifies(down, "1", 3))
+        self.assertFalse(s.qualifies(None, "1", 3))                                                       # roster switched off: ratings only
 
     def test_a_state_works_once_and_unknown_states_fail(self):
         _, d, _, _ = self.call("POST", "/auth/get-key-connect", {"email": "a@b.co", "agree": True})

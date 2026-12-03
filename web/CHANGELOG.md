@@ -4,6 +4,7 @@ Version shown in the header (`src/config.json`). Bump it whenever the display ch
 
 ## 2.15.0 - 2026-12-03
 - Sign in with VATSIM (needs server 2.14.0 with the Connect settings in place): the sign-in screen has a Sign in with VATSIM button for key holders. VATSIM proves who you are, then the display opens by itself once you are connected on an oceanic position, same as with a key. It does not replace the key: without one you are told to get one. "Use a different account" forgets the VATSIM sign-in.
+- Who may sign in with VATSIM: a C1, C3, I1, I3, SUP or ADM rating, or a place on the Gander Oceanic roster (certified or student). Anyone else is told why. The manual CID form is for roster members only.
 - Get a key page: Verify with VATSIM and get my key. VATSIM confirms the CID, so you no longer need to be connected to the network to get or replace a key. The manual CID form is still there as a fallback.
 
 ## 2.14.0 - 2026-12-03

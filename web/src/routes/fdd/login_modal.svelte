@@ -85,6 +85,8 @@
       if (!c) return;
       connectNote = c === "nokey" ? "You are signed in with VATSIM, but you do not have a vNAAATS key yet. Get one at vnaaats.com/get-key (it takes a minute and you do not need to be online), then come back and press Sign in with VATSIM again."
         : c === "blocked" ? "This CID is blocked. Contact info@vnaaats.com."
+        : c === "notlisted" ? "Your VATSIM account is not an oceanic controller (C1, C3, I1, I3, SUP, ADM) or on the Gander Oceanic roster, so it cannot sign in."
+        : c === "unchecked" ? "The Gander Oceanic roster could not be read just now. Try again in a few minutes."
         : c === "refused" ? "VATSIM did not accept that sign-in. Try again, or use your key."
         : "";
       u.searchParams.delete("connect");

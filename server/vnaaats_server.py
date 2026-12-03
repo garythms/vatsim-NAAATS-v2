@@ -71,6 +71,19 @@ TRAINEE_KEY_HOURS = 2            # how long an instructor-issued trainee key las
 NATTRAK_URL = os.environ.get("VNAAATS_NATTRAK_URL", "https://nattrak.vatsim.net/api/tracks")
 REFRESH = int(os.environ.get("VNAAATS_REFRESH_SECONDS", "600"))
 STALE_FLIGHT_SECONDS = 24 * 3600
+OCEANIC_RATINGS = {5, 7, 8, 10, 11, 12}      # VATSIM rating ids that may control oceanic: C1, C3, I1, I3, SUP, ADM
+
+
+def qualifies(roster, cid, rating):
+    """May this CID get a key / sign in with VATSIM? True with an oceanic-capable rating, otherwise only when listed on the
+    Gander Oceanic roster (certified or student). None = not rated for it and the roster could not be read just now."""
+    if rating in OCEANIC_RATINGS:
+        return True
+    if roster is None:
+        return False
+    return roster.listed(cid)
+
+
 SERVER_VERSION = "2.14.0"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
@@ -1633,7 +1646,7 @@ class Auth:
             r = self.claims.pop(code or "", None)
             return r["data"] if r and r["expires"] > time.time() else None
 
-    def exchange_code(self, code, http=None, rating_gate=True):
+    def exchange_code(self, code, http=None, rating_gate=True, with_rating=False):
         """Trade the code VATSIM sent back for the member's details. Returns (cid, name) or raises ValueError.
         rating_gate=False: only prove who the person is (a key or a key-based sign-in decides what they may do), apart from an allow-list if one is set."""
         http = http or _http_json
@@ -1651,7 +1664,7 @@ class Auth:
             raise ValueError("VATSIM did not return a CID")
         if cid not in self.allowed_cids and (self.allowed_cids or (rating_gate and rating < self.min_rating)):
             raise ValueError("This VATSIM account is not allowed to edit (CID %s)" % cid)
-        return cid, name
+        return (cid, name, rating) if with_rating else (cid, name)
 
 
 def _http_json(url, form=None, bearer=None):
@@ -2294,6 +2307,12 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._send(400, {"error": "tick the box to confirm you are a certified oceanic controller"})
                     if members.is_blocked(cid):
                         return self._send(403, {"error": "this CID is blocked - contact info@vnaaats.com"})
+                    if roster is not None:                      # no rating to read here: only people on the Gander Oceanic roster (certified or student); others verify with VATSIM
+                        listed = roster.listed(cid)
+                        if listed is None:
+                            return self._send(503, {"error": "the roster cannot be read right now - try again in a few minutes"})
+                        if not listed:
+                            return self._send(403, {"error": "this CID is not on the Gander Oceanic roster. If you hold a C1, C3, I1, I3, SUP or ADM rating, use Verify with VATSIM instead."})
                     now_t = time.time()
                     with TEMP_KEY_LOCK:                         # at most 10 keys an hour from one address
                         recent = [t for t in TEMP_KEY_ISSUED.get(ip, []) if now_t - t < 3600]
@@ -3011,12 +3030,18 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     purpose = data.get("purpose")
                     back = "/get-key" if purpose == "key" else "/fdd"
                     try:
-                        cid, name = auth.exchange_code(q["code"], rating_gate=False)
+                        cid, name, rating = auth.exchange_code(q["code"], rating_gate=False, with_rating=True)
                     except Exception as e:
                         log.warning("VATSIM login refused: %s", e)
                         return self._redirect(back + "?connect=refused")
                     if not members or members.is_blocked(cid):
                         return self._redirect(back + "?connect=blocked")
+                    ok = qualifies(roster, cid, rating)          # an oceanic rating (C1 C3 I1 I3 SUP ADM) or a place on the Gander Oceanic roster (certified or student)
+                    if ok is None:
+                        return self._redirect(back + "?connect=unchecked")
+                    if not ok:
+                        log.info("VATSIM sign-in from CID %s refused: rating %s, not on the roster", cid, rating)
+                        return self._redirect(back + "?connect=notlisted")
                     if purpose == "key":                         # VATSIM has proved who this is: issue the key to that CID (a live key is replaced, the old one stops working)
                         ip = self._client_ip()
                         now_t = time.time()

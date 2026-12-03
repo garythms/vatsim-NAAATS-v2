@@ -14,6 +14,8 @@
   const problems: Record<string, string> = {
     blocked: "This CID is blocked. Contact info@vnaaats.com.",
     refused: "VATSIM did not accept that sign-in. Try again.",
+    notlisted: "Keys are for oceanic controllers: a C1, C3, I1, I3, SUP or ADM rating, or a place on the Gander Oceanic roster (certified or student). Your VATSIM account is neither. If you think that is wrong, contact info@vnaaats.com.",
+    unchecked: "The Gander Oceanic roster could not be read just now. Try again in a few minutes.",
     limit: "Too many keys have been requested from your network recently. Try again later.",
     full: "Keys cannot be issued right now. Try again later.",
   };
