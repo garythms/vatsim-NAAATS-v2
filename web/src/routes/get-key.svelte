@@ -8,8 +8,10 @@
   let busy = false;
   let error = "";
   let result: { key: string; expires: number; cid: string } | null = null;
+  let renew = false;
   onMount(() => {
-    site.setTitle("Get your API key");
+    renew = new URLSearchParams(location.search).has("new");
+    site.setTitle(renew ? "Request a new key" : "Get your API key");
     document.body.style.opacity = "100%";
     const m = document.createElement("meta");
     m.name = "robots";
@@ -37,7 +39,8 @@
 
 <div class="min-h-screen bg-blue-1 text-white font-web flex flex-col items-center px-4 py-10">
   <div class="max-w-xl w-full">
-    <h1 class="text-4xl font-bold mb-2">vNAAATS - get your API key</h1>
+    <h1 class="text-4xl font-bold mb-2">{renew ? "vNAAATS - request a new key" : "vNAAATS - get your API key"}</h1>
+    {#if renew && !result}<p class="p-3 mb-4 border-2 border-blue-10 bg-blue-3">Connect to VATSIM with your own CID first (an observer connection is fine) and wait a minute, then fill in this form. Your old key stops working when the new one is issued.</p>{/if}
     <p class="opacity-80 mb-4">For all oceanic controllers: Gander Oceanic, VATSIM UK, Virtual New York ARTCC (NYACC) and any other division endorsed to control the oceanic positions. The key lasts <b>90 days</b>.</p>
     <div class="p-4 mb-4 border-2 border-red-500 bg-blue-3">
       <p class="font-bold text-lg mb-2">WARNING - authorised controllers only</p>
@@ -55,7 +58,7 @@
       <label class="block mb-3">Email address<input class="block w-full p-2 text-black" type="email" bind:value={email} autocomplete="email" /></label>
       <label class="flex items-start gap-2 mb-4"><input class="mt-1" type="checkbox" bind:checked={agree} /> <span>I am a certified oceanic controller, this is my own CID, and I understand the warning above.</span></label>
       {#if error}<div class="p-3 mb-4 border-2 border-red-500 bg-blue-3">{error}</div>{/if}
-      <button class="px-5 py-2 font-bold bg-blue-10 text-black" disabled={busy || !agree || !cid || !email} on:click={submit}>{busy ? "Please wait..." : "Get my API key"}</button>
+      <button class="px-5 py-2 font-bold bg-blue-10 text-black" disabled={busy || !agree || !cid || !email} on:click={submit}>{busy ? "Please wait..." : renew ? "Request my new key" : "Get my API key"}</button>
       <p class="opacity-70 text-sm mt-4">Gander Oceanic controllers can also get a key from their profile on the Gander Oceanic website, <a class="underline" href="https://ganderoceanic.ca/my/vnaaats">ganderoceanic.ca/my/vnaaats</a>.</p>
     {:else}
       <div class="p-4 border-2 border-blue-10 bg-blue-3 mb-4">

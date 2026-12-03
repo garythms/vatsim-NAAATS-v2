@@ -38,6 +38,18 @@
       </li>
     </ol>
 
+    <h2 class="text-2xl font-bold mb-2">Need a new key?</h2>
+    <div class="p-4 mb-6 border-2 border-blue-10 bg-blue-3">
+      <p class="mb-2">Request a new key if you have <b>lost</b> yours, it has <b>expired</b> or is about to, or you think someone else has seen it.</p>
+      <ol class="list-decimal pl-5 space-y-1 mb-3">
+        <li>Connect to VATSIM with <b>your own CID</b> (an observer connection is fine) and wait a minute. This proves the request is from you.</li>
+        <li>Press the button and fill in the form with the same CID.</li>
+        <li>Paste the new key into the sign-in screen, or <b>Settings &gt; App setup</b> in FDD for Windows, and into <span class="font-mono">vnaaats.cfg</span> for the plugin.</li>
+      </ol>
+      <p class="mb-3 opacity-90">Your old key stops working as soon as the new one is issued. A key that has already expired can be replaced without being connected.</p>
+      <a class="inline-block px-4 py-2 font-bold bg-blue-10 text-black" href="/get-key?new=1">Request a new key</a>
+    </div>
+
     <h2 class="text-2xl font-bold mb-2">Positions that open the display</h2>
     <ul class="list-disc pl-5 space-y-1 mb-6">
       <li><b>NAT_FSS</b> - the oceanic bandbox, with <b>NAT_I_FSS</b> for instructors and <b>NAT__FSS</b> for a relief taking over</li>
