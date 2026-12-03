@@ -24,7 +24,7 @@
     { key: "pastemessage", label: "Paste long messages instead of typing them", help: "Auto RCL and the natTrak message are pasted with Ctrl+V after the callsign, about 1 second instead of 6 to 8. Your copied text is put back afterwards. Turn it Off if the message does not appear in EuroScope.", choices: [{ v: "1", t: "On" }, { v: "0", t: "Off" }] },
     { key: "highlight", label: "Circle the aircraft when clicked here", help: "Clicking an aircraft on the FDD circles it in white in EuroScope for 3 seconds.", choices: yesNo },
     { key: "retrack", label: "Re-track aircraft automatically", help: "After a crash, a lost connection or a pilot reconnecting within 5 minutes, track the aircraft again.", choices: yesNo },
-    { key: "remotelog", label: "Send problems to the vNAAATS server", help: "Warnings and errors go to the server so faults can be found quickly (never your key).", choices: [{ v: "1", t: "Warnings and errors" }, { v: "2", t: "Everything" }, { v: "0", t: "Off" }] },
+    { key: "remotelog", label: "Send problems to the vNAAATS server", help: "Warnings and errors go to the server so faults can be found quickly (never your sign-in details).", choices: [{ v: "1", t: "Warnings and errors" }, { v: "2", t: "Everything" }, { v: "0", t: "Off" }] },
   ];
 
   // Tablet mode: a link and QR code, good for 5 minutes and one use, that open the display on a tablet as this controller
@@ -119,7 +119,7 @@
     <div transition:fly={{ y: 24, duration: 220 }} class="w-full max-w-xl max-h-full overflow-y-auto bg-blue-2 border-2 border-blue-10 text-white font-web">
       <div class="flex flex-row justify-between items-center px-3 py-1 bg-blue-3 font-bold">
         <span>Plugin settings (vnaaats.cfg)</span>
-        {#if app.inApp()}<button class="ml-auto mr-2 px-3 py-0.5 text-sm font-bold border-2 border-blue-10 bg-blue-4 hover:bg-blue-10 hover:text-black" title="Open the FDD for Windows setup again (folder, key, EuroScope, VACS, audio client)" on:click={() => { settingsOpen.set(false); app.setupOpen.set(true); }}>App setup...</button>{/if}
+        {#if app.inApp()}<button class="ml-auto mr-2 px-3 py-0.5 text-sm font-bold border-2 border-blue-10 bg-blue-4 hover:bg-blue-10 hover:text-black" title="Open the FDD for Windows setup again (folder, access, EuroScope, VACS, audio client)" on:click={() => { settingsOpen.set(false); app.setupOpen.set(true); }}>App setup...</button>{/if}
         <button class="{app.inApp() ? '' : 'ml-auto'} mr-2 px-3 py-0.5 text-sm font-bold border-2 border-blue-10 bg-blue-4 hover:bg-blue-10 hover:text-black" title="What changed in the latest release" on:click={() => { settingsOpen.set(false); whatsNewOpen.set(true); }}>What's new</button>
         <button class="px-3 py-0.5 text-sm font-bold border-2 border-blue-10 bg-blue-4 hover:bg-blue-10 hover:text-black" on:click={() => settingsOpen.set(false)}>Close</button>
       </div>

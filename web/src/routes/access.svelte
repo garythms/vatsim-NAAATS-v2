@@ -11,44 +11,28 @@
   <div class="max-w-2xl w-full">
     <p class="mb-4"><a class="underline opacity-80" href="/">&larr; Homepage</a></p>
     <h1 class="text-4xl font-bold mb-2">vNAAATS - how to get access</h1>
-    <p class="opacity-80 mb-6">The Flight Data Display (FDD), FDD for Windows and the EuroScope plugin are for oceanic controllers. Access is a personal key plus a live VATSIM connection: there is no password to remember, and nobody has to approve you each time.</p>
+    <p class="opacity-80 mb-6">The Flight Data Display (FDD), FDD for Windows and the EuroScope plugin are for oceanic controllers. You sign in with your VATSIM account, and the display opens while you are connected to VATSIM on an oceanic position. There is no password to remember, and nobody has to approve you each time.</p>
 
     <h2 class="text-2xl font-bold mb-2">Who can have access</h2>
-    <p class="mb-6">Controllers who are <b>certified or endorsed</b> to control the oceanic positions: Gander Oceanic, VATSIM UK (Shanwick), Virtual New York ARTCC (NYACC) and any other division endorsed to control them.</p>
+    <p class="mb-3">Controllers who can control the oceanic positions. When you sign in with VATSIM we check that you hold a <b>C1, C3, I1, I3, SUP or ADM</b> rating, or that you are on the <b>Gander Oceanic roster</b> (certified or student).</p>
+    <p class="mb-6">That covers Gander Oceanic, VATSIM UK (Shanwick), Virtual New York ARTCC (NYACC) and any other division endorsed to control them. A student who is not on the roster and is not yet C1 can be given access for a training session by their instructor.</p>
 
-    <h2 class="text-2xl font-bold mb-3">Four steps</h2>
+    <h2 class="text-2xl font-bold mb-3">Three steps</h2>
     <ol class="space-y-4 mb-6">
       <li class="p-4 border-2 border-blue-10 bg-blue-3">
-        <div class="font-bold text-lg mb-1">1. Get your key</div>
-        <p class="mb-2">Fill in the short form with your VATSIM CID, name and email address. The key lasts <b>90 days</b>. Gander Oceanic controllers can also take it from their profile on the Gander Oceanic website.</p>
-        <a class="inline-block px-4 py-2 font-bold bg-blue-10 text-black" href="/get-key">Get your API key</a>
-      </li>
-      <li class="p-4 border-2 border-blue-10 bg-blue-3">
-        <div class="font-bold text-lg mb-1">2. Install FDD for Windows</div>
-        <p class="mb-2">FDD for Windows is the recommended way: it brings the display, EuroScope, VACS and your audio together in one app and updates itself. The display no longer works in a web browser. For a tablet or iPad, use Tablet or iPad mode from the app.</p>
+        <div class="font-bold text-lg mb-1">1. Install FDD for Windows</div>
+        <p class="mb-2">FDD for Windows brings the display, EuroScope, VACS and your audio together in one app and updates itself. The display does not open in a web browser. For a tablet or iPad, use Tablet mode from the app.</p>
         <a class="underline mr-4" href="/windows">FDD for Windows</a><a class="underline mr-4" href="/tablet">Tablet or iPad use</a><a class="underline" href="/guide">Install guide</a>
       </li>
       <li class="p-4 border-2 border-blue-10 bg-blue-3">
-        <div class="font-bold text-lg mb-1">3. Paste your key once</div>
-        <p>Paste it into the sign-in screen, or into <b>Settings &gt; App setup</b> in FDD for Windows. The EuroScope plugin reads it from <span class="font-mono">vnaaats.cfg</span> (<span class="font-mono">key=...</span>). Paste it exactly as it was given to you.</p>
+        <div class="font-bold text-lg mb-1">2. Sign in with VATSIM</div>
+        <p>Press <b>Sign in with VATSIM</b> and log in to VATSIM as you normally do. The app sets up the plugin for you. There is nothing to copy or paste.</p>
       </li>
       <li class="p-4 border-2 border-blue-10 bg-blue-3">
-        <div class="font-bold text-lg mb-1">4. Connect to VATSIM on an oceanic position</div>
+        <div class="font-bold text-lg mb-1">3. Connect to VATSIM on an oceanic position</div>
         <p>The display waits on <b>"Awaiting an active VATSIM connection"</b> and opens by itself, on your position, a few seconds after you connect. An observer connection does not count.</p>
       </li>
     </ol>
-
-    <h2 class="text-2xl font-bold mb-2">Need a new key?</h2>
-    <div class="p-4 mb-6 border-2 border-blue-10 bg-blue-3">
-      <p class="mb-2">Request a new key if you have <b>lost</b> yours, it has <b>expired</b> or is about to, or you think someone else has seen it.</p>
-      <ol class="list-decimal pl-5 space-y-1 mb-3">
-        <li>Connect to VATSIM with <b>your own CID</b> (an observer connection is fine) and wait a minute. This proves the request is from you.</li>
-        <li>Press the button and fill in the form with the same CID.</li>
-        <li>Paste the new key into the sign-in screen, or <b>Settings &gt; App setup</b> in FDD for Windows, and into <span class="font-mono">vnaaats.cfg</span> for the plugin.</li>
-      </ol>
-      <p class="mb-3 opacity-90">Your old key stops working as soon as the new one is issued. A key that has already expired can be replaced without being connected.</p>
-      <a class="inline-block px-4 py-2 font-bold bg-blue-10 text-black" href="/get-key?new=1">Request a new key</a>
-    </div>
 
     <h2 class="text-2xl font-bold mb-2">Positions that open the display</h2>
     <ul class="list-disc pl-5 space-y-1 mb-6">
@@ -59,18 +43,18 @@
 
     <h2 class="text-2xl font-bold mb-2">Good to know</h2>
     <ul class="list-disc pl-5 space-y-2 mb-6">
-      <li>The key alone opens nothing. It works only while <b>you</b> are connected to VATSIM, as yourself, on one of the positions above.</li>
+      <li>Signing in opens nothing by itself. The display works only while <b>you</b> are connected to VATSIM, as yourself, on one of the positions above.</li>
       <li>The display closes an hour after you leave VATSIM, and opens again by itself when you reconnect.</li>
-      <li>A banner warns you in the last 30 days before the key expires. Come back to <a class="underline" href="/get-key">Get your API key</a> while connected to VATSIM to renew it.</li>
-      <li><b>Never share your key</b> or ask for one for someone else's CID. Your CID, email address and IP address are recorded when a key is issued (see the <a class="underline" href="/privacy">privacy page</a>), and unauthorised use is reported to the VATSIM supervisors.</li>
+      <li>Your access renews itself whenever you sign in with VATSIM, so there is nothing to renew by hand.</li>
+      <li>Your CID, name and IP address are recorded when access is set up (see the <a class="underline" href="/privacy">privacy page</a>), and unauthorised use is reported to the VATSIM supervisors.</li>
       <li>CPDLC is separate: you also need your own Hoppie logon code, signed in on the FDD, and only one controller can use each CPDLC station.</li>
     </ul>
 
-    <h2 class="text-2xl font-bold mb-2">It says my key is not known</h2>
+    <h2 class="text-2xl font-bold mb-2">It says I am not allowed</h2>
     <ul class="list-disc pl-5 space-y-1 mb-6">
-      <li>Copy the whole key again, with nothing missing at the end.</li>
-      <li>The key belongs to the CID it was issued for. Connect to VATSIM with that same CID.</li>
-      <li>Lost it? Connect to VATSIM and ask for a new one on the key page.</li>
+      <li>Sign in with the VATSIM account that holds your oceanic rating or roster place.</li>
+      <li>Not yet C1 and not on the roster? Ask your instructor to give you access for your training session.</li>
+      <li>Think it is wrong? Write to <a class="underline" href="mailto:info@vnaaats.com">info@vnaaats.com</a> with your CID.</li>
     </ul>
 
     <p class="opacity-80">Learn how it all works in the <a class="underline" href="/manual">user manual</a> and the <a class="underline" href="/videos">How To Use videos</a>.</p>

@@ -38,45 +38,42 @@
     savedName = "";
   }
 
-  // Key sign-in: with a saved key (or after "Sign in with VATSIM") the display waits for a live VATSIM connection on an oceanic position, then opens by itself
-  let keyInput: string = "";
-  let savedKeyText: string = sess.getKey();
+  // Sign in with VATSIM: VATSIM proves who you are, the server checks you are an oceanic controller, and the display waits for a live VATSIM
+  // connection on an oceanic position, then opens by itself. (FDD for Windows also saves the plugin's access into vnaaats.cfg here.)
   let waiting: boolean = false;
-  let keyError: string = "";
-  let keyTimer: any = null;
+  let signinError: string = "";
+  let accessError: string = "";
+  let timer: any = null;
   let connectNote: string = "";
-  $: credential = savedKeyText ? "key" : $session.connectPending ? "connect" : "";
-  async function tryKey(): Promise<void> {
-    if (!credential || $session.loggedIn) return;
+  async function tryConnect(): Promise<void> {
+    if (!$session.connectPending || $session.loggedIn) return;
     waiting = true;
-    const viaKey = credential === "key";
-    const r = viaKey ? await sess.loginKey(savedKeyText) : await sess.loginConnect();
-    if (r.state === "in") { waiting = false; keyError = ""; return; }
+    const r = await sess.loginConnect();
+    if (r.state === "in") { waiting = false; signinError = ""; return; }
     if (r.state === "error") {
-      keyError = r.msg;
-      if (/not valid|expired|withdrawn|first/.test(r.msg)) { waiting = false; stopKey(); if (!viaKey) await sess.refreshSession(); }
+      signinError = r.msg;
+      if (/sign in with vatsim/i.test(r.msg)) { waiting = false; stopTimer(); await sess.refreshSession(); }
       return;
     }
-    keyError = "";
+    signinError = "";
   }
-  function startKey(): void { stopKey(); void tryKey(); keyTimer = setInterval(tryKey, 5000); }
-  function stopKey(): void { if (keyTimer) { clearInterval(keyTimer); keyTimer = null; } }
-  function saveKey(): void {
-    const k = keyInput.trim();
-    if (!k) return;
-    sess.rememberKey(k); savedKeyText = k; keyInput = ""; keyError = ""; startKey();
+  function startTimer(): void {
+    stopTimer();
+    void sess.provisionAccess().then((m) => (accessError = m));
+    void tryConnect();
+    timer = setInterval(tryConnect, 5000);
   }
-  async function forgetKey(): Promise<void> {
+  function stopTimer(): void { if (timer) { clearInterval(timer); timer = null; } }
+  async function differentAccount(): Promise<void> {
     heldOut.set(false);
-    if (savedKeyText) { sess.rememberKey(""); savedKeyText = ""; }
-    if ($session.connectPending) await sess.connectForget();
-    waiting = false; keyError = ""; stopKey();
+    await sess.connectForget();
+    waiting = false; signinError = ""; accessError = ""; stopTimer();
   }
-  $: if ($session.loggedIn) { waiting = false; stopKey(); }
+  $: if ($session.loggedIn) { waiting = false; stopTimer(); }
   // The session was closed (the controller left VATSIM for over an hour): wait for the next connection again
   let ready = false;
-  $: if (ready && !$session.loggedIn && credential && !keyTimer && !keyError && !$heldOut) startKey();
-  function signInAgain(): void { heldOut.set(false); keyError = ""; startKey(); }
+  $: if (ready && !$session.loggedIn && $session.connectPending && !timer && !signinError && !$heldOut) startTimer();
+  function signInAgain(): void { heldOut.set(false); signinError = ""; startTimer(); }
   // Back from the VATSIM sign-in page: say what happened if it did not work out
   function readConnectResult(): void {
     try {
@@ -87,7 +84,7 @@
         : c === "blocked" ? "This CID is blocked. Contact info@vnaaats.com."
         : c === "notlisted" ? "Your VATSIM account is not an oceanic controller (C1, C3, I1, I3, SUP, ADM) or on the Gander Oceanic roster, so it cannot sign in."
         : c === "unchecked" ? "The Gander Oceanic roster could not be read just now. Try again in a few minutes."
-        : c === "refused" ? "VATSIM did not accept that sign-in. Try again, or use your key."
+        : c === "refused" ? "VATSIM did not accept that sign-in. Try again."
         : "";
       u.searchParams.delete("connect");
       history.replaceState(null, "", u.pathname + (u.search ? u.search : "") + u.hash);
@@ -97,10 +94,11 @@
   onMount(() => {
     loadSaved();
     readConnectResult();
-    sess.refreshSession().then(() => { ready = true; if (credential && !$session.loggedIn && !$heldOut) startKey(); });
+    sess.rememberKey("");                           // an old saved key from before VATSIM sign-in is no longer used
+    sess.refreshSession().then(() => { ready = true; if ($session.connectPending && !$session.loggedIn && !$heldOut) startTimer(); });
     // Ask again now and then, so a session that has run out brings the sign-in screen back
     const t = setInterval(sess.refreshSession, 30000);
-    return () => { clearInterval(t); stopKey(); };
+    return () => { clearInterval(t); stopTimer(); };
   });
 
   // The flight data is only sent to a signed-in controller with a position, so until then the whole page is covered
@@ -138,30 +136,25 @@
         </div>
       {:else}
       {#if !$session.loggedIn}
-          {#if credential && $heldOut}
+          {#if $session.connectPending && $heldOut}
             <div class="mb-2 text-lg font-bold">You have signed out</div>
             <div class="mb-3 text-sm opacity-90">You will not be signed in again by itself. Press the button when you want to sign in again (you need to be connected to VATSIM on an oceanic position).</div>
             <button class="px-3 py-1 font-bold bg-blue-10 text-black" on:click={signInAgain}>Sign in again</button>
-            <button class="ml-4 text-sm underline opacity-80" on:click={forgetKey}>{credential === "connect" ? "Use a different account" : "Use a different key"}</button>
-          {:else if credential}
+            <button class="ml-4 text-sm underline opacity-80" on:click={differentAccount}>Use a different account</button>
+          {:else if $session.connectPending}
             <div class="mb-2 text-lg font-bold text-yellow-300">Awaiting an active VATSIM connection</div>
-            <div class="mb-3 text-sm opacity-90">Connect to VATSIM in EuroScope on your oceanic position (for example NAT_FSS, CZQO_FSS or EGGX_CTR). The display opens by itself, on that position, as soon as you are connected.</div>
-            {#if keyError}<div class="mb-3 text-sm text-yellow-300">{keyError}</div>{/if}
+            <div class="mb-3 text-sm opacity-90">You are signed in with VATSIM. Connect to VATSIM in EuroScope on your oceanic position (for example NAT_FSS, CZQO_FSS or EGGX_CTR). The display opens by itself, on that position, as soon as you are connected.</div>
+            {#if signinError}<div class="mb-3 text-sm text-yellow-300">{signinError}</div>{/if}
+            {#if accessError}<div class="mb-3 text-sm text-yellow-300">{accessError}</div>{/if}
             <div class="text-sm mb-1 opacity-80">{waiting ? "Checking every few seconds..." : "Stopped."}</div>
-            <button class="mt-2 mr-4 text-sm underline opacity-80" on:click={forgetKey}>{credential === "connect" ? "Use a different account" : "Use a different key"}</button>
+            <button class="mt-2 mr-4 text-sm underline opacity-80" on:click={differentAccount}>Use a different account</button>
           {:else}
             {#if $session.vatsim}
               <div class="mb-3 text-sm opacity-90">Sign in with VATSIM first. We check your VATSIM account and that you are an oceanic controller (C1 or above, or on the Gander Oceanic roster) before the display opens.</div>
               <button class="w-full py-2 font-bold bg-blue-10 text-black" on:click={sess.vatsimLogin}>Sign in with VATSIM</button>
-              <div class="mt-4 mb-1 text-xs opacity-70">Already have a key?</div>
             {:else}
-              <div class="mb-3 text-sm opacity-90">Enter your vNAAATS key. You do not have one yet? Get it at <a class="underline" href="/get-key">vnaaats.com/get-key</a> (Gander Oceanic controllers can also use ganderoceanic.ca/my/vnaaats).</div>
+              <div class="mb-3 text-sm opacity-90">Sign-in is not available right now. Try again in a few minutes.</div>
             {/if}
-            <form class="flex gap-2 mb-1" on:submit|preventDefault={saveKey}>
-              <input class="flex-1 px-2 py-1 text-black" placeholder="Your key" bind:value={keyInput} autocomplete="off" />
-              <button class="px-3 font-bold bg-blue-10 text-black" disabled={!keyInput.trim()}>Continue</button>
-            </form>
-            {#if keyError}<div class="mb-2 text-sm text-yellow-300">{keyError}</div>{/if}
             {#if connectNote}<div class="mt-3 p-2 text-sm border border-yellow-300 bg-blue-4">{connectNote}</div>{/if}
           {/if}
       {:else}

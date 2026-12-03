@@ -2,6 +2,12 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.16.0 - 2026-12-03
+- Access is through VATSIM only (needs server 2.15.0): the word "key" is gone from the display, the install pages, the guide, the manual and the privacy page. Signing in with VATSIM is the only step. In FDD for Windows the app now asks the server for the plugin's access and saves it into vnaaats.cfg by itself (when it is missing, not working, or has under 14 days left), so nothing is copied or pasted. The start-up screen says "access" and offers Sign in with VATSIM when it needs renewing.
+- Removed: the key entry box on the sign-in screen, the expiry banner (access renews at sign-in), and the Get your key / Request a new key pages (vnaaats.com/get-key and /temp-key now go to /access).
+- Instructor student page: now "student access". An instructor gives a student who is not yet C1 and not on the roster 2 hours of access; the student signs in with their own VATSIM account. Nothing is handed over.
+- Server: reset_access.py (deploy folder) makes everyone's access run out so everyone signs in with VATSIM again.
+
 ## 2.15.0 - 2026-12-03
 - The display opens in FDD for Windows only (needs server 2.14.0): signing in from a web browser is closed and the sign-in screen points to the download. A tablet or second screen still opens from the QR code in FDD for Windows (Settings > Tablet mode), and instructors still use vnaaats.com/instructor. The server setting VNAAATS_APP_ONLY=off opens the browser again.
 - Sign in with VATSIM (needs server 2.14.0 with the Connect settings in place): Sign in with VATSIM is now the first step on the sign-in screen. VATSIM proves who you are, the server checks you are an oceanic controller (C1, C3, I1, I3, SUP, ADM, or on the Gander Oceanic roster), makes your key behind the scenes if you have none, and the display opens by itself once you are connected on an oceanic position. A key can still be entered below it. "Use a different account" forgets the VATSIM sign-in.

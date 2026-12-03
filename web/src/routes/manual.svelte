@@ -272,7 +272,7 @@
     <p class="mb-3 opacity-90">A text file next to VatsimNAAATS.dll. Open it in Notepad, save, then restart EuroScope.</p>
     <ul class="list-disc ml-6 space-y-2 mb-6">
       <li><b>server=https://vnaaats.com</b> - the server (keep the https).</li>
-      <li><b>key=...</b> - your access key from the Gander Oceanic members page. Keep it private.</li>
+      <li><b>key=...</b> - filled in for you by FDD for Windows when you sign in with VATSIM. Do not edit it or share it.</li>
       <li><b>autotype=1</b> - lets the FDD <b>Send</b> buttons type into EuroScope for you. The plugin brings EuroScope to the front, clears the command line and types one command at a time. With <b>autotype=0</b>, or if Windows refuses, the command is copied for you to paste instead and the menu tells you so.</li>
     </ul>
 
@@ -297,7 +297,7 @@
       <li><b>Send buttons only copy:</b> <b>autotype=1</b> is missing from vnaaats.cfg or Windows refused to let the plugin type. Use the Copy buttons.</li>
       <li><b>A flight is missing:</b> it may be outside the time window (see <b>Show</b>), hidden by you (see <b>Hidden</b>), or filtered. Use <b>Add callsign</b> to bring it in.</li>
       <li><b>No sound:</b> browsers only play sound after you have clicked somewhere on the page. Click once, and check <b>Audio</b> is ON in the natTrak box.</li>
-      <li><b>Changes not saving:</b> you have not chosen a position, or the key in vnaaats.cfg is missing or wrong.</li>
+      <li><b>Changes not saving:</b> you have not chosen a position, or your access needs renewing (close and reopen FDD for Windows and sign in with VATSIM again).</li>
       <li><b>Reporting a bug:</b> include the callsign, what you clicked, what you expected, what happened, the plugin version (first line of vNAAATS.log) and the log file. Report at <a class="underline" href="https://github.com/garythms/vatsim-naaats-v2/issues">GitHub issues</a> or to the Gander Oceanic team.</li>
     </ul>
 

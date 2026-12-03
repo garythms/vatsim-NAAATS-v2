@@ -200,8 +200,52 @@ class ConnectSignInTest(unittest.TestCase):
         self.members.revoke("1700111")
         code, d, _, _ = self.call("POST", "/auth/connect-login", {}, cookie=ck)
         self.assertEqual(code, 401)
-        self.assertIn("get-key", d["error"])
+        self.assertIn("Sign in with VATSIM again", d["error"])
         self.assertEqual(self.call("POST", "/auth/connect-login", {}, cookie=ck)[0], 401)                 # and the pending sign-in is gone
+
+    def test_the_app_gets_the_plugin_key_after_vatsim_sign_in_and_nothing_else_does(self):
+        app = {"X-Vnaaats-App": "1"}
+        _, _, _, cookie = self.sign_in_as("1700120", self.state_of(self.call("GET", "/auth/login")[2]))
+        ck = cookie.split(";")[0]
+        os.environ["VNAAATS_APP_ONLY"] = "on"
+        try:
+            self.assertEqual(self.call("POST", "/auth/plugin-key", {}, cookie=ck)[0], 403)                    # a plain browser is refused
+        finally:
+            os.environ["VNAAATS_APP_ONLY"] = "off"
+        self.assertEqual(self.call("POST", "/auth/plugin-key", {})[0], 401)                                    # no VATSIM sign-in on this browser
+        first = self.members.info("1700120")
+        code, d, _, _ = self.call("POST", "/auth/plugin-key", {}, cookie=ck)
+        self.assertEqual(code, 200)
+        self.assertEqual(self.members.check_key(d["key"])[0], "1700120")                                       # the app saves this into vnaaats.cfg
+        self.assertAlmostEqual((d["expires"] - time.time()) / 86400, 90, delta=0.05)
+        self.assertNotEqual(first["created"], self.members.info("1700120")["created"])                          # a fresh key replaced the earlier one
+
+    def test_expired_access_is_remade_on_the_next_vatsim_sign_in(self):
+        self.members.issue("1700121", "Test 1700121", days=90, manual=True)
+        self.members.revoke("1700122") if self.members.info("1700122").get("exists") else self.members.issue("1700122", "Gone", days=90, manual=True) and self.members.revoke("1700122")
+        n = self.members.expire_all()
+        self.assertGreaterEqual(n, 1)
+        self.assertTrue(self.members.info("1700121")["expired"])
+        self.assertTrue(self.members.info("1700122")["revoked"])                                               # withdrawn on purpose stays withdrawn
+        st, _, where, cookie = self.sign_in_as("1700121", self.state_of(self.call("GET", "/auth/login")[2]))
+        self.assertEqual((st, where), (302, "/fdd?connect=1"))
+        self.assertFalse(self.members.info("1700121")["expired"])                                              # a fresh 90 days, made behind the scenes
+        _, _, where, cookie = self.sign_in_as("1700122", self.state_of(self.call("GET", "/auth/login")[2]))
+        self.assertEqual((where, cookie), ("/fdd?connect=blocked", ""))
+
+    def test_a_student_pass_lets_a_student_sign_in_and_keeps_its_own_end_time(self):
+        s_cid = "1700130"                                                                                      # S1, not on the roster
+        _, _, where, _ = self.sign_in_as(s_cid, self.state_of(self.call("GET", "/auth/login")[2]), 2)
+        self.assertEqual(where, "/fdd?connect=notlisted")
+        self.members.issue(s_cid, "Student", days=2 / 24.0, manual=True)                                       # what the instructor's page does
+        _, _, where, cookie = self.sign_in_as(s_cid, self.state_of(self.call("GET", "/auth/login")[2]), 2)
+        self.assertEqual(where, "/fdd?connect=1")
+        code, d, _, _ = self.call("POST", "/auth/plugin-key", {}, cookie=cookie.split(";")[0])
+        self.assertEqual(code, 200)
+        self.assertLess(d["expires"] - time.time(), 2 * 3600 + 60)                                             # not a 90-day key
+        self.members.expire_all()
+        _, _, where, _ = self.sign_in_as(s_cid, self.state_of(self.call("GET", "/auth/login")[2]), 2)
+        self.assertEqual(where, "/fdd?connect=notlisted")                                                      # the pass ended with the reset
 
     def test_use_a_different_account_forgets_the_vatsim_sign_in(self):
         self.members.issue("1700112", "Test 1700112", days=90, manual=True)
