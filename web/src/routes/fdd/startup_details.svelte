@@ -11,6 +11,21 @@
   let busy = false; let msg = ""; let edit = false;
   let now = Date.now();
   let timer: any = null;
+  // The controller's own oceanic numbers (counted by the server against their CID once they have signed in with VATSIM).
+  type Usage = { hoursMonth: number; hoursTotal: number; aircraftMonth: number; aircraftTotal: number; telexesMonth: number; telexesTotal: number;
+    clearancesMonth: number; clearancesTotal: number; sectors: Record<string, number>; busiestTrack: { track: string; aircraft: number } | null;
+    last: { at: number; position: string; sector: string } | null; live: { aircraft: number; controllers: number } };
+  let us: Usage | null = null;
+  async function loadUsage(): Promise<void> {
+    try {
+      const r = await fetch((((import.meta as any).env?.VITE_API_BASE) ?? "") + "/usage/me", { credentials: "include" });
+      us = r.ok ? await r.json() : null;
+    } catch (e) { us = null; }
+  }
+  const hrs = (h: number) => (h < 10 ? h.toFixed(1) : Math.round(h).toString()) + " h";
+  const num = (n: number) => n.toLocaleString("en-GB");
+  const SECTORS = ["Gander", "Shanwick", "Shannon"];
+  $: lastText = us?.last ? new Date(us.last.at * 1000).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + (us.last.sector ? " on " + us.last.sector : "") : "None yet";
 
   async function load(): Promise<void> {
     try {
@@ -38,7 +53,7 @@
     } catch (e) { msg = "✖ " + app.errText(e); }
     busy = false;
   }
-  onMount(() => { load(); timer = setInterval(() => (now = Date.now()), 1000); });
+  onMount(() => { load(); loadUsage(); timer = setInterval(() => (now = Date.now()), 1000); });
   onDestroy(() => clearInterval(timer));
   const BTN = "px-3 py-1 font-bold bg-blue-10 text-black";
 </script>
@@ -59,6 +74,21 @@
     <div class="mb-3 p-2 border-2 border-yellow-400 text-sm">
       <b class="text-yellow-300">{hello}. Before EuroScope opens, enter your details.</b>
       <div class="opacity-80">These fill in the name and CID in EuroScope's Connect dialog (you still type your VATSIM password there). They are saved only in your EuroScope profile{pf.profiles === 1 ? "" : "s"} on this computer and are kept when the sector pack updates.</div>
+    </div>
+  {/if}
+  {#if us && !missing}
+    <div class="mb-3 grid grid-cols-2 gap-2 text-sm">
+      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Oceanic hours this month</div><div class="text-xl font-bold">{hrs(us.hoursMonth)}</div><div class="text-xs opacity-75">{hrs(us.hoursTotal)} in total</div></div>
+      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Aircraft handled</div><div class="text-xl font-bold">{num(us.aircraftMonth)}</div><div class="text-xs opacity-75">{num(us.aircraftTotal)} in total</div></div>
+      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Telexes sent</div><div class="text-xl font-bold">{num(us.telexesMonth)}</div><div class="text-xs opacity-75">{num(us.telexesTotal)} in total</div></div>
+      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Clearances issued</div><div class="text-xl font-bold">{num(us.clearancesMonth)}</div><div class="text-xs opacity-75">{num(us.clearancesTotal)} in total</div></div>
+      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Time per sector</div>
+        <div class="text-xs leading-snug">{#each SECTORS as n}<div class="flex justify-between"><span>{n}</span><b>{hrs(us.sectors[n] ?? 0)}</b></div>{/each}</div></div>
+      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Busiest track you worked</div>
+        <div class="text-xl font-bold">{us.busiestTrack ? "Track " + us.busiestTrack.track : "None yet"}</div>
+        <div class="text-xs opacity-75">{us.busiestTrack ? us.busiestTrack.aircraft + " aircraft" : "Counting starts from your next session"}</div>
+        <div class="text-xs opacity-75 mt-1">Last session: {lastText}</div></div>
+      <div class="col-span-2 p-2 border border-blue-6 bg-blue-4 flex justify-between text-xs"><span><b>{us.live.aircraft}</b> aircraft in the system now</span><span><b>{us.live.controllers}</b> controllers on position</span></div>
     </div>
   {/if}
   {#if missing || edit}

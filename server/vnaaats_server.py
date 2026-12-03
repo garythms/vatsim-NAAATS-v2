@@ -60,6 +60,7 @@ import clx as clx_mod
 import commands as commands_mod
 import rcl_auto as rcl_auto_mod
 import members as members_mod
+import usage as usage_mod
 import usersettings as usersettings_mod
 import pluginfiles as pluginfiles_mod
 import adminlog as adminlog_mod
@@ -91,7 +92,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.15.0"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.16.0"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -1434,6 +1435,7 @@ class Auth:
         self.connect_base = env.get("VNAAATS_CONNECT_BASE", "https://auth.vatsim.net").rstrip("/")
         self.allowed_cids = {c.strip() for c in env.get("VNAAATS_ALLOWED_CIDS", "").split(",") if c.strip()}
         self.min_rating = int(env.get("VNAAATS_MIN_RATING", "2"))
+        self.on_usage = None      # (cid, position, seconds): time on position, counted from the display's own pings
         self.positions = [p.strip().upper() for p in env.get("VNAAATS_POSITIONS", DEFAULT_POSITIONS).split(",") if p.strip()]
         self.lock = threading.Lock()
         self.sessions = {}        # token -> {cid, name, via, position, expires}
@@ -1515,7 +1517,10 @@ class Auth:
         with self.lock:
             s = self.sessions.get(token or "")
             if s:
-                s["seen"] = time.time()
+                now = time.time()
+                if self.on_usage and s.get("position") and s["position"] not in ("OBSERVER", "ADMIN"):
+                    self.on_usage(s["cid"], s["position"], now - s.get("seen", now))
+                s["seen"] = now
 
     def reap_idle(self, now=None, seconds=None):
         """Sign out controllers who hold a position but whose display has been silent for VACATE_SECONDS (they closed FDD and did not
@@ -1955,6 +1960,9 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
         return "unknown"
 
     usettings = usersettings_mod.UserSettings(store)
+    usage = usage_mod.Usage(store)
+    if auth:
+        auth.on_usage = usage.add_time
     plugin_files = pluginfiles_mod.PluginFiles(os.environ.get("VNAAATS_REPO", "garythms/vatsim-NAAATS-v2"))
 
     def issuer_ok(handler):
@@ -2464,6 +2472,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                             return self._send(400, {"error": str(e)})
                         except RuntimeError as e:
                             return self._send(502, {"error": str(e)})
+                        usage.add_telex(sess["cid"], sess["position"])
                         return self._send(200, {"ok": True})
                     if p == "/cpdlc/rcl-dismiss":
                         try:
@@ -2510,6 +2519,9 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         except (ValueError, RuntimeError) as e:
                             return self._send(400, {"error": str(e)})
                         st.rcl_mark_sent(req["id"], by, kind)
+                        usage.add_telex(sess["cid"], sess["position"], len(msgs))
+                        if kind != "refused":
+                            usage.add_clearance(sess["cid"], sess["position"])
                         return self._send(200, {"ok": True, "sent": len(msgs), "telex": viatelex})
                     if p == "/cpdlc/disconnect":
                         # log one pilot off CPDLC from this station (they stay connected on VATSIM; they can log on again)
@@ -2535,6 +2547,9 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     # A climb / descent / maintain clearance moves the strip (and, through the plugin, the radar tag) to the new level
                     fl = cpdlc_mod.level_clearance(msg.get("text", ""))
                     mc = cpdlc_mod.mach_clearance(msg.get("text", ""))
+                    usage.add_telex(sess["cid"], sess["position"])
+                    if fl or mc:
+                        usage.add_clearance(sess["cid"], sess["position"])
                     if fl or mc:
                         cs = str(msg.get("callsign") or body.get("callsign", "")).strip().upper()
                         base = None
@@ -2604,6 +2619,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     if err:
                         return self._send(400, {"error": err})
                     cid = queue.add(sess["position"], typ, cs, args, by=("%s (%s)" % (sess["position"], sess["name"]))[:60])
+                    rec_now = store.get(cs) or {}
+                    usage.add_aircraft(sess.get("cid"), cs, rec_now.get("track", ""))
                     if typ == "contactme" and cpdlc:                      # a pilot on telex cannot see the voice request: tell them quietly as well
                         threading.Thread(target=contactme_telex, args=(cpdlc, network, sess["position"], cs), daemon=True).start()
                     return self._send(200, {"id": cid})
@@ -3048,6 +3065,16 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     return self._send(200, st.messages(q.get("callsign") or None, to_int(q.get("after"), 0)))
                 if p == "/auth/status":
                     return self._send(200, self._status(self._session()))
+                if p == "/usage/me":                            # a controller's own oceanic numbers (signed in, or signed in with VATSIM and waiting to open the display)
+                    sess = self._session()
+                    cid = sess["cid"] if sess and sess.get("cid") else (auth.get_pending(self._pending_token()) or {}).get("cid", "")
+                    if not cid or not str(cid).isdigit():
+                        return self._send(401, {"error": "sign in with VATSIM first"})
+                    with auth.lock:
+                        on = {x["cid"] for x in auth.sessions.values() if x.get("position") and x["position"] not in ("OBSERVER", "ADMIN") and x.get("cid")}
+                    out = usage.summary(cid)
+                    out["live"] = {"aircraft": len(store.all_flights()), "controllers": len(on)}
+                    return self._send(200, out)
                 if p.startswith("/t/") and len(p) > 3:         # a tablet link: spend the code, sign in, open the display
                     ip = self._client_ip()
                     if auth.throttled(ip):

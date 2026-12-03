@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.17.0 - 2026-12-03
+- Your oceanic numbers (needs server 2.16.0): the start-up screen in FDD for Windows shows your oceanic hours this month and in total, time on Gander, Shanwick and Shannon, aircraft handled, telexes sent, clearances issued, your busiest track and your last session, plus aircraft in the system and controllers on position now. You see only your own numbers; counting starts from the day it goes live. The privacy page says what is counted.
+
 ## 2.16.0 - 2026-12-03
 - Access is through VATSIM only (needs server 2.15.0): the word "key" is gone from the display, the install pages, the guide, the manual and the privacy page. Signing in with VATSIM is the only step. In FDD for Windows the app now asks the server for the plugin's access and saves it into vnaaats.cfg by itself (when it is missing, not working, or has under 14 days left), so nothing is copied or pasted. The start-up screen says "access" and offers Sign in with VATSIM when it needs renewing.
 - Staying signed in with VATSIM now survives a server restart or update (needs server 2.15.0): nobody has to sign in with VATSIM again after an update. It lasts up to 30 days or until "Use a different account".
