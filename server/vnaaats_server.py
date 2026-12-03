@@ -84,14 +84,10 @@ def browser_closed(handler):
 OCEANIC_RATINGS = {5, 7, 8, 10, 11, 12}      # VATSIM rating ids that may control oceanic: C1, C3, I1, I3, SUP, ADM
 
 
-def qualifies(roster, cid, rating, members=None):
-    """May this CID get access / sign in with VATSIM? True with an oceanic-capable rating or a live student pass from an instructor,
-    otherwise only when listed on the Gander Oceanic roster (certified or student). None = not allowed yet and the roster could not be read just now."""
-    if rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid)):
-        return True
-    if roster is None:
-        return False
-    return roster.listed(cid)
+def qualifies(cid, rating, members=None):
+    """May this CID sign in with VATSIM? Only with an oceanic-capable rating (C1, C3, I1, I3, SUP, ADM), or while an instructor's student access is live.
+    Who is actually authorised is the controller's own certification, which the sign-in screen says and the audits and alerts watch."""
+    return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
 SERVER_VERSION = "2.15.0"      # shown at /health so you can tell which version is running
@@ -2272,11 +2268,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     cid = pend["cid"]
                     if members.is_blocked(cid):
                         return self._send(403, {"error": "this CID is blocked - contact info@vnaaats.com"})
-                    ok = qualifies(roster, cid, pend.get("rating", -1), members)          # checked again each time, so someone who has dropped off the roster stops here
-                    if ok is None:
-                        return self._send(503, {"error": "the Gander Oceanic roster could not be read just now - try again in a few minutes"})
-                    if not ok:
-                        return self._send(403, {"error": "this VATSIM account is not an oceanic controller"})
+                    if not qualifies(cid, pend.get("rating", -1), members):          # checked again each time
+                        return self._send(403, {"error": "this VATSIM account does not hold an oceanic rating"})
                     mine = members.info(cid)
                     if mine.get("exists") and mine.get("revoked"):
                         return self._send(403, {"error": "access was withdrawn - contact info@vnaaats.com"})
@@ -3079,11 +3072,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._redirect(back + "?connect=refused")
                     if not members or members.is_blocked(cid):
                         return self._redirect(back + "?connect=blocked")
-                    ok = qualifies(roster, cid, rating, members)          # an oceanic rating (C1 C3 I1 I3 SUP ADM) or a place on the Gander Oceanic roster (certified or student)
-                    if ok is None:
-                        return self._redirect(back + "?connect=unchecked")
-                    if not ok:
-                        log.info("VATSIM sign-in from CID %s refused: rating %s, not on the roster", cid, rating)
+                    if not qualifies(cid, rating, members):          # an oceanic rating (C1 C3 I1 I3 SUP ADM), or an instructor's student access
+                        log.info("VATSIM sign-in from CID %s refused: rating %s", cid, rating)
                         return self._redirect(back + "?connect=notlisted")
                     if purpose == "key":                         # VATSIM has proved who this is: issue the key to that CID (a live key is replaced, the old one stops working)
                         ip = self._client_ip()

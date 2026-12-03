@@ -14,8 +14,12 @@
     <p class="opacity-80 mb-6">The Flight Data Display (FDD), FDD for Windows and the EuroScope plugin are for oceanic controllers. You sign in with your VATSIM account, and the display opens while you are connected to VATSIM on an oceanic position. There is no password to remember, and nobody has to approve you each time.</p>
 
     <h2 class="text-2xl font-bold mb-2">Who can have access</h2>
-    <p class="mb-3">Controllers who can control the oceanic positions. When you sign in with VATSIM we check that you hold a <b>C1, C3, I1, I3, SUP or ADM</b> rating, or that you are on the <b>Gander Oceanic roster</b> (certified or student).</p>
-    <p class="mb-6">That covers Gander Oceanic, VATSIM UK (Shanwick), Virtual New York ARTCC (NYACC) and any other division endorsed to control them. A student who is not on the roster and is not yet C1 can be given access for a training session by their instructor.</p>
+    <div class="p-4 mb-4 border-2 border-red-500 bg-blue-3">
+      <p class="font-bold text-lg mb-1">Authorised use only</p>
+      <p>You must be certified and hold an active oceanic certification in order to use this software. Any instances of unauthorised use will be reported to the VATSIM Supervisors for further investigation.</p>
+    </div>
+    <p class="mb-3">When you sign in with VATSIM we check that you hold a <b>C1, C3, I1, I3, SUP or ADM</b> rating.</p>
+    <p class="mb-6">That covers Gander Oceanic, VATSIM UK (Shanwick), Virtual New York ARTCC (NYACC) and any other division endorsed to control the oceanic positions. A student who is not yet C1 can be given access for a training session by their instructor.</p>
 
     <h2 class="text-2xl font-bold mb-3">Three steps</h2>
     <ol class="space-y-4 mb-6">
@@ -52,8 +56,8 @@
 
     <h2 class="text-2xl font-bold mb-2">It says I am not allowed</h2>
     <ul class="list-disc pl-5 space-y-1 mb-6">
-      <li>Sign in with the VATSIM account that holds your oceanic rating or roster place.</li>
-      <li>Not yet C1 and not on the roster? Ask your instructor to give you access for your training session.</li>
+      <li>Sign in with the VATSIM account that holds your oceanic rating (C1, C3, I1, I3, SUP or ADM).</li>
+      <li>Not yet C1? Ask your instructor to give you access for your training session.</li>
       <li>Think it is wrong? Write to <a class="underline" href="mailto:info@vnaaats.com">info@vnaaats.com</a> with your CID.</li>
     </ul>
 

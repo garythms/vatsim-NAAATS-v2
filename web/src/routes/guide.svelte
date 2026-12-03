@@ -48,7 +48,7 @@
     <ul class="list-disc ml-6 space-y-1 mb-6">
       <li>EuroScope installed and working, and a VATSIM controller rating.</li>
       <li>The official <b>Gander Oceanic sector package from AeroNav</b> (it also keeps your AIRAC up to date).</li>
-      <li>A <b>VATSIM account</b> that can control oceanic (C1 or above, or on the Gander Oceanic roster). You sign in with it.</li>
+      <li>A <b>VATSIM account</b> that can control oceanic (C1, C3, I1, I3, SUP or ADM). You sign in with it.</li>
       <li>Optional: <b>VACS</b> (voice between controllers, <a class="underline" href="https://vacs.network/">vacs.network</a>) and an audio client: <a class="underline" href="https://audio.vatsim.net/">Audio for VATSIM</a> or <a class="underline" href="https://github.com/pierr3/TrackAudio/releases">TrackAudio</a>.</li>
     </ul>
 

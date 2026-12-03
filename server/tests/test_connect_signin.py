@@ -99,17 +99,16 @@ class ConnectSignInTest(unittest.TestCase):
         mine = next(m for m in self.members.listing() if m["cid"] == "1700100")
         self.assertEqual((mine["email"], mine["ip"]), ("a@b.co", "127.0.0.1"))
 
-    def test_only_oceanic_ratings_or_the_roster_may_sign_in(self):
+    def test_only_oceanic_ratings_may_sign_in_and_the_roster_is_not_used(self):
         def attempt(cid, rating):
             _, d, _, _ = self.call("POST", "/auth/get-key-connect", {"email": "a@b.co", "agree": True})
             return self.sign_in_as(cid, self.state_of(d["url"]), rating)[2]
         for rating in (5, 7, 8, 10, 11, 12):                                                              # C1 C3 I1 I3 SUP ADM
             self.assertTrue(attempt("17002%02d" % rating, rating).startswith("/get-key?claim="), rating)
-        for rating in (1, 2, 3, 4):                                                                       # OBS S1 S2 S3, not on the roster
+        for rating in (1, 2, 3, 4):                                                                       # OBS S1 S2 S3
             self.assertEqual(attempt("17003%02d" % rating, rating), "/get-key?connect=notlisted", rating)
-        self.assertTrue(attempt("1800100", 2).startswith("/get-key?claim="))                              # a student on the roster
-        self.assertTrue(attempt("1800001", 1).startswith("/get-key?claim="))                              # certified on the roster
-        self.assertEqual(attempt("1800200", 3), "/get-key?connect=notlisted")                             # on the roster but not certified or a student
+        self.assertEqual(attempt("1800100", 2), "/get-key?connect=notlisted")                             # a student on the Gander roster still needs an instructor
+        self.assertEqual(attempt("1800001", 1), "/get-key?connect=notlisted")                             # and so does a certified member rated below C1
         self.assertEqual(self.members.info("1700304").get("exists"), False)                               # nothing was issued to the refused
         # the display sign-in applies the same rule
         self.members.issue("1700399", "No Longer", days=90, manual=True)
@@ -122,13 +121,12 @@ class ConnectSignInTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/auth/get-key", dict(body, cid="1800003"), port=self.srv_off.server_port)[0], 200)  # the form still works where VATSIM sign-in is not set up
         self.assertEqual(self.call("POST", "/auth/get-key", dict(body, cid="1799999"), port=self.srv_off.server_port)[0], 403)
 
-    def test_unreadable_roster_does_not_let_unrated_people_in(self):
-        def broken():
-            raise OSError("down")
-        down = mm.RosterWatch(self.members, "x", fetch=broken)
-        self.assertTrue(s.qualifies(down, "1", 5))                                                        # a rating needs no roster
-        self.assertIsNone(s.qualifies(down, "1", 3))
-        self.assertFalse(s.qualifies(None, "1", 3))                                                       # roster switched off: ratings only
+    def test_the_rule_is_a_rating_or_a_live_student_pass(self):
+        self.assertTrue(s.qualifies("1", 5))
+        self.assertFalse(s.qualifies("1", 3))
+        self.assertFalse(s.qualifies("1", -1))                                                            # VATSIM gave no rating: not allowed
+        self.members.issue("1700140", "Student", days=2 / 24.0, manual=True)
+        self.assertTrue(s.qualifies("1700140", 2, self.members))                                          # an instructor's student access
 
     def test_a_state_works_once_and_unknown_states_fail(self):
         _, d, _, _ = self.call("POST", "/auth/get-key-connect", {"email": "a@b.co", "agree": True})

@@ -82,8 +82,7 @@
       if (!c) return;
       connectNote = c === "limit" || c === "full" ? "Sign-in is not available right now. Try again later."
         : c === "blocked" ? "This CID is blocked. Contact info@vnaaats.com."
-        : c === "notlisted" ? "Your VATSIM account is not an oceanic controller (C1, C3, I1, I3, SUP, ADM) or on the Gander Oceanic roster, so it cannot sign in."
-        : c === "unchecked" ? "The Gander Oceanic roster could not be read just now. Try again in a few minutes."
+        : c === "notlisted" ? "Your VATSIM account does not hold an oceanic rating (C1, C3, I1, I3, SUP or ADM), so it cannot sign in. Students: ask your instructor to give you access for your session."
         : c === "refused" ? "VATSIM did not accept that sign-in. Try again."
         : "";
       u.searchParams.delete("connect");
@@ -150,8 +149,9 @@
             <button class="mt-2 mr-4 text-sm underline opacity-80" on:click={differentAccount}>Use a different account</button>
           {:else}
             {#if $session.vatsim}
-              <div class="mb-3 text-sm opacity-90">Sign in with VATSIM first. We check your VATSIM account and that you are an oceanic controller (C1 or above, or on the Gander Oceanic roster) before the display opens.</div>
+              <div class="mb-3 text-sm opacity-90">Sign in with VATSIM first. We check your VATSIM account holds an oceanic rating (C1 or above) before the display opens.</div>
               <button class="w-full py-2 font-bold bg-blue-10 text-black" on:click={sess.vatsimLogin}>Sign in with VATSIM</button>
+              <div class="mt-3 p-2 text-xs border border-yellow-300 bg-blue-4"><b>Authorised use only.</b> You must be certified and hold an active oceanic certification in order to use this software. Any instances of unauthorised use will be reported to the VATSIM Supervisors for further investigation.</div>
             {:else}
               <div class="mb-3 text-sm opacity-90">Sign-in is not available right now. Try again in a few minutes.</div>
             {/if}

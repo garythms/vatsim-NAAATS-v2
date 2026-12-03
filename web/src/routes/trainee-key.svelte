@@ -57,7 +57,7 @@
 <div class="min-h-screen bg-blue-1 text-white font-web flex flex-col items-center px-4 py-10">
   <div class="max-w-xl w-full">
     <h1 class="text-4xl font-bold mb-2">vNAAATS - student access</h1>
-    <p class="opacity-80 mb-6">For instructors. Lets a student who is not yet C1 and not on the roster sign in with VATSIM for <b>2 hours</b> from now. Do it on the day of the live session, shortly before it starts. The student then signs in with their own VATSIM account: there is nothing to hand over.</p>
+    <p class="opacity-80 mb-6">For instructors. Lets a student who is not yet C1 sign in with VATSIM for <b>2 hours</b> from now. Do it on the day of the live session, shortly before it starts. The student then signs in with their own VATSIM account: there is nothing to hand over.</p>
     {#if !result}
       <label class="block mb-3">Instructor password<input class="block w-full p-2 text-black" type="password" bind:value={passphrase} autocomplete="off" /></label>
       <label class="block mb-3">Your name or CID (so we know who issued it)<input class="block w-full p-2 text-black" bind:value={instructor} autocomplete="off" /></label>

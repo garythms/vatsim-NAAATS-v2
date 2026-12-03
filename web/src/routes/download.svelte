@@ -77,7 +77,7 @@
     <h2 class="text-2xl font-bold mb-2">What you need</h2>
     <ul class="list-disc ml-6 space-y-1 mb-6">
       <li>EuroScope, and the official <b>Gander Oceanic sector package</b> from AeroNav (below), which also keeps your AIRAC up to date.</li>
-      <li>A <b>VATSIM account</b> that can control oceanic (C1 or above, or on the Gander Oceanic roster). You sign in with it, and the display opens only while you are connected to VATSIM on an oceanic position.</li>
+      <li>A <b>VATSIM account</b> that can control oceanic (C1, C3, I1, I3, SUP or ADM). You sign in with it, and the display opens only while you are connected to VATSIM on an oceanic position.</li>
       <li>The display shows nothing until you have signed in and chosen a position, to protect pilot and controller data.</li>
     </ul>
 
