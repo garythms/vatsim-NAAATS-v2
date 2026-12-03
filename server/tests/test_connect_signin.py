@@ -3,6 +3,7 @@ VATSIM itself is faked: no test reaches the real network."""
 import http.client, json, os, sys, tempfile, threading, time, unittest, urllib.parse
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import members as mm
+os.environ.setdefault("VNAAATS_HISTORY_URL", "off")       # never ask the real VATSIM history in a test
 os.environ.setdefault("VNAAATS_APP_ONLY", "off")      # these tests sign in as a plain client; test_app_only.py covers the app-only rule
 import vnaaats_server as s
 
@@ -56,11 +57,12 @@ class ConnectSignInTest(unittest.TestCase):
         self.__class__.feed = {"pilots": [{"cid": 9999999, "callsign": "FILL1"}], "controllers": list(controllers)}
         self.net.refresh(fetch=lambda: self.feed)
 
-    def call(self, method, path, body=None, cookie="", port=None):
+    def call(self, method, path, body=None, cookie="", port=None, headers=None):
         c = http.client.HTTPConnection("127.0.0.1", port or self.port)
         h = {"Content-Type": "application/json"}
         if cookie:
             h["Cookie"] = cookie
+        h.update(headers or {})
         c.request(method, path, json.dumps(body) if body is not None else None, h)
         r = c.getresponse()
         raw = r.read()
@@ -114,6 +116,26 @@ class ConnectSignInTest(unittest.TestCase):
         self.members.issue("1700399", "No Longer", days=90, manual=True)
         _, _, loc, cookie = self.sign_in_as("1700399", self.state_of(self.call("GET", "/auth/login")[2]), 3)
         self.assertEqual((loc, cookie), ("/fdd?connect=notlisted", ""))
+
+    def test_numbers_by_setup_cid_are_for_the_app_and_known_members_only_and_limited(self):
+        self.members.issue("1700160", "Num", days=90, manual=True)
+        saved = os.environ.get("VNAAATS_APP_ONLY")
+        try:
+            os.environ["VNAAATS_APP_ONLY"] = "on"
+            self.assertEqual(self.call("GET", "/usage/by-cid?cid=1700160")[0], 401)                                  # a plain browser
+            code, data, _, _ = self.call("GET", "/usage/by-cid?cid=1700160", headers={"X-Vnaaats-App": "1"})
+            self.assertEqual(code, 200)
+            self.assertIn("hoursTotal", data)
+            self.assertEqual(self.call("GET", "/usage/by-cid?cid=1799999", headers={"X-Vnaaats-App": "1"})[0], 401)  # never had access
+            self.assertEqual(self.call("GET", "/usage/by-cid", headers={"X-Vnaaats-App": "1"})[0], 401)
+            self.assertEqual(self.call("GET", "/usage/me")[0], 401)                                                    # no sign-in, no numbers
+            codes = [self.call("GET", "/usage/by-cid?cid=1700160", headers={"X-Vnaaats-App": "1"})[0] for _ in range(25)]
+            self.assertEqual(codes[-1], 401)                                                                           # too many asks from one address
+        finally:
+            if saved is None:
+                os.environ.pop("VNAAATS_APP_ONLY", None)
+            else:
+                os.environ["VNAAATS_APP_ONLY"] = saved
 
     def test_typed_in_cid_form_is_closed_once_vatsim_sign_in_is_set_up(self):
         body = {"agree": True, "email": "a@b.co", "cid": "1800100", "name": "Student"}
