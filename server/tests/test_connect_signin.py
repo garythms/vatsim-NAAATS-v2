@@ -1,0 +1,229 @@
+"""Sign in with VATSIM (Connect): proves who someone is on the key page, and opens the display for a key holder once they are on a position.
+VATSIM itself is faked: no test reaches the real network."""
+import http.client, json, os, sys, tempfile, threading, time, unittest, urllib.parse
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import members as mm
+os.environ.setdefault("VNAAATS_APP_ONLY", "off")      # these tests sign in as a plain client; test_app_only.py covers the app-only rule
+import vnaaats_server as s
+
+KEY = "k" * 20
+ENV = {"VNAAATS_CONNECT_CLIENT_ID": "2071", "VNAAATS_CONNECT_CLIENT_SECRET": "sekret", "VNAAATS_PUBLIC_URL": "https://vnaaats.com",
+       "VNAAATS_POSITIONS": "CZQO_CTR,EGGX_CTR,NAT_FSS"}
+
+
+class ConnectSignInTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.real_http = s._http_json
+        cls.who = {"cid": "1700100", "rating": 5}                     # what the fake VATSIM says about whoever just signed in (C1)
+
+        def fake(url, form=None, bearer=None):
+            if url.endswith("/oauth/token"):
+                return {"access_token": "tok"}
+            return {"data": {"cid": cls.who["cid"], "personal": {"name_full": "Test " + cls.who["cid"]}, "vatsim": {"rating": {"id": cls.who["rating"]}}}}
+        s._http_json = fake
+        tmp = tempfile.mkdtemp()
+        cache = s.TrackCache(s.load_fixes())
+        store = s.FlightStore(os.path.join(tmp, "c.db"))
+        cls.members = mm.MemberKeys(store)
+        cls.net = s.NetworkTraffic(cache)
+        cls.net.slurper_url = "off"
+        cls.feed = {"pilots": [], "controllers": []}
+        cls.net.refresh(fetch=lambda: cls.feed)
+        roster_rows = [{"cid": 1800000 + i, "certification": "certified", "active": 1} for i in range(6)] + [
+            {"cid": 1800100, "certification": "training", "active": 1}, {"cid": 1800200, "certification": "not_certified", "active": 0}]
+        cls.roster = mm.RosterWatch(cls.members, "x", fetch=lambda: roster_rows)
+        cls.auth = s.Auth(ENV)
+        cls.srv = s.ThreadingHTTPServer(("127.0.0.1", 0), s.make_handler(cache, store, KEY, None, cls.net, None, cls.auth, None, None, None, cls.members, "", cls.roster))
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.port = cls.srv.server_port
+        off = s.Auth({})                                               # a server with VATSIM sign-in not set up
+        cls.srv_off = s.ThreadingHTTPServer(("127.0.0.1", 0), s.make_handler(cache, store, KEY, None, cls.net, None, off, None, None, None, cls.members, "", cls.roster))
+        threading.Thread(target=cls.srv_off.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        s._http_json = cls.real_http
+        cls.srv.shutdown()
+        cls.srv_off.shutdown()
+
+    def setUp(self):
+        self.auth.failures.clear()
+        s.TEMP_KEY_ISSUED.clear()
+        self.setfeed()
+
+    def setfeed(self, controllers=()):
+        self.__class__.feed = {"pilots": [{"cid": 9999999, "callsign": "FILL1"}], "controllers": list(controllers)}
+        self.net.refresh(fetch=lambda: self.feed)
+
+    def call(self, method, path, body=None, cookie="", port=None):
+        c = http.client.HTTPConnection("127.0.0.1", port or self.port)
+        h = {"Content-Type": "application/json"}
+        if cookie:
+            h["Cookie"] = cookie
+        c.request(method, path, json.dumps(body) if body is not None else None, h)
+        r = c.getresponse()
+        raw = r.read()
+        try:
+            data = json.loads(raw or b"{}")
+        except ValueError:
+            data = raw.decode()
+        out = (r.status, data, r.getheader("Location") or "", r.getheader("Set-Cookie") or "")
+        c.close()
+        return out
+
+    def state_of(self, url):
+        return urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["state"][0]
+
+    def sign_in_as(self, cid, state, rating=5):
+        self.__class__.who = {"cid": cid, "rating": rating}
+        return self.call("GET", "/auth/callback?code=c&state=" + urllib.parse.quote(state))
+
+    # ---- the key page ----
+    def test_key_page_proves_the_cid_so_the_person_need_not_be_online(self):
+        self.assertEqual(self.call("POST", "/auth/get-key-connect", {"email": "nope", "agree": True})[0], 400)
+        self.assertEqual(self.call("POST", "/auth/get-key-connect", {"email": "a@b.co"})[0], 400)         # the confirmation box is required
+        code, d, _, _ = self.call("POST", "/auth/get-key-connect", {"email": "a@b.co", "agree": True})
+        self.assertEqual(code, 200)
+        self.assertTrue(d["url"].startswith("https://auth.vatsim.net/oauth/authorize?"))
+        self.assertIn("redirect_uri=https%3A%2F%2Fvnaaats.com%2Fauth%2Fcallback", d["url"])
+        st, _, loc, _ = self.sign_in_as("1700100", self.state_of(d["url"]))                                # not connected anywhere: fine
+        self.assertEqual(st, 302)
+        self.assertTrue(loc.startswith("/get-key?claim="), loc)
+        claim = loc.split("claim=")[1]
+        code, k, _, _ = self.call("POST", "/auth/claim-key", {"claim": claim})
+        self.assertEqual(code, 200)
+        self.assertEqual(self.members.check_key(k["key"])[0], "1700100")                                  # a real key for the CID VATSIM said it was
+        self.assertAlmostEqual((k["expires"] - time.time()) / 86400, 90, delta=0.05)
+        self.assertEqual(self.call("POST", "/auth/claim-key", {"claim": claim})[0], 404)                  # the key is handed over once
+        mine = next(m for m in self.members.listing() if m["cid"] == "1700100")
+        self.assertEqual((mine["email"], mine["ip"]), ("a@b.co", "127.0.0.1"))
+
+    def test_only_oceanic_ratings_or_the_roster_may_sign_in(self):
+        def attempt(cid, rating):
+            _, d, _, _ = self.call("POST", "/auth/get-key-connect", {"email": "a@b.co", "agree": True})
+            return self.sign_in_as(cid, self.state_of(d["url"]), rating)[2]
+        for rating in (5, 7, 8, 10, 11, 12):                                                              # C1 C3 I1 I3 SUP ADM
+            self.assertTrue(attempt("17002%02d" % rating, rating).startswith("/get-key?claim="), rating)
+        for rating in (1, 2, 3, 4):                                                                       # OBS S1 S2 S3, not on the roster
+            self.assertEqual(attempt("17003%02d" % rating, rating), "/get-key?connect=notlisted", rating)
+        self.assertTrue(attempt("1800100", 2).startswith("/get-key?claim="))                              # a student on the roster
+        self.assertTrue(attempt("1800001", 1).startswith("/get-key?claim="))                              # certified on the roster
+        self.assertEqual(attempt("1800200", 3), "/get-key?connect=notlisted")                             # on the roster but not certified or a student
+        self.assertEqual(self.members.info("1700304").get("exists"), False)                               # nothing was issued to the refused
+        # the display sign-in applies the same rule
+        self.members.issue("1700399", "No Longer", days=90, manual=True)
+        _, _, loc, cookie = self.sign_in_as("1700399", self.state_of(self.call("GET", "/auth/login")[2]), 3)
+        self.assertEqual((loc, cookie), ("/fdd?connect=notlisted", ""))
+
+    def test_typed_in_cid_form_is_closed_once_vatsim_sign_in_is_set_up(self):
+        body = {"agree": True, "email": "a@b.co", "cid": "1800100", "name": "Student"}
+        self.assertEqual(self.call("POST", "/auth/get-key", body)[0], 410)                                # anyone can read a CID off the roster
+        self.assertEqual(self.call("POST", "/auth/get-key", dict(body, cid="1800003"), port=self.srv_off.server_port)[0], 200)  # the form still works where VATSIM sign-in is not set up
+        self.assertEqual(self.call("POST", "/auth/get-key", dict(body, cid="1799999"), port=self.srv_off.server_port)[0], 403)
+
+    def test_unreadable_roster_does_not_let_unrated_people_in(self):
+        def broken():
+            raise OSError("down")
+        down = mm.RosterWatch(self.members, "x", fetch=broken)
+        self.assertTrue(s.qualifies(down, "1", 5))                                                        # a rating needs no roster
+        self.assertIsNone(s.qualifies(down, "1", 3))
+        self.assertFalse(s.qualifies(None, "1", 3))                                                       # roster switched off: ratings only
+
+    def test_a_state_works_once_and_unknown_states_fail(self):
+        _, d, _, _ = self.call("POST", "/auth/get-key-connect", {"email": "a@b.co", "agree": True})
+        state = self.state_of(d["url"])
+        self.assertEqual(self.sign_in_as("1700101", state)[0], 302)
+        self.assertEqual(self.sign_in_as("1700101", state)[0], 400)
+        self.assertEqual(self.sign_in_as("1700101", "made-up")[0], 400)
+        self.assertEqual(self.call("GET", "/auth/callback?state=x")[0], 400)
+
+    def test_blocked_cid_gets_no_key_and_a_live_key_is_replaced_by_its_owner(self):
+        _, d, _, _ = self.call("POST", "/auth/get-key-connect", {"email": "a@b.co", "agree": True})
+        old = self.members.issue("1700102", "Old", days=90, manual=True)["key"]
+        st, _, loc, _ = self.sign_in_as("1700102", self.state_of(d["url"]))
+        new = self.call("POST", "/auth/claim-key", {"claim": loc.split("claim=")[1]})[1]["key"]
+        self.assertNotEqual(old, new)
+        self.assertFalse(self.members.check_key(old)[0])                                              # the old key no longer works
+        self.assertEqual(self.members.check_key(new)[0], "1700102")
+        blocked = os.path.join(tempfile.mkdtemp(), "blocked.txt")                                         # a blocked CID gets nothing, key page or display
+        with open(blocked, "w") as f:
+            f.write("1700103  # misused a key\n")
+        os.environ["VNAAATS_BLOCKED_CIDS"] = blocked
+        try:
+            _, d, _, _ = self.call("POST", "/auth/get-key-connect", {"email": "a@b.co", "agree": True})
+            st, _, loc, _ = self.sign_in_as("1700103", self.state_of(d["url"]))
+            self.assertEqual((st, loc), (302, "/get-key?connect=blocked"))
+            st, _, loc, cookie = self.sign_in_as("1700103", self.state_of(self.call("GET", "/auth/login")[2]))
+            self.assertEqual((loc, cookie), ("/fdd?connect=blocked", ""))
+        finally:
+            os.environ.pop("VNAAATS_BLOCKED_CIDS", None)
+
+    # ---- the display ----
+    def test_display_sign_in_needs_a_key_then_waits_for_a_live_position(self):
+        code, _, loc, _ = self.call("GET", "/auth/login")
+        self.assertEqual(code, 302)
+        self.assertTrue(loc.startswith("https://auth.vatsim.net/oauth/authorize?"))
+        # no key yet: VATSIM sign-in plus the rating / roster check is enough, the key is made for them
+        self.assertFalse(self.members.info("1700110").get("exists"))
+        st, _, where, cookie = self.sign_in_as("1700110", self.state_of(loc))
+        self.assertEqual((st, where), (302, "/fdd?connect=1"))
+        self.assertTrue(self.members.info("1700110")["exists"])
+        self.assertIn(s.CONNECT_COOKIE + "=", cookie)
+        self.assertIn("HttpOnly", cookie)
+        ck = cookie.split(";")[0]
+        _, status, _, _ = self.call("GET", "/auth/status", cookie=ck)
+        self.assertEqual((status["loggedIn"], status["connectPending"]), (False, True))                   # signed in with VATSIM, not on a position yet
+        self.assertEqual(self.call("GET", "/auth/status")[1]["connectPending"], False)
+        code, d, _, _ = self.call("POST", "/auth/connect-login", {}, cookie=ck)
+        self.assertEqual((code, d.get("waiting")), (202, True))                                           # no live position: no display
+        self.setfeed(controllers=[{"cid": 1700110, "callsign": "EGGX_OBS", "facility": 0}])
+        self.assertEqual(self.call("POST", "/auth/connect-login", {}, cookie=ck)[0], 202)                 # an observer is not a position
+        self.setfeed(controllers=[{"cid": 1700110, "callsign": "NAT_FSS", "facility": 6}])
+        code, d, _, set_cookie = self.call("POST", "/auth/connect-login", {}, cookie=ck)
+        self.assertEqual(code, 200)
+        self.assertEqual((d["loggedIn"], d["position"], d["cid"]), (True, "NAT_FSS", "1700110"))         # opened on the position they are controlling, by itself
+        self.assertIn(s.SESSION_COOKIE + "=", set_cookie)
+        self.assertEqual(self.call("POST", "/auth/connect-login", {})[0], 401)                            # no VATSIM sign-in on this browser
+
+    def test_a_key_withdrawn_on_purpose_is_not_reissued_by_signing_in(self):
+        self.members.issue("1700113", "Test", days=90, manual=True)
+        self.members.revoke("1700113")
+        st, _, where, cookie = self.sign_in_as("1700113", self.state_of(self.call("GET", "/auth/login")[2]))
+        self.assertEqual((where, cookie), ("/fdd?connect=blocked", ""))
+
+    def test_a_withdrawn_key_stops_the_vatsim_sign_in(self):
+        self.members.issue("1700111", "Test 1700111", days=90, manual=True)
+        _, _, _, cookie = self.sign_in_as("1700111", self.state_of(self.call("GET", "/auth/login")[2]))
+        ck = cookie.split(";")[0]
+        self.setfeed(controllers=[{"cid": 1700111, "callsign": "NAT_FSS", "facility": 6}])
+        self.members.revoke("1700111")
+        code, d, _, _ = self.call("POST", "/auth/connect-login", {}, cookie=ck)
+        self.assertEqual(code, 401)
+        self.assertIn("get-key", d["error"])
+        self.assertEqual(self.call("POST", "/auth/connect-login", {}, cookie=ck)[0], 401)                 # and the pending sign-in is gone
+
+    def test_use_a_different_account_forgets_the_vatsim_sign_in(self):
+        self.members.issue("1700112", "Test 1700112", days=90, manual=True)
+        _, _, _, cookie = self.sign_in_as("1700112", self.state_of(self.call("GET", "/auth/login")[2]))
+        ck = cookie.split(";")[0]
+        code, _, _, clear = self.call("POST", "/auth/connect-forget", {}, cookie=ck)
+        self.assertEqual(code, 200)
+        self.assertIn("Max-Age=0", clear)
+        self.assertEqual(self.call("GET", "/auth/status", cookie=ck)[1]["connectPending"], False)
+
+    def test_an_allow_list_still_applies(self):
+        a = s.Auth(dict(ENV, VNAAATS_ALLOWED_CIDS="1111111"))
+        with self.assertRaises(ValueError):
+            a.exchange_code("c", lambda url, form=None, bearer=None: {"access_token": "t", "data": {"cid": "1234567", "personal": {}, "vatsim": {"rating": {"id": 12}}}}, rating_gate=False)
+
+    def test_nothing_is_offered_when_vatsim_sign_in_is_not_set_up(self):
+        for method, path, body in (("GET", "/auth/login", None), ("POST", "/auth/get-key-connect", {"email": "a@b.co", "agree": True}), ("POST", "/auth/connect-login", {})):
+            self.assertEqual(self.call(method, path, body, port=self.srv_off.server_port)[0], 404, path)
+        self.assertEqual(self.call("GET", "/auth/callback?code=c&state=x", port=self.srv_off.server_port)[0], 400)
+        self.assertEqual(self.call("GET", "/auth/status", port=self.srv_off.server_port)[1]["vatsim"], False)
+        self.assertEqual(self.call("GET", "/auth/status")[1]["vatsim"], True)
+
+
+if __name__ == "__main__":
+    unittest.main()

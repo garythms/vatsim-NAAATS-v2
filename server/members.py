@@ -198,6 +198,7 @@ class RosterWatch:
         self.fetch = fetch or self._http
         self.lock = threading.Lock()
         self.ok_cids, self.updated, self.error = None, None, ""
+        self.listed_cids = None        # certified or student on the roster: who may sign in with VATSIM without an oceanic rating
 
     @staticmethod
     def _http_get(url):
@@ -217,12 +218,13 @@ class RosterWatch:
             if not isinstance(data, list) or len(data) < self.MIN_ENTRIES:
                 raise ValueError("roster answer looks wrong (%s entries)" % (len(data) if isinstance(data, list) else "no"))
             ok = {str(e["cid"]) for e in data if isinstance(e, dict) and e.get("certification") == "certified"}      # certified is enough: active status does not matter
+            listed = ok | {str(e["cid"]) for e in data if isinstance(e, dict) and e.get("certification") == "training"}   # students too
         except Exception as e:
             with self.lock:
                 self.error = str(e)
             return False
         with self.lock:
-            self.ok_cids, self.updated, self.error = ok, self.now(), ""
+            self.ok_cids, self.listed_cids, self.updated, self.error = ok, listed, self.now(), ""
         return True
 
     def eligible(self, cid):
@@ -235,6 +237,17 @@ class RosterWatch:
             if self.ok_cids is None:
                 return None
             return re.sub(r"\D", "", str(cid)) in self.ok_cids
+
+    def listed(self, cid):
+        """True/False: is this CID a certified controller or a student on the roster. None when we cannot tell."""
+        with self.lock:
+            stale = self.listed_cids is None or self.now() - (self.updated or 0) > 3600
+        if stale:
+            self.refresh()
+        with self.lock:
+            if self.listed_cids is None:
+                return None
+            return re.sub(r"\D", "", str(cid)) in self.listed_cids
 
     def revoke_dropped(self):
         """Withdraw keys of members no longer certified. Returns the CIDs revoked."""
