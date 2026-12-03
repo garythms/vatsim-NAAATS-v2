@@ -7,8 +7,8 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-SECTORS = (("CZQO", "Gander"), ("CZQX", "Gander"), ("EGGX", "Shanwick"), ("EISN", "Shannon"), ("EIDW", "Shannon"))
-SECTOR_NAMES = ("Gander", "Shanwick", "Shannon")
+SECTORS = (("CZQO", "Gander"), ("CZQX", "Gander"), ("EGGX", "Shanwick"), ("KZWY", "New York"), ("NY_", "New York"))
+SECTOR_NAMES = ("Gander", "Shanwick", "New York")
 MAX_GAP = 60                                              # a gap longer than this between two pings is not counted as time on position
 
 
@@ -91,7 +91,7 @@ class Usage:
 
 class YearHours:
     """A controller's oceanic hours since 1 January, read from the Gander Oceanic website's own session records (it knows about every
-    session on Gander, Shanwick and Shannon, not only those on FDD). Asked with the shared issuer secret, kept for a few hours."""
+    session on Gander, Shanwick and New York, not only those on FDD). Asked with the shared issuer secret, kept for a few hours."""
     def __init__(self, url, secret, now=time.time, opener=None):
         self.url, self.secret, self.now = (url or "").rstrip("/"), secret or "", now
         self.opener = opener or self._get

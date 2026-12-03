@@ -14,7 +14,9 @@ class UsageTest(unittest.TestCase):
     def test_sectors_from_position_names(self):
         self.assertEqual(usage_mod.sector_of("CZQO_FSS"), "Gander")
         self.assertEqual(usage_mod.sector_of("EGGX_CTR"), "Shanwick")
-        self.assertEqual(usage_mod.sector_of("EISN_CTR"), "Shannon")
+        self.assertEqual(usage_mod.sector_of("KZWY_FSS"), "New York")
+        self.assertEqual(usage_mod.sector_of("NY_CTR"), "New York")
+        self.assertEqual(usage_mod.sector_of("EISN_CTR"), "")
         self.assertEqual(usage_mod.sector_of("NAT_FSS"), "")
 
     def test_numbers_add_up_per_controller(self):
@@ -55,7 +57,7 @@ class YearHoursTest(unittest.TestCase):
             return {"since": "2026-01-01", "hours": 61.97, "sectors": {"Gander": 50.04, "Shanwick": 11.93}}
         y = usage_mod.YearHours("https://x.test/api/vnaaats/hours/", "sec", now=lambda: clock[0], opener=ok)
         r = y.get("1800001")
-        self.assertEqual(r, {"since": "2026-01-01", "hours": 62.0, "sectors": {"Gander": 50.0, "Shanwick": 11.9, "Shannon": 0.0}})
+        self.assertEqual(r, {"since": "2026-01-01", "hours": 62.0, "sectors": {"Gander": 50.0, "Shanwick": 11.9, "New York": 0.0}})
         self.assertEqual(calls, [("https://x.test/api/vnaaats/hours/1800001", "sec")])
         y.get("1800001")
         self.assertEqual(len(calls), 1)                                  # kept for hours

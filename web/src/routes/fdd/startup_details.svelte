@@ -24,7 +24,7 @@
   }
   const hrs = (h: number) => (h < 10 ? h.toFixed(1) : Math.round(h).toString()) + " h";
   const num = (n: number) => n.toLocaleString("en-GB");
-  const SECTORS = ["Gander", "Shanwick", "Shannon"];
+  const SECTORS = ["Gander", "Shanwick", "New York"];
   $: lastText = us?.last ? new Date(us.last.at * 1000).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + (us.last.sector ? " on " + us.last.sector : "") : "None yet";
 
   async function load(): Promise<void> {
