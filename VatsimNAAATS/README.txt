@@ -49,6 +49,8 @@ EuroScope command for you to paste into the command line.
 NEW IN 1.5b3: a red * beside the callsign on the radar tag means a natTrak reminder was sent to that pilot from the FDD (aircraft menu > NatTrak).
 It disappears when the pilot requests clearance or an oceanic controller tracks the aircraft.
 
+NEW IN 2.9.8: conflict alerts are more accurate. Aircraft on parallel tracks that are already laterally separated (19 NM for ADS-B pairs, 60 NM or 1 degree otherwise) no longer alert. Crossing ADS-B pairs now use 15 NM (it was measured in minutes). Opposite-direction aircraft alert from 20 minutes before they meet unless they have vertical separation, and stop once they have passed. 1000 ft counts only when both aircraft are at or below FL410. Headings either side of north are compared correctly. The Halo 100 button now draws 100 NM (it drew 30).
+
 NEW IN 2.9.7: after a CPDLC climb or descent clearance the level on the radar tag shows the cleared level as well as where the aircraft is, for example 390^400 (climbing to 400) or 400v380 (descending to 380).
 
 NEW IN 2.9.6: Auto RCL reminders are typed one after another with shorter waits and the plugin asks the server for commands four times a second for a few seconds after each one, so a batch of reminders runs with about 2 seconds or less between them.
