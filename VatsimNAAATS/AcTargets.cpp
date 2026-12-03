@@ -309,7 +309,7 @@ void CAcTargets::RenderTarget(Graphics* g, CDC* dc, CRadarScreen* screen, CRadar
 			dist = 111120; // 60nm
 			break;
 		case 7:
-			dist = 55560; // 100nm
+			dist = 185200; // 100nm
 			break;
 		}
 

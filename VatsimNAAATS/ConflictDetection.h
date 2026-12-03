@@ -60,7 +60,10 @@ class CConflictDetection
 		static const int SEPLON_NONRED_SAME_WARN = 15; // Minutes
 		static const int SEPLON_NONRED_SAME = 10; // Minutes
 		static const int SEPLON_NONRED_X_WARN = 20; // Minutes
-		static const int SEPLON_NONRED_X = 15; // NM
+		static const int SEPLON_NONRED_X = 15; // Minutes (non-ADS-B crossing tracks)
+		static const int SEPLON_OPP_WARN = 20; // Minutes to meet, opposite direction (warning)
+		static const int SEPLON_OPP = 15; // Minutes to meet, opposite direction (vertical separation needed by then)
+		static const int RVSM_CEILING = 41100; // FL410 plus 100 ft for altimeter readings
 
 		// Detect a conflict status between two aircraft (current or future)
 		static CSepStatus DetectStatus(CRadarScreen* screen, CAircraftStatus* aircraftA, CAircraftStatus* aircraftB);
