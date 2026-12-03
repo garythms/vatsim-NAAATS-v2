@@ -14,7 +14,7 @@
   // The controller's own oceanic numbers (counted by the server against their CID once they have signed in with VATSIM).
   type Usage = { hoursMonth: number; hoursTotal: number; aircraftMonth: number; aircraftTotal: number; telexesMonth: number; telexesTotal: number;
     clearancesMonth: number; clearancesTotal: number; sectors: Record<string, number>; busiestTrack: { track: string; aircraft: number } | null;
-    last: { at: number; position: string; sector: string } | null; live: { aircraft: number; controllers: number } };
+    last: { at: number; position: string; sector: string } | null; year: { since: string; hours: number; sectors: Record<string, number> } | null; live: { aircraft: number; controllers: number } };
   let us: Usage | null = null;
   async function loadUsage(): Promise<void> {
     try {
@@ -78,12 +78,12 @@
   {/if}
   {#if us && !missing}
     <div class="mb-3 grid grid-cols-2 gap-2 text-sm">
-      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Oceanic hours this month</div><div class="text-xl font-bold">{hrs(us.hoursMonth)}</div><div class="text-xs opacity-75">{hrs(us.hoursTotal)} in total</div></div>
+      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Oceanic hours this month</div><div class="text-xl font-bold">{hrs(us.hoursMonth)}</div><div class="text-xs opacity-75">{us.year ? hrs(us.year.hours) + " so far in " + us.year.since.slice(0, 4) : hrs(us.hoursTotal) + " in total"}</div></div>
       <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Aircraft handled</div><div class="text-xl font-bold">{num(us.aircraftMonth)}</div><div class="text-xs opacity-75">{num(us.aircraftTotal)} in total</div></div>
       <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Telexes sent</div><div class="text-xl font-bold">{num(us.telexesMonth)}</div><div class="text-xs opacity-75">{num(us.telexesTotal)} in total</div></div>
       <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Clearances issued</div><div class="text-xl font-bold">{num(us.clearancesMonth)}</div><div class="text-xs opacity-75">{num(us.clearancesTotal)} in total</div></div>
-      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Time per sector</div>
-        <div class="text-xs leading-snug">{#each SECTORS as n}<div class="flex justify-between"><span>{n}</span><b>{hrs(us.sectors[n] ?? 0)}</b></div>{/each}</div></div>
+      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Time per sector{us.year ? " in " + us.year.since.slice(0, 4) : ""}</div>
+        <div class="text-xs leading-snug">{#each SECTORS as n}<div class="flex justify-between"><span>{n}</span><b>{hrs((us.year ? us.year.sectors : us.sectors)[n] ?? 0)}</b></div>{/each}</div></div>
       <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Busiest track you worked</div>
         <div class="text-xl font-bold">{us.busiestTrack ? "Track " + us.busiestTrack.track : "None yet"}</div>
         <div class="text-xs opacity-75">{us.busiestTrack ? us.busiestTrack.aircraft + " aircraft" : "Counting starts from your next session"}</div>

@@ -1,7 +1,10 @@
 """Oceanic numbers for each controller, kept against their CID: time on position (per sector), aircraft handled, telexes sent,
 clearances issued and the track they worked most. Counting starts the day this is switched on. A controller sees only their own."""
+import json
+import logging
 import threading
 import time
+import urllib.request
 from datetime import datetime, timezone
 
 SECTORS = (("CZQO", "Gander"), ("CZQX", "Gander"), ("EGGX", "Shanwick"), ("EISN", "Shannon"), ("EIDW", "Shannon"))
@@ -84,3 +87,39 @@ class Usage:
                 "sectors": {n: round(h, 1) for n, h in sectors.items()},
                 "busiestTrack": {"track": best[0], "aircraft": best[1]} if best else None,
                 "last": {"at": int(last[5]), "position": last[6], "sector": last[1]} if last and last[5] else None}
+
+
+class YearHours:
+    """A controller's oceanic hours since 1 January, read from the Gander Oceanic website's own session records (it knows about every
+    session on Gander, Shanwick and Shannon, not only those on FDD). Asked with the shared issuer secret, kept for a few hours."""
+    def __init__(self, url, secret, now=time.time, opener=None):
+        self.url, self.secret, self.now = (url or "").rstrip("/"), secret or "", now
+        self.opener = opener or self._get
+        self.cache, self.lock = {}, threading.Lock()
+
+    @staticmethod
+    def _get(url, secret):
+        req = urllib.request.Request(url, headers={"X-Issuer-Secret": secret, "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=4) as r:
+            return json.loads(r.read().decode("utf-8"))
+
+    def get(self, cid):
+        cid = str(cid or "")
+        if not (self.url and self.secret and cid.isdigit()) or self.url.lower() == "off":
+            return None
+        with self.lock:
+            hit = self.cache.get(cid)
+            if hit and hit[0] > self.now():
+                return hit[1]
+        data, keep = None, 600                                  # a failure is retried after ten minutes
+        try:
+            d = self.opener(self.url + "/" + cid, self.secret)
+            sec = d.get("sectors") or {}
+            data = {"since": str(d.get("since", "")), "hours": round(float(d.get("hours", 0)), 1),
+                    "sectors": {n: round(float(sec.get(n, 0)), 1) for n in SECTOR_NAMES}}
+            keep = 6 * 3600
+        except Exception as e:
+            logging.getLogger("vnaaats").warning("year hours for %s not read: %s", cid, e)
+        with self.lock:
+            self.cache[cid] = (self.now() + keep, data)
+        return data

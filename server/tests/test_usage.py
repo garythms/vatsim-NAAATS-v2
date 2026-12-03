@@ -47,6 +47,26 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(self.u.summary("ADMIN")["telexesTotal"], 0)
 
 
+class YearHoursTest(unittest.TestCase):
+    def test_reads_and_keeps_the_website_hours_and_survives_a_failure(self):
+        clock, calls = [1000.0], []
+        def ok(url, secret):
+            calls.append((url, secret))
+            return {"since": "2026-01-01", "hours": 61.97, "sectors": {"Gander": 50.04, "Shanwick": 11.93}}
+        y = usage_mod.YearHours("https://x.test/api/vnaaats/hours/", "sec", now=lambda: clock[0], opener=ok)
+        r = y.get("1800001")
+        self.assertEqual(r, {"since": "2026-01-01", "hours": 62.0, "sectors": {"Gander": 50.0, "Shanwick": 11.9, "Shannon": 0.0}})
+        self.assertEqual(calls, [("https://x.test/api/vnaaats/hours/1800001", "sec")])
+        y.get("1800001")
+        self.assertEqual(len(calls), 1)                                  # kept for hours
+        def bad(url, secret): raise OSError("down")
+        y2 = usage_mod.YearHours("https://x.test/h", "sec", now=lambda: clock[0], opener=bad)
+        self.assertIsNone(y2.get("1800001"))
+        self.assertIsNone(usage_mod.YearHours("off", "sec").get("1800001"))
+        self.assertIsNone(usage_mod.YearHours("https://x.test/h", "").get("1800001"))   # no secret, no call
+        self.assertIsNone(usage_mod.YearHours("https://x.test/h", "sec", opener=ok).get("abc"))
+
+
 class AuthTimeTest(unittest.TestCase):
     def test_touch_counts_time_only_on_a_position(self):
         a = s.Auth({}); got = []

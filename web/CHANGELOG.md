@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.18.0 - 2026-12-03
+- The start-up screen's hours and time per sector now show your hours since 1 January, read from the Gander Oceanic website's own session records (needs server 2.17.0 and the website endpoint). Until the website answers, it shows the hours counted on FDD.
+
 ## 2.17.0 - 2026-12-03
 - Your oceanic numbers (needs server 2.16.0): the start-up screen in FDD for Windows shows your oceanic hours this month and in total, time on Gander, Shanwick and Shannon, aircraft handled, telexes sent, clearances issued, your busiest track and your last session, plus aircraft in the system and controllers on position now. You see only your own numbers; counting starts from the day it goes live. The privacy page says what is counted.
 
