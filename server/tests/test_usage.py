@@ -33,7 +33,7 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(r["positions"], [{"position": "CZQX_FSS", "hours": 0.5}, {"position": "NAT_FSS", "hours": 0.0}][:1])   # a minute is too little to list
         self.assertEqual((r["telexesTotal"], r["clearancesTotal"], r["aircraftTotal"]), (3, 1, 3))
         self.assertEqual(r["busiestTrack"], {"track": "A", "aircraft": 2})
-        self.assertEqual(r["last"]["position"], "NAT_FSS")
+        self.assertEqual(r["last"]["position"], "CZQX_FSS")      # the telex and clearance came after the NAT_FSS minute
         self.assertEqual(self.u.summary("1800002")["hoursTotal"], 0.0)
         self.assertEqual(self.u.summary("999")["last"], None)
 
