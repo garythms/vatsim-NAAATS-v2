@@ -92,7 +92,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.16.0"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.17.0"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -1961,6 +1961,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
 
     usettings = usersettings_mod.UserSettings(store)
     usage = usage_mod.Usage(store)
+    year_hours = usage_mod.YearHours(os.environ.get("VNAAATS_HISTORY_URL", "https://api.vatsim.net/v2/members/{cid}/atc"))
     if auth:
         auth.on_usage = usage.add_time
     plugin_files = pluginfiles_mod.PluginFiles(os.environ.get("VNAAATS_REPO", "garythms/vatsim-NAAATS-v2"))
@@ -3073,6 +3074,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     with auth.lock:
                         on = {x["cid"] for x in auth.sessions.values() if x.get("position") and x["position"] not in ("OBSERVER", "ADMIN") and x.get("cid")}
                     out = usage.summary(cid)
+                    out["year"] = year_hours.get(cid)           # oceanic hours per position since 1 January from VATSIM's own record, or null while it is being read
                     out["live"] = {"aircraft": len(store.all_flights()), "controllers": len(on)}
                     return self._send(200, out)
                 if p.startswith("/t/") and len(p) > 3:         # a tablet link: spend the code, sign in, open the display
@@ -3140,6 +3142,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                             mine = members.issue(cid, (name or cid)[:60], days=90, manual=True, ip=ip)
                             log.info("Key made for CID %s on VATSIM sign-in to the display", cid)
                         tok = auth.make_pending(cid, mine.get("name") or name, mine.get("expires", 0), rating)
+                        year_hours.warm(cid)                    # start reading their VATSIM controlling history now, so it is ready for the start-up screen
                         log.info("VATSIM sign-in verified for CID %s; waiting for a live position", cid)
                         return self._redirect("/fdd?connect=1", extra_cookie=self._pending_cookie(tok))
                     return self._send(400, "Login failed or expired - go back and try again.", "text/plain")
