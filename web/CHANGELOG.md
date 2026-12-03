@@ -2,6 +2,12 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.15.0 - 2026-12-03
+- The display opens in FDD for Windows only (needs server 2.14.0): signing in from a web browser is closed and the sign-in screen points to the download. A tablet or second screen still opens from the QR code in FDD for Windows (Settings > Tablet mode), and instructors still use vnaaats.com/instructor. The server setting VNAAATS_APP_ONLY=off opens the browser again.
+- Sign in with VATSIM (needs server 2.14.0 with the Connect settings in place): Sign in with VATSIM is now the first step on the sign-in screen. VATSIM proves who you are, the server checks you are an oceanic controller (C1, C3, I1, I3, SUP, ADM, or on the Gander Oceanic roster), makes your key behind the scenes if you have none, and the display opens by itself once you are connected on an oceanic position. A key can still be entered below it. "Use a different account" forgets the VATSIM sign-in.
+- Who may sign in with VATSIM: a C1, C3, I1, I3, SUP or ADM rating, or a place on the Gander Oceanic roster (certified or student). Anyone else is told why. The typed-in CID form is only shown when VATSIM sign-in is not set up on the server.
+- Get a key page: Verify with VATSIM and get my key. VATSIM confirms the CID, so you no longer need to be connected to the network to get or replace a key. The typed-in CID form is replaced by this whenever VATSIM sign-in is set up.
+
 ## 2.14.0 - 2026-12-03
 - Instructor sessions (needs server 2.13.0): an instructor watches a student's display live and can point at things on it. The instructor signs in with the instructor password at /instructor (the same one as the trainee-key page), starts a session and gives the student the 6-character code. The student chooses Position > Instructor session and types it (or opens the link /fdd?join=CODE). The instructor sees the student's screen as it changes, including what they click; the student sees a yellow bar "Instructor ... is watching your screen" with a Stop sharing button, the instructor's pointer, highlight rings and short notes. The instructor cannot click or type for the student. Sessions last 2 hours, are held in memory only, and password fields are never shared.
 

@@ -1,6 +1,7 @@
 import json, os, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import members as mb
+os.environ.setdefault("VNAAATS_APP_ONLY", "off")      # these tests sign in as a plain client; test_app_only.py covers the app-only rule
 import vnaaats_server as s
 
 SECRET = "i" * 30
