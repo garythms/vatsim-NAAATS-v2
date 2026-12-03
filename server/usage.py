@@ -7,17 +7,14 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-SECTORS = (("CZQO", "Gander"), ("CZQX", "Gander"), ("EGGX", "Shanwick"), ("KZWY", "New York"), ("NY_", "New York"))
-SECTOR_NAMES = ("Gander", "Shanwick", "New York")
+OCEANIC_PREFIXES = ("CZQO", "CZQX", "EGGX", "NAT", "KZWY", "NY_", "BIRD", "LPPO", "ENOB")      # positions that count as oceanic
 MAX_GAP = 60                                              # a gap longer than this between two pings is not counted as time on position
 
 
-def sector_of(position):
-    p = str(position or "").upper()
-    for prefix, name in SECTORS:
-        if p.startswith(prefix):
-            return name
-    return ""
+def position_of(callsign):
+    """The position as it is on the network (CZQX_FSS, EGGX_CTR, NAT_FSS, KZWY_FSS ...), or '' when it is not an oceanic one."""
+    c = str(callsign or "").strip().upper()
+    return c if c.startswith(OCEANIC_PREFIXES) else ""
 
 
 def _day(now):
@@ -28,34 +25,34 @@ class Usage:
     def __init__(self, store, now=time.time):
         self.store, self.now = store, now
         with store.lock:
-            store.db.execute("""CREATE TABLE IF NOT EXISTS usage (cid TEXT NOT NULL, day TEXT NOT NULL, sector TEXT NOT NULL DEFAULT '',
+            store.db.execute("""CREATE TABLE IF NOT EXISTS usage (cid TEXT NOT NULL, day TEXT NOT NULL, position TEXT NOT NULL DEFAULT '',
                 seconds REAL NOT NULL DEFAULT 0, telexes INTEGER NOT NULL DEFAULT 0, clearances INTEGER NOT NULL DEFAULT 0,
-                last REAL NOT NULL DEFAULT 0, last_position TEXT NOT NULL DEFAULT '', PRIMARY KEY (cid, day, sector))""")
+                last REAL NOT NULL DEFAULT 0, PRIMARY KEY (cid, day, position))""")
             store.db.execute("""CREATE TABLE IF NOT EXISTS usage_aircraft (cid TEXT NOT NULL, day TEXT NOT NULL, callsign TEXT NOT NULL,
                 track TEXT NOT NULL DEFAULT '', PRIMARY KEY (cid, day, callsign))""")
             store.db.commit()
 
-    def _bump(self, cid, sector, pos="", **add):
+    def _bump(self, cid, position, **add):
         cid = str(cid or "")
         if not cid.isdigit():
             return
         now = self.now()
         sets = ", ".join("%s=%s+?" % (k, k) for k in add)
         with self.store.lock:
-            self.store.db.execute("INSERT OR IGNORE INTO usage (cid, day, sector) VALUES (?,?,?)", (cid, _day(now), sector))
-            self.store.db.execute("UPDATE usage SET %s, last=?, last_position=? WHERE cid=? AND day=? AND sector=?" % sets,
-                                  tuple(add.values()) + (now, pos, cid, _day(now), sector))
+            self.store.db.execute("INSERT OR IGNORE INTO usage (cid, day, position) VALUES (?,?,?)", (cid, _day(now), position))
+            self.store.db.execute("UPDATE usage SET %s, last=? WHERE cid=? AND day=? AND position=?" % sets,
+                                  tuple(add.values()) + (now, cid, _day(now), position))
             self.store.db.commit()
 
     def add_time(self, cid, position, seconds):
         if 0 < seconds <= MAX_GAP:
-            self._bump(cid, sector_of(position), position, seconds=seconds)
+            self._bump(cid, str(position or '').upper(), seconds=seconds)
 
     def add_telex(self, cid, position="", n=1):
-        self._bump(cid, sector_of(position), position, telexes=n)
+        self._bump(cid, str(position or '').upper(), telexes=n)
 
     def add_clearance(self, cid, position=""):
-        self._bump(cid, sector_of(position), position, clearances=1)
+        self._bump(cid, str(position or '').upper(), clearances=1)
 
     def add_aircraft(self, cid, callsign, track=""):
         cid, cs = str(cid or ""), str(callsign or "").upper()
@@ -70,10 +67,14 @@ class Usage:
     def summary(self, cid):
         cid, month = str(cid or ""), _day(self.now())[:7]
         with self.store.lock:
-            rows = self.store.db.execute("SELECT day, sector, seconds, telexes, clearances, last, last_position FROM usage WHERE cid=?", (cid,)).fetchall()
+            rows = self.store.db.execute("SELECT day, position, seconds, telexes, clearances, last FROM usage WHERE cid=?", (cid,)).fetchall()
             ac = self.store.db.execute("SELECT day, track FROM usage_aircraft WHERE cid=?", (cid,)).fetchall()
         tot = lambda i, m=None: sum(r[i] for r in rows if m is None or r[0].startswith(m))
-        sectors = {n: sum(r[2] for r in rows if r[1] == n) / 3600.0 for n in SECTOR_NAMES}
+        pos = {}
+        for r in rows:
+            if r[1]:
+                pos[r[1]] = pos.get(r[1], 0) + r[2]
+        positions = [{"position": k, "hours": round(v / 3600.0, 1)} for k, v in sorted(pos.items(), key=lambda kv: -kv[1])[:6] if v >= 180]
         tracks = {}
         for _, t in ac:
             if t:
@@ -84,42 +85,79 @@ class Usage:
                 "aircraftMonth": sum(1 for d, _ in ac if d.startswith(month)), "aircraftTotal": len(ac),
                 "telexesMonth": tot(3, month), "telexesTotal": tot(3),
                 "clearancesMonth": tot(4, month), "clearancesTotal": tot(4),
-                "sectors": {n: round(h, 1) for n, h in sectors.items()},
+                "positions": positions,
                 "busiestTrack": {"track": best[0], "aircraft": best[1]} if best else None,
-                "last": {"at": int(last[5]), "position": last[6], "sector": last[1]} if last and last[5] else None}
+                "last": {"at": int(last[5]), "position": last[1]} if last and last[5] else None}
 
 
 class YearHours:
-    """A controller's oceanic hours since 1 January, read from the Gander Oceanic website's own session records (it knows about every
-    session on Gander, Shanwick and New York, not only those on FDD). Asked with the shared issuer secret, kept for a few hours."""
-    def __init__(self, url, secret, now=time.time, opener=None):
-        self.url, self.secret, self.now = (url or "").rstrip("/"), secret or "", now
+    """A controller's oceanic hours since 1 January, per position, read from VATSIM's own record of every controlling session
+    (https://api.vatsim.net/v2/members/{cid}/atc), so it covers time spent without FDD too. The history can be long, so it is read in
+    the background (started at sign-in) and kept for a few hours; until it is ready the answer is None."""
+    def __init__(self, url, now=time.time, opener=None):
+        self.url, self.now = (url or "").rstrip("/"), now
         self.opener = opener or self._get
-        self.cache, self.lock = {}, threading.Lock()
+        self.cache, self.running, self.lock = {}, set(), threading.Lock()
 
     @staticmethod
-    def _get(url, secret):
-        req = urllib.request.Request(url, headers={"X-Issuer-Secret": secret, "Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=4) as r:
+    def _get(url):
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "vNAAATS"})
+        with urllib.request.urlopen(req, timeout=10) as r:
             return json.loads(r.read().decode("utf-8"))
 
-    def get(self, cid):
-        cid = str(cid or "")
-        if not (self.url and self.secret and cid.isdigit()) or self.url.lower() == "off":
-            return None
-        with self.lock:
-            hit = self.cache.get(cid)
-            if hit and hit[0] > self.now():
-                return hit[1]
+    def _load(self, cid):
+        year = datetime.fromtimestamp(self.now(), timezone.utc).year
+        since = "%d-01-01" % year
+        secs, offset, count, pages = {}, 0, None, 0
+        while pages < 60 and (count is None or offset < count):
+            d = self.opener("%s?limit=100&offset=%d" % (self.url.replace("{cid}", cid), offset))
+            items = d.get("items") or []
+            count = int(d.get("count", len(items)))
+            for it in items:
+                pos = position_of(it.get("callsign"))
+                st, en = str(it.get("start") or ""), str(it.get("end") or "")
+                if not pos or st[:10] < since or not en:
+                    continue
+                try:
+                    a = datetime.fromisoformat(st.replace("Z", "+00:00")); b = datetime.fromisoformat(en.replace("Z", "+00:00"))
+                except ValueError:
+                    continue
+                secs[pos] = secs.get(pos, 0) + max(0.0, (b - a).total_seconds())
+            pages += 1
+            offset += len(items)                                # follow what the server really sent, whatever its page size
+            if not items:
+                break
+        top = sorted(secs.items(), key=lambda kv: -kv[1])
+        return {"since": since, "hours": round(sum(secs.values()) / 3600.0, 1),
+                "positions": [{"position": k, "hours": round(v / 3600.0, 1)} for k, v in top[:6] if v >= 180]}
+
+    def _work(self, cid):
         data, keep = None, 600                                  # a failure is retried after ten minutes
         try:
-            d = self.opener(self.url + "/" + cid, self.secret)
-            sec = d.get("sectors") or {}
-            data = {"since": str(d.get("since", "")), "hours": round(float(d.get("hours", 0)), 1),
-                    "sectors": {n: round(float(sec.get(n, 0)), 1) for n in SECTOR_NAMES}}
-            keep = 6 * 3600
+            data, keep = self._load(cid), 6 * 3600
         except Exception as e:
             logging.getLogger("vnaaats").warning("year hours for %s not read: %s", cid, e)
         with self.lock:
             self.cache[cid] = (self.now() + keep, data)
-        return data
+            self.running.discard(cid)
+
+    def warm(self, cid, wait=False):
+        """Start reading this controller's history unless it is fresh or already being read."""
+        cid = str(cid or "")
+        if not self.url or self.url.lower() == "off" or not cid.isdigit():
+            return None
+        with self.lock:
+            hit = self.cache.get(cid)
+            if (hit and hit[0] > self.now()) or cid in self.running:
+                return hit[1] if hit and hit[0] > self.now() else None
+            self.running.add(cid)
+        if wait:
+            self._work(cid)
+        else:
+            threading.Thread(target=self._work, args=(cid,), daemon=True).start()
+        with self.lock:
+            hit = self.cache.get(cid)
+        return hit[1] if hit else None
+
+    def get(self, cid):
+        return self.warm(cid)

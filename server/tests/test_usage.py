@@ -11,30 +11,30 @@ class UsageTest(unittest.TestCase):
         self.clock = [1_800_000_000.0]
         self.u = usage_mod.Usage(self.store, now=lambda: self.clock[0])
 
-    def test_sectors_from_position_names(self):
-        self.assertEqual(usage_mod.sector_of("CZQO_FSS"), "Gander")
-        self.assertEqual(usage_mod.sector_of("EGGX_CTR"), "Shanwick")
-        self.assertEqual(usage_mod.sector_of("KZWY_FSS"), "New York")
-        self.assertEqual(usage_mod.sector_of("NY_CTR"), "New York")
-        self.assertEqual(usage_mod.sector_of("EISN_CTR"), "")
-        self.assertEqual(usage_mod.sector_of("NAT_FSS"), "")
+    def test_only_oceanic_positions_count(self):
+        self.assertEqual(usage_mod.position_of("czqx_fss"), "CZQX_FSS")
+        self.assertEqual(usage_mod.position_of("NAT_FSS"), "NAT_FSS")
+        self.assertEqual(usage_mod.position_of("KZWY_FSS"), "KZWY_FSS")
+        self.assertEqual(usage_mod.position_of("EGLL_TWR"), "")
+        self.assertEqual(usage_mod.position_of(None), "")
 
     def test_numbers_add_up_per_controller(self):
         for _ in range(30):
-            self.u.add_time("1800001", "CZQO_CTR", 60)           # 30 minutes
+            self.u.add_time("1800001", "CZQX_FSS", 60)           # 30 minutes
         self.u.add_time("1800001", "EGGX_CTR", 1800)             # a gap that long is not counted
-        self.u.add_time("1800001", "EGGX_CTR", 60)
-        self.u.add_telex("1800001", "CZQO_CTR", 3)
-        self.u.add_clearance("1800001", "CZQO_CTR")
+        self.clock[0] += 10
+        self.u.add_time("1800001", "NAT_FSS", 60)
+        self.u.add_telex("1800001", "CZQX_FSS", 3)
+        self.u.add_clearance("1800001", "CZQX_FSS")
         for cs, tr in (("BAW1", "A"), ("BAW2", "A"), ("DLH3", "B"), ("BAW1", "A")):
             self.u.add_aircraft("1800001", cs, tr)
-        self.u.add_time("1800002", "CZQO_CTR", 60)
+        self.u.add_time("1800002", "CZQX_FSS", 60)
         r = self.u.summary("1800001")
-        self.assertEqual(r["sectors"]["Gander"], 0.5)
-        self.assertEqual(r["sectors"]["Shanwick"], 0.0)
+        self.assertEqual(r["positions"], [{"position": "CZQX_FSS", "hours": 0.5}, {"position": "NAT_FSS", "hours": 0.0}][:1])   # a minute is too little to list
         self.assertEqual((r["telexesTotal"], r["clearancesTotal"], r["aircraftTotal"]), (3, 1, 3))
         self.assertEqual(r["busiestTrack"], {"track": "A", "aircraft": 2})
-        self.assertEqual(self.u.summary("1800002")["hoursTotal"], 0.0)       # 60 s is a hundredth of an hour
+        self.assertEqual(r["last"]["position"], "NAT_FSS")
+        self.assertEqual(self.u.summary("1800002")["hoursTotal"], 0.0)
         self.assertEqual(self.u.summary("999")["last"], None)
 
     def test_month_and_total_differ(self):
@@ -50,23 +50,35 @@ class UsageTest(unittest.TestCase):
 
 
 class YearHoursTest(unittest.TestCase):
-    def test_reads_and_keeps_the_website_hours_and_survives_a_failure(self):
-        clock, calls = [1000.0], []
-        def ok(url, secret):
-            calls.append((url, secret))
-            return {"since": "2026-01-01", "hours": 61.97, "sectors": {"Gander": 50.04, "Shanwick": 11.93}}
-        y = usage_mod.YearHours("https://x.test/api/vnaaats/hours/", "sec", now=lambda: clock[0], opener=ok)
-        r = y.get("1800001")
-        self.assertEqual(r, {"since": "2026-01-01", "hours": 62.0, "sectors": {"Gander": 50.0, "Shanwick": 11.9, "New York": 0.0}})
-        self.assertEqual(calls, [("https://x.test/api/vnaaats/hours/1800001", "sec")])
-        y.get("1800001")
-        self.assertEqual(len(calls), 1)                                  # kept for hours
-        def bad(url, secret): raise OSError("down")
-        y2 = usage_mod.YearHours("https://x.test/h", "sec", now=lambda: clock[0], opener=bad)
-        self.assertIsNone(y2.get("1800001"))
-        self.assertIsNone(usage_mod.YearHours("off", "sec").get("1800001"))
-        self.assertIsNone(usage_mod.YearHours("https://x.test/h", "").get("1800001"))   # no secret, no call
-        self.assertIsNone(usage_mod.YearHours("https://x.test/h", "sec", opener=ok).get("abc"))
+    def items(self, n):
+        mk = lambda cs, st, en: {"callsign": cs, "start": st, "end": en}
+        pages = [
+            [mk("CZQX_FSS", "2026-03-01T10:00:00", "2026-03-01T12:30:00"), mk("EGLL_TWR", "2026-03-02T10:00:00", "2026-03-02T15:00:00"),
+             mk("NAT_FSS", "2026-04-01T09:00:00", "2026-04-01T10:00:00")],
+            [mk("CZQX_FSS", "2025-12-30T10:00:00", "2025-12-30T20:00:00"), mk("CZQX_FSS", "2026-05-01T10:00:00", "2026-05-01T11:00:00"),
+             mk("EGGX_CTR", "2026-05-02T10:00:00", None)]]
+        return pages[n]
+
+    def test_adds_up_oceanic_positions_for_this_year_only_over_several_pages(self):
+        seen = []
+        def op(url):
+            seen.append(url)
+            off = int(url.split("offset=")[1])
+            return {"items": self.items(off // 3) if off < 6 else [], "count": 6}        # this fake server sends 3 at a time
+        y = usage_mod.YearHours("https://x.test/v2/members/{cid}/atc", now=lambda: 1_790_000_000.0, opener=op)
+        r = y.warm("1800001", wait=True)
+        self.assertEqual(seen[0], "https://x.test/v2/members/1800001/atc?limit=100&offset=0")
+        self.assertEqual(r, {"since": "2026-01-01", "hours": 4.5, "positions": [{"position": "CZQX_FSS", "hours": 3.5}, {"position": "NAT_FSS", "hours": 1.0}]})
+        n = len(seen)
+        y.warm("1800001", wait=True)
+        self.assertEqual(len(seen), n)                                   # kept for hours
+
+    def test_failure_and_off(self):
+        def bad(url): raise OSError("down")
+        y = usage_mod.YearHours("https://x.test/{cid}", opener=bad)
+        self.assertIsNone(y.warm("1800001", wait=True))
+        self.assertIsNone(usage_mod.YearHours("off", opener=bad).warm("1800001", wait=True))
+        self.assertIsNone(usage_mod.YearHours("https://x.test/{cid}", opener=bad).warm("abc", wait=True))
 
 
 class AuthTimeTest(unittest.TestCase):

@@ -11,7 +11,7 @@ export const NOTES: Note[] = [
     id: "2.17.0",
     date: "3 December 2026",
     items: [
-      { title: "Your oceanic numbers", text: "The start-up screen now shows your oceanic hours, time on Gander, Shanwick and New York, aircraft handled, telexes sent, clearances issued and your busiest track. Only you can see yours, and counting starts today." },
+      { title: "Your oceanic numbers", text: "The start-up screen now shows your oceanic hours, time on each position (NAT_FSS, CZQX_FSS and so on), aircraft handled, telexes sent, clearances issued and your busiest track. Only you can see yours, and counting starts today." },
     ],
   },
   {
