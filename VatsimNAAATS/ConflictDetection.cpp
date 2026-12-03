@@ -614,9 +614,12 @@ CSepStatus CConflictDetection::DetectStatus(CRadarScreen* screen, CAircraftStatu
 		status.DistanceAsTime = gsA > gsB ? CUtils::GetTimeDistanceSpeed(status.DistanceAsNM, aircraftA->GroundSpeed) : CUtils::GetTimeDistanceSpeed(status.DistanceAsNM, aircraftB->GroundSpeed);
 		status.AircraftLocations = make_pair(aircraftA->Position, aircraftB->Position);
 	
-		// TODO run check to make sure that they are, in fact, on same tracks
-		// First check if aircraft are on same tracks
-		if (!(hdgB > hdgA + 4) && !(hdgB < hdgA - 4)) {
+		// Difference between the two headings (0-180), so 358 and 002 count as the same direction
+		double hdgDiff = fabs(hdgA - hdgB);
+		if (hdgDiff > 180) hdgDiff = 360 - hdgDiff;
+
+		// First check if aircraft are flying the same way (lateral separation is checked further down)
+		if (hdgDiff <= 4) {
 			// They are on same tracks so check the direction
 			CAircraftStatus acA;
 			CAircraftStatus acB;
@@ -653,13 +656,12 @@ CSepStatus CConflictDetection::DetectStatus(CRadarScreen* screen, CAircraftStatu
 			status.IsDistanceClosing = CUtils::GetTimeDistanceSpeed(acA.Position.DistanceTo(acB.Position), acA.GroundSpeed)
 				- CUtils::GetTimeDistanceSpeed(acA.Position.DistanceTo(acB.Position), acB.GroundSpeed) < 0 ? true : false;
 		}
-		else if (!(abs(hdgA - hdgB) > (180 + 4)) && !(abs(hdgA - hdgB) < (180 - 4))) { // Check if on opposite tracks
+		else if (hdgDiff >= (180 - 4)) { // Check if on opposite tracks
 			// Opposite direction, we don't care about direction so just assign to status
-			CSepStatus status;
+			// (assign to the outer status: a second local "status" here used to throw the values away)
 			status.AltDifference = altA > altB ? altA - altB : altB - altA;
 			status.DistanceAsTime = CUtils::GetTimeDistanceSpeed(aircraftA->Position.DistanceTo(aircraftB->Position), gsA + gsB);
 			status.DistanceAsNM = aircraftA->Position.DistanceTo(aircraftB->Position);
-			status.IsDistanceClosing = CUtils::GetTimeDistanceSpeed(aircraftA->Position.DistanceTo(aircraftB->Position), gsA + gsB) < 0 ? true : false;
 			trackStatus = CTrackStatus::OPPOSITE;
 		}
 		else { // The paths are intersecting, check whether the intercept is behind either aircraft (i.e. they will never meet)
@@ -714,7 +716,8 @@ CSepStatus CConflictDetection::DetectStatus(CRadarScreen* screen, CAircraftStatu
 
 		/// Conflict status detection
 		// Are RVSM
-		bool rvsm = aircraftA->Altitude <= 41000 || aircraftB->Altitude <= 41000;
+		// (1000 ft only when BOTH are at or below FL410; 100 ft allowed for a reading just above 41000)
+		bool rvsm = aircraftA->Altitude <= RVSM_CEILING && aircraftB->Altitude <= RVSM_CEILING;
 
 		// Check altitude
 		bool verticallySeparated = true;
@@ -741,10 +744,38 @@ CSepStatus CConflictDetection::DetectStatus(CRadarScreen* screen, CAircraftStatu
 		// Conflict flag (OK default)
 		CConflictStatus conflictStatus = CConflictStatus::OK;
 
+		// Aircraft on parallel tracks that are already laterally separated are not in conflict
+		// (19 NM for a suitably equipped (ADS-B) pair, otherwise 60 NM / 1 degree)
+		bool bothEquipped = fp1.IsEquipped && fp2.IsEquipped;
+		bool laterallySeparated = false;
+		if (trackStatus == CTrackStatus::SAME || trackStatus == CTrackStatus::OPPOSITE) {
+			double bearingToB = aircraftA->Position.DirectionTo(aircraftB->Position);
+			double crossTrackNM = fabs(aircraftA->Position.DistanceTo(aircraftB->Position) * sin((bearingToB - hdgA) * M_PI / 180.0));
+			double requiredNM = bothEquipped ? SEPLAT_REDUCED : (SEPLAT_NONREDUCED - 1); // 1 NM allowed for rounding of 1 degree
+			if (crossTrackNM >= requiredNM) laterallySeparated = true;
+		}
+
+		// Last positions (are the aircraft moving apart?)
+		CPosition targetALast = targetA.GetPreviousPosition(targetA.GetPosition()).GetPosition();
+		CPosition targetBLast = targetB.GetPreviousPosition(targetB.GetPosition()).GetPosition();
+		double lastDistance = targetALast.DistanceTo(targetBLast);
+		double currentDistance = targetA.GetPosition().GetPosition().DistanceTo(targetB.GetPosition().GetPosition());
+		bool movingApart = lastDistance < currentDistance;
+
 		/// Check separation using equipment code reference
-		if (fp1.IsEquipped && fp2.IsEquipped) { // if both aircraft are AGCS Equipped
+		if (status.TrackStatus == CTrackStatus::OPPOSITE) {
+			// Opposite direction: vertical separation must exist at least 15 minutes before they meet,
+			// and is no longer needed once they have passed by 5 NM (ADS-B pair) or 10 minutes (others)
+			bool passed = movingApart && (bothEquipped ? status.DistanceAsNM >= 5 : status.DistanceAsTime >= 10);
+			if (!passed && !verticallySeparated) {
+				if (status.DistanceAsTime < SEPLON_OPP) conflictStatus = CConflictStatus::CRITICAL;
+				else if (status.DistanceAsTime <= SEPLON_OPP_WARN) conflictStatus = CConflictStatus::WARNING;
+			}
+		}
+		else if (bothEquipped) { // if both aircraft are AGCS Equipped
 			// Use reduced minima
-			if (status.TrackStatus == CTrackStatus::SAME || status.TrackStatus == CTrackStatus::RECIPROCAL || status.TrackStatus == CTrackStatus::OPPOSITE) {
+			if (status.TrackStatus == CTrackStatus::SAME || status.TrackStatus == CTrackStatus::RECIPROCAL || status.TrackStatus == CTrackStatus::CROSSING) {
+				// (crossing ADS-B pairs also use 15 NM; this was wrongly measured in minutes)
 				if (status.DistanceAsNM <= SEPLON_REDUCEDWARN && status.DistanceAsNM >= SEPLON_REDUCED) { // Same tracks
 				// Distance not met, so check altitude
 					if (!verticallySeparated) {
@@ -752,20 +783,6 @@ CSepStatus CConflictDetection::DetectStatus(CRadarScreen* screen, CAircraftStatu
 					}
 				}
 				else if (status.DistanceAsNM < SEPLON_REDUCED) {
-					// Distance not met, so check altitude
-					if (!verticallySeparated) {
-						conflictStatus = CConflictStatus::CRITICAL;
-					}
-				}
-			}
-			else if (status.TrackStatus == CTrackStatus::CROSSING) {
-				if (status.DistanceAsTime <= SEPLON_NONRED_X_WARN && status.DistanceAsTime >= SEPLON_NONRED_X) {
-					// Distance not met, so check altitude
-					if (!verticallySeparated) {
-						conflictStatus = CConflictStatus::WARNING;
-					}
-				}
-				else if (status.DistanceAsTime < SEPLON_NONRED_X) {
 					// Distance not met, so check altitude
 					if (!verticallySeparated) {
 						conflictStatus = CConflictStatus::CRITICAL;
@@ -807,13 +824,13 @@ CSepStatus CConflictDetection::DetectStatus(CRadarScreen* screen, CAircraftStatu
 		}
 	
 
-		// Last positions
-		CPosition targetALast = targetA.GetPreviousPosition(targetA.GetPosition()).GetPosition();
-		CPosition targetBLast = targetB.GetPreviousPosition(targetB.GetPosition()).GetPosition();
+		// Parallel tracks that are already laterally separated are not a conflict
+		if (laterallySeparated) {
+			conflictStatus = CConflictStatus::OK;
+		}
 
 		// If last position distance closer than the current position distance they are heading away from each other and no conflict
-		if (targetALast.DistanceTo(targetBLast) < targetA.GetPosition().GetPosition().DistanceTo(targetB.GetPosition().GetPosition()) 
-			&& targetALast.DistanceTo(targetBLast) > 5 && status.TrackStatus != CTrackStatus::OPPOSITE) { // Greater than 5 miles away to remove the conflict
+		if (movingApart && lastDistance > 5 && status.TrackStatus != CTrackStatus::OPPOSITE) { // Greater than 5 miles away to remove the conflict
 			// No conflict
 			conflictStatus = CConflictStatus::OK;
 		}
