@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.13.8 - 2026-12-03
+- Manual: new "Radar tools bar" part in section 4 explaining Halo, PTL, Sep, RBL, PIV and QDM in EuroScope, with a pointer from section 12.
+
 ## 2.13.7 - 2026-11-30
 - CPDLC: new Speed messages - Change speed and Maintain speed with a row of Mach buttons (.76 to .88), plus Maintain present speed. A Mach message also sets the Mach on the strip. Resume normal speed is in the same group.
 
