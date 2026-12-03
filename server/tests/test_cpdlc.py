@@ -665,6 +665,66 @@ class HttpTests(unittest.TestCase):
         srv.shutdown()
 
 
+class ReliefLogoffTests(unittest.TestCase):
+    """A relief: pilots on CPDLC are told to log back on, are logged off once the new controller has them, and then the relieved
+    controller is logged off their own CPDLC station. A failed handover keeps the station open."""
+    K = "k" * 20
+
+    def setUp(self):
+        tmp = tempfile.mkdtemp()
+        self.hop = FakeHoppie()
+        store = s.FlightStore(os.path.join(tmp, "f.db"))
+        auth = s.Auth({"VNAAATS_FDD_PASSWORD": "pw"})
+        self.hub = c.CpdlcHub(os.path.join(tmp, "h.db"), make_client=lambda code, st: c.HoppieClient("http://x", code, st, http=self.hop),
+                              is_session_alive=lambda t: auth.get(t) is not None, start_threads=False)
+        self.srv = s.ThreadingHTTPServer(("127.0.0.1", 0), s.make_handler(s.TrackCache(s.load_fixes()), store, self.K, None, None, None, auth, self.hub))
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.base = "http://127.0.0.1:%d" % self.srv.server_port
+        self.ck = self.call("/auth/password", {"name": "Gary", "password": "pw"})[2].split(";")[0]
+        self.call("/auth/position", {"position": "NAT_FSS"}, self.ck)
+        self.assertEqual(self.call("/cpdlc/logon", {"code": "abcdef12"}, self.ck)[0], 200)
+        self.hop.queue = [("BAW123", "/data2/5//Y/REQUEST LOGON")]
+        self.hub.running["NATX"]["obj"].poll_once()
+        self.call("/PluginTracked?code=%s&me=NAT_FSS&list=BAW123,DLH9" % self.K)
+
+    def tearDown(self):
+        self.srv.shutdown()
+
+    def call(self, path, body=None, cookie=""):
+        req = urllib.request.Request(self.base + path, data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Content-Type": "application/json", "Cookie": cookie})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read().decode()), r.headers.get("Set-Cookie", "")
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read().decode()), ""
+
+    def start_relief(self):
+        code, out, _ = self.call("/relief/start", {"target": "NAT__FSS", "callsigns": ["BAW123", "DLH9"]}, self.ck)
+        self.assertEqual(code, 200)
+        self.assertEqual(out["cpdlcTold"], ["BAW123"])
+        return out["commands"]
+
+    def take_over(self, ids, ok_by_callsign):
+        for cmd in ids:
+            self.call("/PluginCommandDone?code=%s&id=%d&ok=1&msg=started" % (self.K, cmd["id"]))      # the transfer started in EuroScope
+        pending = self.call("/PluginCommands?code=%s&me=NAT__FSS" % self.K)[1]
+        self.assertEqual(sorted(x["callsign"] for x in pending), ["BAW123", "DLH9"])
+        for x in pending:
+            self.call("/PluginCommandDone?code=%s&id=%d&ok=%d&msg=x" % (self.K, x["id"], 1 if ok_by_callsign[x["callsign"]] else 0))
+
+    def test_station_closes_once_every_aircraft_is_taken(self):
+        ids = self.start_relief()
+        self.assertIn("NATX", self.hub.running)                                  # still open while the handover runs
+        self.take_over(ids, {"BAW123": True, "DLH9": True})
+        self.assertNotIn("NATX", self.hub.running)
+
+    def test_station_stays_open_when_a_handover_failed(self):
+        ids = self.start_relief()
+        self.take_over(ids, {"BAW123": True, "DLH9": False})
+        self.assertIn("NATX", self.hub.running)                                  # the aircraft that did not move still need it
+
+
 if __name__ == "__main__":
     unittest.main()
 
