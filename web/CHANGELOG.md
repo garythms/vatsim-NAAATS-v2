@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.14.0 - 2026-12-03
+- Instructor sessions (needs server 2.13.0): an instructor watches a student's display live and can point at things on it. The instructor signs in with the instructor password at /instructor (the same one as the trainee-key page), starts a session and gives the student the 6-character code. The student chooses Position > Instructor session and types it (or opens the link /fdd?join=CODE). The instructor sees the student's screen as it changes, including what they click; the student sees a yellow bar "Instructor ... is watching your screen" with a Stop sharing button, the instructor's pointer, highlight rings and short notes. The instructor cannot click or type for the student. Sessions last 2 hours, are held in memory only, and password fields are never shared.
+
 ## 2.13.10 - 2026-12-03
 - Access page: new "Need a new key?" section with a Request a new key button (lost, expired or shared key). The key form shows request-a-new-key wording when opened from it.
 

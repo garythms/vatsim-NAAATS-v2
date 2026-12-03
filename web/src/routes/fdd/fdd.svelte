@@ -11,6 +11,7 @@
   import FlightStrip from "../../props/fdd/flight_strip.svelte";
   import { settingsOpen } from "../../typescript/fdd/settings";
   import { reliefOpen } from "../../typescript/fdd/relief";
+  import { coachOpen, coachOn, coachState } from "../../typescript/fdd/coach";
   import * as acmenu from "../../typescript/fdd/acmenu";
   import * as dataHandler from "../../typescript/fdd/data";
   import * as site from "../../typescript/site";
@@ -380,6 +381,9 @@
           <div transition:fly={{ y: -6, duration: ms(140) }} class="absolute left-0 top-full mt-1 z-50 min-w-max border-2 border-blue-10 bg-blue-2 shadow-lg">
             <div class="px-4 py-1 hover:bg-blue-10 hover:text-black hover:cursor-pointer" on:click={() => { posMenu = false; sess.choosePosition(""); }}>Change position</div>
             <div class="px-4 py-1 hover:bg-blue-10 hover:text-black hover:cursor-pointer" title="Hand all your tracked aircraft to the controller relieving you" on:click={() => { posMenu = false; reliefOpen.set(true); }}>Relief / handover</div>
+            {#if $coachOn}
+              <div class="px-4 py-1 hover:bg-blue-10 hover:text-black hover:cursor-pointer" title="Let an instructor watch this display and point at things on it" on:click={() => { posMenu = false; coachOpen.set(true); }}>Instructor session{$coachState.active ? " (on)" : ""}</div>
+            {/if}
             <div class="px-4 py-1 hover:bg-blue-10 hover:text-black hover:cursor-pointer" on:click={() => { posMenu = false; sess.logout(); }}>Sign out</div>
           </div>
         {/if}

@@ -80,5 +80,6 @@
       <p class="opacity-90 mb-4">Pass these on now: the password is not shown again. After 2 hours they stop working.</p>
       <button class="px-5 py-2 font-bold bg-blue-10 text-black" on:click={another}>Issue for another student</button>
     {/if}
+    <p class="mt-8 text-sm opacity-80">Want to watch a student's display live? <a class="underline" href="/instructor">Instructor session</a> (same password).</p>
   </div>
 </div>

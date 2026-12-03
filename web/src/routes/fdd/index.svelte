@@ -11,6 +11,8 @@
   import CpdlcPanel from "./cpdlc_panel.svelte";
   import SettingsPanel from "./settings_panel.svelte";
   import ReliefPanel from "./relief_panel.svelte";
+  import CoachPanel from "./coach_panel.svelte";
+  import { coachPrefill } from "../../typescript/fdd/coach";
   import WhatsNew from "./whats_new.svelte";
   import PosReports from "./pos_reports.svelte";
   import AcMenu from "./ac_menu.svelte";
@@ -21,6 +23,7 @@
 
   onMount(async () => {
     startPresence();
+    try { const j = new URLSearchParams(location.search).get("join"); if (j) coachPrefill.set(j.slice(0, 12)); } catch (e) { /* no address to read */ }
     site.setTitle("Flight Data Display");
     document.body.style.opacity = "0%";
 
@@ -42,6 +45,7 @@
 <CpdlcPanel />
 <SettingsPanel />
 <ReliefPanel />
+<CoachPanel />
 <PosReports />
 <AcMenu />
 <PlanEdit />
