@@ -65,13 +65,33 @@ export async function loginKey(key: string): Promise<KeyResult> {
   return { state: "error", msg: r.data.error ?? "sign-in failed" };
 }
 
-// ---- sign in with VATSIM: the VATSIM login proves who you are (the key you hold decides what you may use); then, as with a key, the
+// ---- sign in with VATSIM: the VATSIM login proves who you are and the server checks you are an oceanic controller; then the
 // display opens by itself once you are connected to VATSIM on an oceanic position.
 export async function loginConnect(): Promise<KeyResult> {
   const r = await post("/auth/connect-login", {});
   if (r.ok && r.data.waiting) return { state: "waiting", msg: "", cid: r.data.cid };
   if (r.ok) { session.set(r.data); return { state: "in", msg: "" }; }
   return { state: "error", msg: r.data.error ?? "sign-in failed" };
+}
+/** FDD for Windows only, after the VATSIM sign-in: the plugin needs its own access in vnaaats.cfg. The app asks the server for it and saves it, so nobody sees or pastes anything.
+ *  Done only when it is missing, not working, or about to run out. Returns an error message, or "" when all is well. */
+let provisioning: boolean = false;
+export async function provisionAccess(): Promise<string> {
+  if (!app.inApp() || provisioning) return "";
+  provisioning = true;
+  try {
+    const st = await app.status();
+    const days = app.keyDaysLeft(st.key_expires);
+    if (st.cfg_has_key && st.key_status === "ok" && (days === null || days >= 14)) return "";
+    const r = await post("/auth/plugin-key", {});
+    if (!r.ok) return r.data.error ?? "could not set up access";
+    await app.saveKey(r.data.key);
+    return "";
+  } catch (e) {
+    return "could not set up access";
+  } finally {
+    provisioning = false;
+  }
 }
 export async function connectForget(): Promise<void> {
   const r = await post("/auth/connect-forget", {});

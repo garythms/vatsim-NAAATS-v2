@@ -162,6 +162,22 @@ class MemberKeys:
         return {"exists": True, "name": name, "created": created, "expires": expires, "revoked": bool(revoked),
                 "expired": expires < self.now(), "lastUsed": last_used}
 
+    def has_pass(self, cid):
+        """True while an instructor's student access is live: a short-lived row (a day or less) that is neither withdrawn nor over."""
+        cid = re.sub(r"\D", "", str(cid))[:9]
+        with self.store.lock:
+            row = self.store.db.execute("SELECT created, expires, revoked FROM members WHERE cid=?", (cid,)).fetchone()
+        return bool(row and not row[2] and row[1] > self.now() and row[1] - row[0] <= 86400 * 1.01)
+
+    def expire_all(self):
+        """Everyone's access runs out now (not withdrawn: signing in with VATSIM makes a fresh one). Returns how many were live."""
+        t = self.now()
+        with self.store.lock:
+            n = self.store.db.execute("SELECT COUNT(*) FROM members WHERE revoked=0 AND expires>?", (t,)).fetchone()[0]
+            self.store.db.execute("UPDATE members SET expires=? WHERE revoked=0 AND expires>?", (t - 1, t))
+            self.store.db.commit()
+        return n
+
     def revoke(self, cid):
         cid = re.sub(r"\D", "", str(cid))[:9]
         with self.store.lock:

@@ -7,6 +7,7 @@
   import StartupDetails from "./startup_details.svelte";
   import SelcalOceanic from "./selcal_oceanic.svelte";
   const { vacs } = vc;
+  const { session } = sess;
 
   let show: boolean = false;
   let mode: "full" | "update" | "ready" = "full";   // full setup, the "an update / key is needed" question, or the "ready to open?" question
@@ -14,7 +15,6 @@
   let st: app.AppStatus | null = null;
   let busy: boolean = false;
   let msg: string = "";
-  let key: string = "";
   let autoES: boolean = true;
   let autoVacs: boolean = true;
   let detailsMissing: boolean = false;              // name or CID blank in the EuroScope profile: asked for before anything opens
@@ -48,6 +48,8 @@
   onMount(async () => {
     if (!app.inApp() || seen()) return;
     await app.splashDone;
+    await sess.refreshSession();
+    if ($session.connectPending) await sess.provisionAccess();      // signed in with VATSIM: the app makes and saves the plugin's access itself
     await refresh();
     prefs();
     firstTime = !isDone();
@@ -107,8 +109,6 @@
     await loadDetails();
     msg = "Saved to " + n + " EuroScope profile" + (n === 1 ? "" : "s") + ". They will be filled in the next time you open EuroScope.";
   });
-  $: keyDays = app.keyDaysLeft(st?.key_expires);
-  const saveKey = () => run(async () => { await app.saveKey(key); sess.rememberKey(key); key = ""; }, "Key saved.");
   // The Contact Me key: Home unless the controller changed it in EuroScope. The answer goes into vnaaats.cfg (contactkey=) before EuroScope starts.
   let keyChoice: "home" | "other" = "home";
   let recording: boolean = false;
@@ -157,8 +157,9 @@
   function later(): void { try { sessionStorage.setItem(SEEN, "1"); } catch (e) { /* asked again next time */ } show = false; }
   let updated: boolean = false;
   async function doUpdate(): Promise<void> { await update(); updated = !msg.startsWith("✖"); }
-  const getKey = () => run(() => app.openExternal("https://vnaaats.com/access", true), "Opening vnaaats.com/access in your browser...");
-  const KEY_WHY: Record<string, string> = { unknown: "was not recognised", expired: "has expired", revoked: "has been withdrawn" };
+  const signIn = () => sess.vatsimLogin();
+  const KEY_WHY: Record<string, string> = { unknown: "could not be checked", expired: "needs renewing", revoked: "has been withdrawn" };
+  $: accessNeeded = !!st && (keyBad || !st.cfg_has_key);
   const STEP = "mb-3 p-2 border border-blue-6 bg-blue-4";
   const BTN = "px-3 py-1 font-bold bg-blue-10 text-black";
 </script>
@@ -173,15 +174,8 @@
       <SelcalOceanic offer />
       {#if keyBad}
         <div class="mb-3 p-2 border-2 border-red-400 text-sm">
-          <b class="text-red-300">API key update is required.</b> Your key {KEY_WHY[st?.key_status ?? "unknown"] ?? "is not accepted"}. The FDD will not work with EuroScope without a working key.
-          <div class="mt-2 flex gap-2">
-            <button class="px-3 py-1 {BTN}" disabled={busy} on:click={getKey}>Get a new key now</button>
-          </div>
-          <div class="mt-2 text-xs opacity-80">It opens vnaaats.com/access in your browser. Copy the new key, paste it here and save:</div>
-          <form class="flex gap-2 mt-1" on:submit|preventDefault={saveKey}>
-            <input class="flex-1 px-2 py-1 text-black" placeholder="1234567.abc..." bind:value={key} autocomplete="off" />
-            <button class={BTN} disabled={busy || !key}>Save</button>
-          </form>
+          <b class="text-red-300">Sign in with VATSIM to renew your access.</b> It {KEY_WHY[st?.key_status ?? "unknown"] ?? "needs renewing"}. The FDD will not work with EuroScope until you do.
+          <div class="mt-2"><button class={"px-3 py-1 " + BTN} disabled={busy} on:click={signIn}>Sign in with VATSIM</button></div>
         </div>
       {/if}
       {#if st && !updated && !(pluginOk && sectorOk)}
@@ -198,7 +192,7 @@
         <button class="w-full py-2 font-bold bg-blue-10 text-black" disabled={busy} on:click={notNow}>Continue</button>
       {:else}
         {#if st && st.euroscope_running && !(pluginOk && sectorOk)}<div class="mb-2 text-sm text-yellow-300">EuroScope is open. Close it first, then press <b>Update now</b>.</div>{/if}
-        {#if !(pluginOk && sectorOk)}<div class="mb-3 text-sm opacity-90">Close EuroScope first, then press <b>Update now</b>. Your vnaaats.cfg (and your key) is not touched.</div>{/if}
+        {#if !(pluginOk && sectorOk)}<div class="mb-3 text-sm opacity-90">Close EuroScope first, then press <b>Update now</b>. Your vnaaats.cfg is not touched.</div>{/if}
         {#if msg}<div class="mb-2 text-sm text-yellow-300">{msg}{#if msg.startsWith("✖") && $errDetail} <button class="underline text-xs ml-1" on:click={copyDetails}>{copied ? "Copied" : "Copy details"}</button>{/if}</div>{/if}
         <div class="flex gap-2">
           {#if !(pluginOk && sectorOk)}<button class="flex-1 py-2 {BTN}" disabled={busy} on:click={doUpdate}>{busy ? "Updating..." : "Update now"}</button>{/if}
@@ -225,18 +219,14 @@
           {:else}
             <li class="text-yellow-300">⚠ Sector pack: could not be checked this time (no answer from GitHub). It will be checked again next time.</li>
           {/if}
-          {#if st.key_status === "ok"}<li class="text-green-300">✔ Your API key works</li>
-          {:else if keyBad}<li class="text-red-300">✖ Your API key {KEY_WHY[st.key_status ?? "unknown"] ?? "is not accepted"}</li>
-          {:else if !st.cfg_has_key}<li class="text-yellow-300">⚠ No API key saved yet</li>{/if}
+          {#if st.key_status === "ok"}<li class="text-green-300">✔ Your access to vNAAATS works</li>
+          {:else if keyBad}<li class="text-red-300">✖ Your access {KEY_WHY[st.key_status ?? "unknown"] ?? "needs renewing"}</li>
+          {:else if !st.cfg_has_key}<li class="text-yellow-300">⚠ Access is not set up yet</li>{/if}
         </ul>
-        {#if keyBad}
+        {#if accessNeeded}
           <div class="mb-3 p-2 border-2 border-red-400 text-sm">
-            <b class="text-red-300">API key update is required.</b> The FDD will not work with EuroScope without it.
-            <div class="mt-2"><button class={"px-3 py-1 " + BTN} disabled={busy} on:click={getKey}>Get a new key now</button></div>
-            <form class="flex gap-2 mt-2" on:submit|preventDefault={saveKey}>
-              <input class="flex-1 px-2 py-1 text-black" placeholder="Paste the new key" bind:value={key} autocomplete="off" />
-              <button class={BTN} disabled={busy || !key}>Save</button>
-            </form>
+            <b class="text-red-300">Sign in with VATSIM to set up your access.</b> The FDD will not work with EuroScope without it.
+            <div class="mt-2"><button class={"px-3 py-1 " + BTN} disabled={busy} on:click={signIn}>Sign in with VATSIM</button></div>
           </div>
         {/if}
       {/if}
@@ -314,21 +304,12 @@
           {/if}
           {#if st.dll_found}
             <div class={STEP}>
-              <b>3. Your key</b>
-              {#if st.cfg_has_key}
-                <div class="text-green-300 text-sm">✔ A key is saved in vnaaats.cfg</div>
-                {#if keyDays !== null && !keyBad}
-                  <div class="text-sm {keyDays < 7 ? 'text-red-300' : keyDays < 14 ? 'text-yellow-300' : 'text-green-300'}">
-                    {keyDays < 0 ? "Your key has run out." : keyDays === 0 ? "Your key runs out today." : "Your key runs out in " + keyDays + " day" + (keyDays === 1 ? "" : "s") + "."}
-                    {#if keyDays < 14}<button class="underline ml-1" on:click={getKey}>Get a new key</button>{/if}
-                  </div>
-                {/if}
+              <b>3. Your access</b>
+              {#if st.cfg_has_key && !keyBad}
+                <div class="text-green-300 text-sm">✔ Access is set up. It renews by itself whenever you sign in with VATSIM.</div>
               {:else}
-                <div class="text-yellow-300 text-sm">No key in vnaaats.cfg yet. Get your API key at vnaaats.com/get-key and paste it here.</div>
-                <form class="flex gap-2 mt-1" on:submit|preventDefault={saveKey}>
-                  <input class="flex-1 px-2 py-1 text-black" placeholder="1234567.abc..." bind:value={key} autocomplete="off" />
-                  <button class={BTN} disabled={busy || !key}>Save</button>
-                </form>
+                <div class="text-yellow-300 text-sm">Not set up yet. Sign in with VATSIM and the app does the rest.</div>
+                <button class={"mt-1 " + BTN} disabled={busy} on:click={signIn}>Sign in with VATSIM</button>
               {/if}
             </div>
           {/if}

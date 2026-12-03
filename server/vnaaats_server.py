@@ -33,6 +33,7 @@ VNAAATS_INSTRUCTOR_PASSWORD (10+ characters; switches on the hidden /trainee-key
 VNAAATS_CONNECT_BASE (https://auth.vatsim.net, sandbox: https://auth-dev.vatsim.net), VNAAATS_ALLOWED_CIDS (comma list; if empty
 any VATSIM member rated VNAAATS_MIN_RATING or higher, default 2 = S1, may log in).
 """
+import base64
 import hashlib
 import hmac
 import http.cookies
@@ -84,17 +85,13 @@ def browser_closed(handler):
 OCEANIC_RATINGS = {5, 7, 8, 10, 11, 12}      # VATSIM rating ids that may control oceanic: C1, C3, I1, I3, SUP, ADM
 
 
-def qualifies(roster, cid, rating):
-    """May this CID get a key / sign in with VATSIM? True with an oceanic-capable rating, otherwise only when listed on the
-    Gander Oceanic roster (certified or student). None = not rated for it and the roster could not be read just now."""
-    if rating in OCEANIC_RATINGS:
-        return True
-    if roster is None:
-        return False
-    return roster.listed(cid)
+def qualifies(cid, rating, members=None):
+    """May this CID sign in with VATSIM? Only with an oceanic-capable rating (C1, C3, I1, I3, SUP, ADM), or while an instructor's student access is live.
+    Who is actually authorised is the controller's own certification, which the sign-in screen says and the audits and alerts watch."""
+    return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.14.0"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.15.0"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -1444,7 +1441,6 @@ class Auth:
         self.failures = {}        # ip -> [timestamps of failed password attempts]
         self.tablet = {}          # one-time tablet link code -> {session fields, expires}
         self.state_data = {}      # oauth state -> what the sign-in is for ({"purpose": "fdd" | "key", ...})
-        self.pending = {}         # token -> {cid, name, expires}: verified through VATSIM, waiting for a live connection on a position
         self.claims = {}          # one-time code -> {key details, expires}: a key issued after VATSIM sign-in, collected once by the page
 
     @property
@@ -1485,8 +1481,6 @@ class Auth:
         for t in [t for t, e in self.states.items() if e < now]:
             del self.states[t]
             self.state_data.pop(t, None)
-        for t in [t for t, r in self.pending.items() if r["expires"] < now]:
-            del self.pending[t]
         for t in [t for t, r in self.claims.items() if r["expires"] < now]:
             del self.claims[t]
 
@@ -1625,24 +1619,31 @@ class Auth:
             "response_type": "code", "scope": "full_name vatsim_details", "state": self.new_state(data)})
 
     # ---- verified through VATSIM, waiting for a live connection ----
-    def make_pending(self, cid, name, key_expires=0):
-        tok = secrets.token_urlsafe(32)
-        with self.lock:
-            self._clean()
-            end = time.time() + CONNECT_PENDING_SECONDS
-            if key_expires:
-                end = min(end, key_expires)
-            self.pending[tok] = {"cid": cid, "name": name, "expires": end}
-        return tok
+    # The proof is a signed token kept in the browser's cookie, not in the server's memory, so a server restart or update does not make
+    # everyone sign in with VATSIM again. It is signed with a key made from the Connect client secret; changing that secret ends them all.
+    def _pending_sign(self, body):
+        key = hashlib.sha256(("vnaaats-connect-pending|" + self.client_secret).encode()).digest()
+        return hmac.new(key, body.encode(), hashlib.sha256).hexdigest()[:43]
+
+    def make_pending(self, cid, name, key_expires=0, rating=-1):
+        end = int(time.time() + CONNECT_PENDING_SECONDS)
+        if key_expires:
+            end = min(end, int(key_expires))
+        raw = json.dumps({"c": cid, "n": name, "r": rating, "e": end}, separators=(",", ":")).encode()
+        body = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+        return body + "." + self._pending_sign(body)
 
     def get_pending(self, tok):
-        with self.lock:
-            r = self.pending.get(tok or "")
-            return dict(r) if r and r["expires"] > time.time() else None
-
-    def drop_pending(self, tok):
-        with self.lock:
-            self.pending.pop(tok or "", None)
+        try:
+            body, sig = str(tok or "").split(".")
+            if not self.client_secret or not hmac.compare_digest(sig.encode(), self._pending_sign(body).encode()):
+                return None
+            d = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+            if d["e"] <= time.time():
+                return None
+            return {"cid": str(d["c"]), "name": str(d["n"]), "expires": d["e"], "rating": int(d["r"])}
+        except Exception:
+            return None
 
     def make_claim(self, data):
         code = secrets.token_urlsafe(24)
@@ -2236,7 +2237,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     except ValueError as e:
                         return self._send(400, {"error": str(e)})
                     return self._send(404, {"error": "unknown"})
-                if p in ("/auth/key-login", "/auth/connect-login", "/auth/password") and browser_closed(self):
+                if p in ("/auth/key-login", "/auth/connect-login", "/auth/password", "/auth/plugin-key") and browser_closed(self):
                     return self._send(403, {"error": "The display now opens in FDD for Windows only. Download it from vnaaats.com.", "appOnly": True})
                 if p == "/auth/key-login":                     # sign in with your key, once you are connected to VATSIM on an oceanic position
                     if not members or not network:
@@ -2260,11 +2261,35 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._send(401, {"error": "sign in with VATSIM first"})
                     mine = members.info(pend["cid"])
                     if not mine.get("exists") or mine.get("revoked") or mine.get("expired") or members.is_blocked(pend["cid"]):
-                        auth.drop_pending(ptok)
-                        return self._send(401, {"error": "your key has expired or was withdrawn. Get a new one at vnaaats.com/get-key"})
+                        return self._send_cookie_named(401, {"error": "your sign-in has run out. Sign in with VATSIM again"}, self._pending_cookie("", 0))
                     return self._live_sign_in(pend["cid"], "VATSIM")
+                if p == "/auth/plugin-key":                    # FDD for Windows only: after VATSIM sign-in the app asks for the plugin's personal key and saves it into vnaaats.cfg itself, so nobody sees or pastes it
+                    if not members or not auth.connect_enabled:
+                        return self._send(404, {"error": "VATSIM sign-in is not set up"})
+                    pend = auth.get_pending(self._pending_token())
+                    if not pend:
+                        return self._send(401, {"error": "sign in with VATSIM first"})
+                    cid = pend["cid"]
+                    if members.is_blocked(cid):
+                        return self._send(403, {"error": "this CID is blocked - contact info@vnaaats.com"})
+                    if not qualifies(cid, pend.get("rating", -1), members):          # checked again each time
+                        return self._send(403, {"error": "this VATSIM account does not hold an oceanic rating"})
+                    mine = members.info(cid)
+                    if mine.get("exists") and mine.get("revoked"):
+                        return self._send(403, {"error": "access was withdrawn - contact info@vnaaats.com"})
+                    ip = self._client_ip()
+                    now_t = time.time()
+                    with TEMP_KEY_LOCK:
+                        recent = [t for t in TEMP_KEY_ISSUED.get(ip, []) if now_t - t < 3600]
+                        TEMP_KEY_ISSUED[ip] = recent
+                        if len(recent) >= 10:
+                            return self._send(429, {"error": "too many requests from this address - try again in an hour"})
+                        TEMP_KEY_ISSUED[ip].append(now_t)
+                    days = (mine["expires"] - now_t) / 86400.0 if members.has_pass(cid) else 90        # a student pass keeps its own end time
+                    out = members.issue(cid, (pend.get("name") or cid)[:60], days=days, manual=True, ip=ip)
+                    log.info("Plugin access made for CID %s on VATSIM sign-in", cid)
+                    return self._send(200, {"key": out["key"], "expires": out["expires"]})
                 if p == "/auth/connect-forget":                # "use a different account": forget the VATSIM sign-in on this browser
-                    auth.drop_pending(self._pending_token())
                     return self._send_cookie_named(200, self._status(None), self._pending_cookie("", 0))
                 if p == "/auth/get-key-connect":               # the key page, step 1: check the form, then send them to VATSIM to prove their CID
                     if not members or not auth.connect_enabled:
@@ -2348,7 +2373,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         TEMP_KEY_ISSUED.setdefault(ip, []).append(now_t)
                     log.info("Key issued for CID %s (%s) from %s", cid, email, ip)
                     return self._send(200, {"key": out["key"], "password": out["password"], "expires": out["expires"], "cid": out["cid"]})
-                if p == "/auth/trainee-key":                   # a trusted instructor issues a 2-hour key + FDD password for a student. Off unless VNAAATS_INSTRUCTOR_PASSWORD is set (10+ characters).
+                if p == "/auth/trainee-key":                   # a trusted instructor gives a student 2 hours of access (the student then signs in with VATSIM). Off unless VNAAATS_INSTRUCTOR_PASSWORD is set (10+ characters).
                     inst_pass = os.environ.get("VNAAATS_INSTRUCTOR_PASSWORD", "")
                     if len(inst_pass) < 10 or not members:
                         return self._send(404, {"error": "not switched on"})
@@ -2360,7 +2385,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._send(401, {"error": "wrong password"})
                     instructor = str(body.get("instructor", "")).strip()[:60]
                     if not instructor:
-                        return self._send(400, {"error": "enter your own name or CID, so we know who issued the key"})
+                        return self._send(400, {"error": "enter your own name or CID, so we know who gave the access"})
                     cid = re.sub(r"\D", "", str(body.get("cid", "")))
                     if not 6 <= len(cid) <= 9:
                         return self._send(400, {"error": "enter the student's VATSIM CID (numbers only)"})
@@ -2368,10 +2393,10 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._send(403, {"error": "this CID is blocked"})
                     cur = members.info(cid)
                     if cur.get("exists") and not cur.get("revoked") and cur.get("expires", 0) > time.time() + TRAINEE_KEY_HOURS * 3600 + 60:
-                        return self._send(409, {"error": "that CID already has a longer-lived key: the student can use it, and a trainee key would replace it"})
+                        return self._send(200, {"cid": cid, "already": True, "hours": TRAINEE_KEY_HOURS})       # already has longer access: nothing to do, and it is not replaced
                     out = members.issue(cid, str(body.get("name", "")).strip()[:60] or cid, days=TRAINEE_KEY_HOURS / 24.0, manual=True)
-                    log.info("Trainee %d-hour key issued for CID %s by %s from %s", TRAINEE_KEY_HOURS, cid, instructor, ip)
-                    return self._send(200, {"key": out["key"], "password": out["password"], "expires": out["expires"], "cid": out["cid"], "hours": TRAINEE_KEY_HOURS})
+                    log.info("Student access (%d hours) given to CID %s by %s from %s", TRAINEE_KEY_HOURS, cid, instructor, ip)
+                    return self._send(200, {"cid": out["cid"], "expires": out["expires"], "hours": TRAINEE_KEY_HOURS})
                 if p == "/auth/logout":
                     if cpdlc:
                         cpdlc.stop(self._token())
@@ -3050,11 +3075,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._redirect(back + "?connect=refused")
                     if not members or members.is_blocked(cid):
                         return self._redirect(back + "?connect=blocked")
-                    ok = qualifies(roster, cid, rating)          # an oceanic rating (C1 C3 I1 I3 SUP ADM) or a place on the Gander Oceanic roster (certified or student)
-                    if ok is None:
-                        return self._redirect(back + "?connect=unchecked")
-                    if not ok:
-                        log.info("VATSIM sign-in from CID %s refused: rating %s, not on the roster", cid, rating)
+                    if not qualifies(cid, rating, members):          # an oceanic rating (C1 C3 I1 I3 SUP ADM), or an instructor's student access
+                        log.info("VATSIM sign-in from CID %s refused: rating %s", cid, rating)
                         return self._redirect(back + "?connect=notlisted")
                     if purpose == "key":                         # VATSIM has proved who this is: issue the key to that CID (a live key is replaced, the old one stops working)
                         ip = self._client_ip()
@@ -3090,7 +3112,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                                 return self._redirect("/fdd?connect=full")
                             mine = members.issue(cid, (name or cid)[:60], days=90, manual=True, ip=ip)
                             log.info("Key made for CID %s on VATSIM sign-in to the display", cid)
-                        tok = auth.make_pending(cid, mine.get("name") or name, mine.get("expires", 0))
+                        tok = auth.make_pending(cid, mine.get("name") or name, mine.get("expires", 0), rating)
                         log.info("VATSIM sign-in verified for CID %s; waiting for a live position", cid)
                         return self._redirect("/fdd?connect=1", extra_cookie=self._pending_cookie(tok))
                     return self._send(400, "Login failed or expired - go back and try again.", "text/plain")

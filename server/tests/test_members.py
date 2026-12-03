@@ -212,7 +212,7 @@ class ManualKeyTest(unittest.TestCase):
 
 
 class TraineeKeyTest(unittest.TestCase):
-    """The hidden instructor page: a 2-hour key for a student, behind its own password, and it never replaces a longer key."""
+    """The hidden instructor page: 2 hours of access for a student, behind its own password, and it never replaces a longer key."""
     @classmethod
     def setUpClass(cls):
         store = s.FlightStore(os.path.join(tempfile.mkdtemp(), "t.db"))
@@ -247,9 +247,11 @@ class TraineeKeyTest(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(out["hours"], 2)
         self.assertAlmostEqual(out["expires"] - time.time(), 7200, delta=30)
-        self.assertEqual(self.members.check_key(out["key"])[0], "1400001")        # the key works, and the password signs in to the FDD
-        self.assertEqual(self.members.check_login("1400001", out["password"])["cid"], "1400001")
-        self.assertEqual(self.call(good)[0], 200)                                  # re-issuing a trainee key is fine
-        full = self.members.issue("1400002", "Real Member")                        # a normal long-lived key must not be replaced
-        self.assertEqual(self.call(dict(good, cid="1400002"))[0], 409)
+        self.assertNotIn("key", out)                                               # nothing is handed over: the student signs in with VATSIM
+        self.assertTrue(self.members.has_pass("1400001"))                          # a live student pass, which lets the VATSIM sign-in through
+        self.assertEqual(self.call(good)[0], 200)                                  # giving it again is fine
+        full = self.members.issue("1400002", "Real Member")                        # a normal long-lived access must not be replaced
+        code, out2 = self.call(dict(good, cid="1400002"))
+        self.assertEqual((code, out2.get("already")), (200, True))
+        self.assertFalse(self.members.has_pass("1400002"))
         self.assertEqual(self.members.check_key(full["key"])[0], "1400002")

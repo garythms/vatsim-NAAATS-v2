@@ -8,6 +8,14 @@ export type Note = { id: string; date: string; items: { title: string; text: str
 
 export const NOTES: Note[] = [
   {
+    id: "2.16.0",
+    date: "3 December 2026",
+    items: [
+      { title: "Sign in with VATSIM", text: "You now sign in with your VATSIM account. We check you are an oceanic controller, and the display opens by itself on your position once you are connected to VATSIM. FDD for Windows sets up the plugin's access for you: there is nothing to copy or paste." },
+      { title: "FDD for Windows only", text: "The display opens in FDD for Windows. A tablet or second screen still opens from the QR code in Settings > Tablet mode." },
+    ],
+  },
+  {
     id: "2.12.0",
     date: "22 November 2026",
     items: [
@@ -20,7 +28,7 @@ export const NOTES: Note[] = [
     items: [
       { title: "Voice position reports for any flight", text: "Not only Concorde. In the aircraft menu, press \"Voice reports\" for a flight that reports by voice (for example one that is not ADS equipped). It then gets a Position reports window where you type each estimate and actual time, and the strip flags it when a report is overdue. It switches itself off after 18 hours." },
       { title: "Sector pack installs itself", text: "FDD for Windows now checks for a new vNAAATS sector pack and installs it for you (close EuroScope first). Your own profile, screen layout and voice files are kept." },
-      { title: "New start screen", text: "Nothing opens until the checks are done. You see whether the plugin, airline list, sector pack and your API key are up to date, then choose Yes to open EuroScope, VACS and your audio client. If your key has expired the app tells you and takes you to get a new one." },
+      { title: "New start screen", text: "Nothing opens until the checks are done. You see whether the plugin, airline list, sector pack and your access are up to date, then choose Yes to open EuroScope, VACS and your audio client. If your access needs renewing the app tells you and takes you to sign in with VATSIM." },
       { title: "All systems go", text: "FDD for Windows now shows a quick ALL SYSTEMS GO screen for 5 seconds when it opens, so you can see the server, VATSIM data and tracks are healthy before anything starts. If something is wrong it tells you." },
       { title: "Clearer errors", text: "If something goes wrong the app now says what to do in plain words, with a Copy details link you can paste into Discord." },
       { title: "Server status page", text: "vnaaats.com/status shows whether the server, VATSIM data and tracks are working, how many flights and aircraft on CPDLC there are, and which oceanic ATC is online. Check it first if something looks wrong." },
@@ -55,7 +63,7 @@ export const NOTES: Note[] = [
     items: [
       { title: "Tidier top of the display", text: "Change position, Relief and Sign out are now in one Position menu. VACS, CPDLC, Auto RCL and the alerts count are buttons at the top right, and Show, Group, Sort and one Search or add box are on the second row." },
       { title: "VACS call alert", text: "A headphones button flashes and shows a pop-up when someone calls you in VACS, with Accept and Dismiss. It needs 'Enable remote control' ticked in VACS (Advanced Settings).", action: "vacs" },
-      { title: "FDD for Windows", text: "The new Windows app keeps the plugin, airline list and font up to date for you, saves your key into vnaaats.cfg, and opens EuroScope, VACS and your audio client when you choose your position. No more manual .dll downloads or .cfg editing.", action: "windows" },
+      { title: "FDD for Windows", text: "The new Windows app keeps the plugin, airline list and font up to date for you, sets up your plugin access for you, and opens EuroScope, VACS and your audio client when you choose your position. No more manual .dll downloads or .cfg editing.", action: "windows" },
       { title: "CPDLC window", text: "Connected aircraft are a list on the left, the window can be made wider or narrower, and the standard messages are grouped (Level, Contact, Replies)." },
       { title: "Auto RCL asks first", text: "The reminders to pilots are no longer typed without warning. The controller who sends them is asked first, with the list of aircraft and their entry times, and is told to keep EuroScope in front until they are sent. At most every 5 minutes." },
       { title: "Untracked aircraft", text: "Aircraft whose controller has logged off now show as untracked, so the menu offers Track instead of Update." },

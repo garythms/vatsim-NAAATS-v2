@@ -44,7 +44,7 @@
       <p class="opacity-90 my-2">The Flight Data Display in its own window, with a one-time setup that gets everything else ready for you. The display arrives and updates by itself. It no longer works in a web browser; for a tablet or iPad, open Tablet or iPad mode in the app's Settings.</p>
       <ul class="list-disc ml-6 space-y-1 mb-3 text-sm opacity-90">
         <li>Checks your plugin, airline list and font and updates them when you say so (you are asked first).</li>
-        <li>Saves your key into <b>vnaaats.cfg</b> so you never edit the file by hand.</li>
+        <li>Sets up the plugin's access in <b>vnaaats.cfg</b> for you, so you never edit the file by hand.</li>
         <li>Opens <b>EuroScope</b>, <b>VACS</b> and your audio client (<b>Audio for VATSIM</b> or <b>TrackAudio</b>) for you once you choose your position.</li>
         <li>Remembers your sign-in if you ask it to (kept in the Windows Credential Manager).</li>
         <li>The setup happens once. After that the app opens straight to the display.</li>
@@ -77,7 +77,7 @@
     <h2 class="text-2xl font-bold mb-2">What you need</h2>
     <ul class="list-disc ml-6 space-y-1 mb-6">
       <li>EuroScope, and the official <b>Gander Oceanic sector package</b> from AeroNav (below), which also keeps your AIRAC up to date.</li>
-      <li>Your own <b>API key</b>, free at <a class="underline" href="/get-key">vnaaats.com/get-key</a> for all oceanic controllers (Gander Oceanic controllers can also use <a class="underline" href="https://ganderoceanic.ca/my/vnaaats">ganderoceanic.ca/my/vnaaats</a>). The display opens only while you are connected to VATSIM on an oceanic position. Keep your key private.</li>
+      <li>A <b>VATSIM account</b> that can control oceanic (C1, C3, I1, I3, SUP or ADM). You sign in with it, and the display opens only while you are connected to VATSIM on an oceanic position.</li>
       <li>The display shows nothing until you have signed in and chosen a position, to protect pilot and controller data.</li>
     </ul>
 
@@ -105,7 +105,7 @@
             <a href="/vNAAATS.ttf" rel="external" download class="inline-block px-4 py-1 mr-2 mb-2 border-2 border-blue-10">vNAAATS.ttf</a>
             <a href="/vnaaats.example.cfg" rel="external" download class="inline-block px-4 py-1 mb-2 border-2 border-blue-10">vnaaats.example.cfg</a>
           </div>
-          <div class="text-sm opacity-80">ICAO_Airlines.txt shows the selected aircraft's radio callsign (e.g. BAW227 (Speedbird)) at the bottom centre of the radar. <b>vNAAATS.ttf</b> is the font the radar screen uses; without it the letters look wrong. The example config is for new installs only: rename it to <b>vnaaats.cfg</b> and add your key. Never copy it over an existing vnaaats.cfg.</div>
+          <div class="text-sm opacity-80">ICAO_Airlines.txt shows the selected aircraft's radio callsign (e.g. BAW227 (Speedbird)) at the bottom centre of the radar. <b>vNAAATS.ttf</b> is the font the radar screen uses; without it the letters look wrong. The example config is for new installs only: rename it to <b>vnaaats.cfg</b>; FDD for Windows fills in the plugin's access. Never copy it over an existing vnaaats.cfg.</div>
           <div class="text-sm mt-3"><b>Updating by hand:</b> close EuroScope and replace <b>only VatsimNAAATS.dll</b>. <b>Keep your existing vnaaats.cfg</b>. Make sure it is the DLL EuroScope actually loads (Other SET &gt; Plug-ins shows its folder). If it will not load, install the Microsoft Visual C++ 2015-2022 Redistributable (x86).</div>
         </div>
       </details>
