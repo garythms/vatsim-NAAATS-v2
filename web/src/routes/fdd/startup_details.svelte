@@ -20,7 +20,10 @@
   let usState: "loading" | "ok" | "signin" | "error" = "loading";
   async function loadUsage(): Promise<void> {
     try {
-      const r = await fetch((((import.meta as any).env?.VITE_API_BASE) ?? "") + "/usage/me", { credentials: "include" });
+      const base = (((import.meta as any).env?.VITE_API_BASE) ?? "");
+      let r = await fetch(base + "/usage/me", { credentials: "include" });
+      const c = (pf?.certificate ?? "").replace(/\D/g, "");
+      if (r.status === 401 && c) r = await fetch(base + "/usage/by-cid?cid=" + c, { credentials: "include", headers: { "X-Vnaaats-App": "1" } });   // the CID set up in FDD for Windows
       if (r.ok) { us = await r.json(); usState = "ok"; }
       else { us = null; usState = r.status === 401 ? "signin" : "error"; }
     } catch (e) { us = null; usState = "error"; }
@@ -56,7 +59,7 @@
     } catch (e) { msg = "✖ " + app.errText(e); }
     busy = false;
   }
-  onMount(() => { load(); loadUsage(); timer = setInterval(() => (now = Date.now()), 1000); });
+  onMount(() => { load().then(loadUsage); timer = setInterval(() => (now = Date.now()), 1000); });
   onDestroy(() => clearInterval(timer));
   const BTN = "px-3 py-1 font-bold bg-blue-10 text-black";
 </script>

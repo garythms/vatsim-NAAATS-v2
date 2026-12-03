@@ -92,7 +92,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.17.0"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.17.1"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -1961,6 +1961,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
 
     usettings = usersettings_mod.UserSettings(store)
     usage = usage_mod.Usage(store)
+    usage_hits = {}                                     # ip -> times of recent number lookups by CID
     year_hours = usage_mod.YearHours(os.environ.get("VNAAATS_HISTORY_URL", "https://api.vatsim.net/v2/members/{cid}/atc"))
     if auth:
         auth.on_usage = usage.add_time
@@ -3066,9 +3067,19 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     return self._send(200, st.messages(q.get("callsign") or None, to_int(q.get("after"), 0)))
                 if p == "/auth/status":
                     return self._send(200, self._status(self._session()))
-                if p == "/usage/me":                            # a controller's own oceanic numbers (signed in, or signed in with VATSIM and waiting to open the display)
+                if p in ("/usage/me", "/usage/by-cid"):         # a controller's own oceanic numbers
                     sess = self._session()
                     cid = sess["cid"] if sess and sess.get("cid") else (auth.get_pending(self._pending_token()) or {}).get("cid", "")
+                    if (not cid or not str(cid).isdigit()) and p == "/usage/by-cid":
+                        # FDD for Windows asks with the CID typed at setup. That is not proof of who is asking, so it is limited: only the app
+                        # (header), only CIDs that have had access, and only a few asks a minute from one address.
+                        ip, now = self._client_ip(), time.time()
+                        hits = [t for t in usage_hits.get(ip, []) if now - t < 300]
+                        usage_hits[ip] = hits + [now]
+                        c = re.sub(r"\D", "", q.get("cid", ""))[:9]
+                        if browser_closed(self) or len(hits) >= 20 or not c or not members or not members.info(c).get("exists"):
+                            return self._send(401, {"error": "sign in with VATSIM first"})
+                        cid = c
                     if not cid or not str(cid).isdigit():
                         return self._send(401, {"error": "sign in with VATSIM first"})
                     with auth.lock:
