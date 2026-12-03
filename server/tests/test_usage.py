@@ -49,6 +49,22 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(self.u.summary("ADMIN")["telexesTotal"], 0)
 
 
+class OldTableTest(unittest.TestCase):
+    def test_a_table_from_the_first_version_is_replaced_not_broken(self):
+        store = s.FlightStore(os.path.join(tempfile.mkdtemp(), "o.db"))
+        store.db.execute("""CREATE TABLE usage (cid TEXT NOT NULL, day TEXT NOT NULL, sector TEXT NOT NULL DEFAULT '', seconds REAL NOT NULL DEFAULT 0,
+            telexes INTEGER NOT NULL DEFAULT 0, clearances INTEGER NOT NULL DEFAULT 0, last REAL NOT NULL DEFAULT 0, last_position TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (cid, day, sector))""")
+        store.db.execute("INSERT INTO usage (cid, day, sector, seconds) VALUES ('1800001','2026-12-03','Gander',600)")
+        store.db.commit()
+        u = usage_mod.Usage(store)
+        u.add_time("1800001", "CZQX_FSS", 60)
+        self.assertEqual(u.summary("1800001")["hoursTotal"], 0.0)
+        u2 = usage_mod.Usage(store)                                      # a second start keeps what the new table holds
+        u2.add_time("1800001", "CZQX_FSS", 60)
+        self.assertEqual(u2.summary("1800001")["last"]["position"], "CZQX_FSS")
+
+
 class YearHoursTest(unittest.TestCase):
     def items(self, n):
         mk = lambda cs, st, en: {"callsign": cs, "start": st, "end": en}
