@@ -81,6 +81,7 @@
             {#if cpdlcCount > 0}
               <div class="mt-2">{cpdlcCount} of them are on CPDLC ({plan.aircraft.filter((a) => a.cpdlc).map((a) => a.callsign).join(", ")}). They get this message now, and are logged off once {target} has them:</div>
               <div class="mt-1 italic opacity-90">{plan.message}</div>
+              <div class="mt-2">When every aircraft has moved to {target}, you are logged off the CPDLC station automatically.</div>
             {/if}
           </div>
           <div class="px-3 pb-3 flex flex-row gap-3">

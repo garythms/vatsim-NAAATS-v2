@@ -25,6 +25,9 @@ class Usage:
     def __init__(self, store, now=time.time):
         self.store, self.now = store, now
         with store.lock:
+            cols = [r[1] for r in store.db.execute("PRAGMA table_info(usage)").fetchall()]
+            if cols and "position" not in cols:                 # the first version counted per sector: start the table again (only a few minutes of numbers)
+                store.db.execute("DROP TABLE usage")
             store.db.execute("""CREATE TABLE IF NOT EXISTS usage (cid TEXT NOT NULL, day TEXT NOT NULL, position TEXT NOT NULL DEFAULT '',
                 seconds REAL NOT NULL DEFAULT 0, telexes INTEGER NOT NULL DEFAULT 0, clearances INTEGER NOT NULL DEFAULT 0,
                 last REAL NOT NULL DEFAULT 0, PRIMARY KEY (cid, day, position))""")

@@ -92,7 +92,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.17.2"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.17.3"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -1961,6 +1961,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
 
     usettings = usersettings_mod.UserSettings(store)
     usage = usage_mod.Usage(store)
+    relief_jobs = {}                                    # 'RELIEF <pos> (<name>)' -> {token, pending, failed, ts}: the relieved controller's CPDLC station closes when every aircraft has been taken
+    relief_lock = threading.Lock()
     usage_hits = {}                                     # ip -> times of recent number lookups by CID
     year_hours = usage_mod.YearHours(os.environ.get("VNAAATS_HISTORY_URL", "https://api.vatsim.net/v2/members/{cid}/atc"))
     if auth:
@@ -2610,6 +2612,10 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                                 told.append(c)
                             except (ValueError, RuntimeError):
                                 pass
+                    with relief_lock:
+                        for k in [k for k, j in relief_jobs.items() if time.time() - j["ts"] > 1800]:
+                            del relief_jobs[k]
+                        relief_jobs[by] = {"token": self._token(), "pending": set(cs_list), "failed": False, "ts": time.time()}
                     log.info("Relief of %s by %s started by %s: %d aircraft, %d told on CPDLC", pos, target, sess["name"], len(cs_list), len(told))
                     return self._send(200, {"commands": ids, "cpdlcTold": told})
                 if p == "/cmd/queue":
@@ -3018,6 +3024,22 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         if len(ac_parts) >= 2 and ac_parts[1]:
                             ch["type"] = ac_parts[1]
                         store.edit(c["callsign"], {k: v for k, v in ch.items() if v}, by=c.get("by", "Plugin"))
+                    if c and c["type"] in ("transfer", "takeover") and str(c.get("by", "")).startswith("RELIEF"):
+                        # relief bookkeeping: an aircraft is settled once it has been taken over (or the handover failed). When all are taken,
+                        # the pilots have been told and logged off, so the relieved controller is logged off their CPDLC station too.
+                        with relief_lock:
+                            j = relief_jobs.get(c["by"])
+                            if j and (c["type"] == "takeover" or not ok):
+                                j["pending"].discard(c["callsign"])
+                                j["failed"] = j["failed"] or not ok
+                            close = bool(j) and not j["pending"]
+                            if close:
+                                del relief_jobs[c["by"]]
+                        if close and not j["failed"] and cpdlc:
+                            cpdlc.stop(j["token"])
+                            log.info("Relief finished (%s): the relieved controller is logged off their CPDLC station", c["by"])
+                        elif close:
+                            log.info("Relief finished with failures (%s): the CPDLC station stays open for the aircraft that did not move", c["by"])
                     if c and ok and c["type"] == "transfer" and str(c.get("by", "")).startswith("RELIEF"):    # relief: the next controller takes it now
                         queue.add(c["args"]["target"], "takeover", c["callsign"], {}, by=c["by"])
                     if c and ok and c["type"] == "takeover" and str(c.get("by", "")).startswith("RELIEF") and cpdlc:   # taken: log the pilot off so they log on to the new station
