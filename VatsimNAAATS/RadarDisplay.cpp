@@ -1453,6 +1453,11 @@ void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 			}
 		}
 
+		// Conflict highlight: select an aircraft that is in a conflict alert to see where it happens
+		if (asel != "") {
+			CConflictDetection::RenderConflictHighlight(&dc, &g, this, asel);
+		}
+
 		// QDM draw
 		if (menuBar->IsButtonPressed(CMenuBar::BTN_QDM)) {
 			// Check if first position is set

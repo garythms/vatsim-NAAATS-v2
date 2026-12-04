@@ -2,6 +2,10 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## Unreleased
+- Plugin: select an aircraft that is in a conflict alert and the radar shows where it happens: each aircraft's path to the point of closest approach (yellow for a warning, red for critical), a dotted line between them and a label with the time and distance. Plugin update needed.
+- The manual and icon guide now explain the two alert levels (yellow warning, flashing red critical).
+
 ## 2.18.5 - 2026-12-04
 - Plugin: conflict alerts are now only raised for aircraft inside the oceanic airspace, and for 15 minutes after they leave it. Before this, two aircraft that would have conflicted over domestic land (before entry) could flash. The warning windows are unchanged (15 to 20 minutes ahead, depending on the type of conflict). Plugin update needed.
 
