@@ -40,6 +40,7 @@ class CConflictDetection
 
 		// Path Intercept Vector tool
 		static void RenderPIV(CDC* dc, Graphics* g, CRadarScreen* screen, string targetA, string targetB);
+		static void RenderConflictHighlight(CDC* dc, Graphics* g, CRadarScreen* screen, const string& selected); // draws where an alert between the selected aircraft and another will happen
 
 		// STCA (run every 10s)
 		static void CheckSTCA(CRadarScreen* screen, CRadarTarget* target, map<string, int>* onScreenAircraft);
