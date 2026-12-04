@@ -603,6 +603,82 @@ void CConflictDetection::CheckSTCA(CRadarScreen* screen, CRadarTarget* target, m
 	}
 }
 
+// When an aircraft that is in a conflict alert is selected, show where the conflict happens: from each aircraft's present position to
+// its position at the point of closest approach (straight line at the present heading and ground speed, the same model the alert
+// uses), yellow for a warning and red for critical, with a line between the two aircraft at that moment.
+void CConflictDetection::RenderConflictHighlight(CDC* dc, Graphics* g, CRadarScreen* screen, const string& selected) {
+	if (selected.empty()) return;
+	const double LOOKAHEAD_MIN = 20.0; // the longest warning window (minutes)
+	int iDC = dc->SaveDC();
+	g->SetSmoothingMode(SmoothingModeAntiAlias);
+	FontSelector::SelectMonoFont(12, dc);
+	dc->SetTextAlign(TA_LEFT);
+
+	for (auto item = CurrentSTCA.begin(); item != CurrentSTCA.end(); item++) {
+		if (item->CallsignA != selected && item->CallsignB != selected) continue;
+
+		CRadarTarget tA = screen->GetPlugIn()->RadarTargetSelect(item->CallsignA.c_str());
+		CRadarTarget tB = screen->GetPlugIn()->RadarTargetSelect(item->CallsignB.c_str());
+		if (!tA.IsValid() || !tB.IsValid()) continue;
+
+		CPosition pA = tA.GetPosition().GetPosition();
+		CPosition pB = tB.GetPosition().GetPosition();
+		double lat0 = pA.m_Latitude, lon0 = pA.m_Longitude;
+		double kx = 60.0 * cos(lat0 * M_PI / 180.0); // NM per degree of longitude here
+		// Local flat positions (NM) and velocities (NM per minute)
+		double ax = 0.0, ay = 0.0;
+		double bx = (pB.m_Longitude - lon0) * kx, by = (pB.m_Latitude - lat0) * 60.0;
+		double hA = tA.GetPosition().GetReportedHeadingTrueNorth() * M_PI / 180.0;
+		double hB = tB.GetPosition().GetReportedHeadingTrueNorth() * M_PI / 180.0;
+		double sA = tA.GetPosition().GetReportedGS() / 60.0;
+		double sB = tB.GetPosition().GetReportedGS() / 60.0;
+		double avx = sA * sin(hA), avy = sA * cos(hA);
+		double bvx = sB * sin(hB), bvy = sB * cos(hB);
+
+		// Time of closest approach, kept between now and the look-ahead
+		double rx = bx - ax, ry = by - ay, wx = bvx - avx, wy = bvy - avy;
+		double ww = wx * wx + wy * wy;
+		double t = ww > 1e-9 ? -(rx * wx + ry * wy) / ww : 0.0;
+		if (t < 0.0) t = 0.0;
+		if (t > LOOKAHEAD_MIN) t = LOOKAHEAD_MIN;
+
+		// Positions at that time, back to latitude and longitude
+		double cax = ax + avx * t, cay = ay + avy * t;
+		double cbx = bx + bvx * t, cby = by + bvy * t;
+		CPosition cA, cB;
+		cA.m_Latitude = lat0 + cay / 60.0; cA.m_Longitude = lon0 + cax / kx;
+		cB.m_Latitude = lat0 + cby / 60.0; cB.m_Longitude = lon0 + cbx / kx;
+		double gapNM = sqrt((cbx - cax) * (cbx - cax) + (cby - cay) * (cby - cay));
+
+		// Colour by tier
+		bool critical = item->ConflictStatus == CConflictStatus::CRITICAL;
+		Color col = critical ? CriticalRed : WarningYellow;
+		Pen pen(col, 3);
+		Pen thin(col, 1);
+		SolidBrush brush(col);
+
+		POINT a0 = screen->ConvertCoordFromPositionToPixel(pA);
+		POINT b0 = screen->ConvertCoordFromPositionToPixel(pB);
+		POINT a1 = screen->ConvertCoordFromPositionToPixel(cA);
+		POINT b1 = screen->ConvertCoordFromPositionToPixel(cB);
+
+		// Each aircraft's path to the point, a dotted line across to the other aircraft, and markers
+		g->DrawLine(&pen, a0.x, a0.y, a1.x, a1.y);
+		g->DrawLine(&pen, b0.x, b0.y, b1.x, b1.y);
+		thin.SetDashStyle(DashStyleDot);
+		g->DrawLine(&thin, a1.x, a1.y, b1.x, b1.y);
+		g->FillEllipse(&brush, a1.x - 4, a1.y - 4, 8, 8);
+		g->FillEllipse(&brush, b1.x - 4, b1.y - 4, 8, 8);
+
+		// Label: how soon and how close
+		char label[64];
+		snprintf(label, sizeof(label), "%s in %d min, %d NM apart", critical ? "CONFLICT" : "Close", (int)round(t), (int)round(gapNM));
+		dc->SetTextColor(col.ToCOLORREF());
+		dc->TextOutA((a1.x + b1.x) / 2 + 8, (a1.y + b1.y) / 2 + 8, label);
+	}
+	dc->RestoreDC(iDC);
+}
+
 CSepStatus CConflictDetection::DetectStatus(CRadarScreen* screen, CAircraftStatus* aircraftA, CAircraftStatus* aircraftB) {
 	// Default status obj
 	CSepStatus status;
