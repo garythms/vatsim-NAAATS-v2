@@ -41,6 +41,7 @@ class CConflictDetection
 		// Path Intercept Vector tool
 		static void RenderPIV(CDC* dc, Graphics* g, CRadarScreen* screen, string targetA, string targetB);
 		static void RenderConflictHighlight(CDC* dc, Graphics* g, CRadarScreen* screen, const string& selected); // draws where an alert between the selected aircraft and another will happen
+		static string BuildConflictReport(CRadarScreen* screen); // the alerts that involve an aircraft I am tracking, as text for the server / FDD
 
 		// STCA (run every 10s)
 		static void CheckSTCA(CRadarScreen* screen, CRadarTarget* target, map<string, int>* onScreenAircraft);

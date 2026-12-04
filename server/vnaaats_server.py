@@ -92,7 +92,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.17.3"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.17.4"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -1947,6 +1947,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
     es_pick_lock = threading.Lock()
     tracked_now = {}                  # controller callsign -> {"list": [callsigns], "ts"}: what that EuroScope was tracking last time it told us
     RETRACK_WINDOW = 300              # seconds: after a crash the controller gets the aircraft back if they return within this time
+    conflicts_now = {}                # controller callsign -> {"pairs": [dict], "ts"}: the conflict alerts that EuroScope reported for aircraft that controller tracks
+    conflict_acks = {}                # controller callsign -> {"A-B": tier acknowledged on the FDD ("W" or "C")}
     plugin_seen = {}                  # controller callsign -> last time its plugin asked for commands (so we know it is alive)
 
     def key_problem(code):
@@ -2577,6 +2579,18 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     if err:
                         return self._send(400, {"error": err})
                     return self._send(200, rec)
+                if p == "/conflictack":                        # the controller pressed Acknowledge on the FDD alarm box
+                    sess = self._session()
+                    if not sess:
+                        return self._send(401, {"error": "log in first"})
+                    pos = (sess["position"] or "").upper()
+                    key = re.sub(r"[^A-Z0-9\-]", "", str(body.get("key", "")).upper())[:20]
+                    with es_pick_lock:
+                        cur = conflicts_now.get(pos)
+                        for x in (cur["pairs"] if cur else []):
+                            if x["key"] == key or key == "ALL":
+                                conflict_acks.setdefault(pos, {})[x["key"]] = x["tier"]
+                    return self._send(200, {"ok": True})
                 if p == "/relief/start":                       # the confirmed relief: hand every aircraft of this position to the next controller
                     sess = self._session()
                     if not sess:
@@ -2945,6 +2959,35 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                             if old.get("callsign") != cs:
                                 es_pick[me] = {"callsign": cs, "seq": old["seq"] + 1, "ts": time.time()}
                     return self._send(200, {"ok": True})
+                if p == "/PluginConflicts":                   # the plugin reports its conflict alerts (only pairs with an aircraft that controller tracks)
+                    bad = key_problem(q.get("code", ""))
+                    if bad:
+                        return self._send(401, {"error": "bad key", "reason": bad})
+                    me = re.sub(r"[^A-Z0-9_\-]", "", q.get("me", "").upper())[:16]
+                    pairs = []
+                    for item in q.get("pairs", "").split(";")[:30]:
+                        f = item.split(",")
+                        if len(f) < 11:
+                            continue
+                        try:
+                            a_cs = re.sub(r"[^A-Z0-9]", "", f[0].upper())[:8]
+                            b_cs = re.sub(r"[^A-Z0-9]", "", f[1].upper())[:8]
+                            if not a_cs or not b_cs or f[2] not in ("W", "C") or f[7] not in ("SAME", "OPP", "CROSS"):
+                                continue
+                            pairs.append({"a": a_cs, "b": b_cs, "tier": f[2], "minutes": int(f[3]), "nm": int(f[4]), "levelA": int(f[5]), "levelB": int(f[6]),
+                                          "relation": f[7], "lat": round(float(f[8]), 3), "lon": round(float(f[9]), 3), "nowNm": int(f[10]),
+                                          "key": "-".join(sorted([a_cs, b_cs]))})
+                        except ValueError:
+                            continue
+                    if me:
+                        with es_pick_lock:
+                            conflicts_now[me] = {"pairs": pairs, "ts": time.time()}
+                            acks = conflict_acks.setdefault(me, {})
+                            live = {x["key"]: x["tier"] for x in pairs}
+                            for k in list(acks):
+                                if k not in live or (acks[k] == "W" and live[k] == "C"):   # gone, or got worse: needs attention again
+                                    del acks[k]
+                    return self._send(200, {"ok": True})
                 if p == "/PluginTracked":                     # the plugin reports which aircraft this controller is tracking
                     bad = key_problem(q.get("code", ""))
                     if bad:
@@ -2987,6 +3030,15 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     cid, _ = members.check_key(q.get("code", "")) if members else (None, "")
                     rec = usettings.get(cid) if cid else {"settings": {}, "stamp": 0}
                     return self._send(200, rec)
+                if p == "/conflicts":                         # the FDD asks for the conflict alerts of its position (alarm box)
+                    sess = self._session()
+                    pos = (sess["position"] if sess else "").upper()
+                    with es_pick_lock:
+                        cur = conflicts_now.get(pos)
+                        fresh = bool(cur) and time.time() - cur["ts"] < 45         # the plugin reports at least every 15 s
+                        acks = conflict_acks.get(pos, {})
+                        out = [dict(x, acked=(acks.get(x["key"]) == x["tier"])) for x in (cur["pairs"] if fresh else [])]
+                    return self._send(200, {"conflicts": out})
                 if p == "/asel":                              # the FDD asks which aircraft its controller clicked in EuroScope
                     sess = self._session()
                     pos = (sess["position"] if sess else "").upper()

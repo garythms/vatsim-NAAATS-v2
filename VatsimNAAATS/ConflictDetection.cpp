@@ -679,6 +679,51 @@ void CConflictDetection::RenderConflictHighlight(CDC* dc, Graphics* g, CRadarScr
 	dc->RestoreDC(iDC);
 }
 
+// The alerts that involve an aircraft I am tracking, one per pair, fields separated by commas and pairs by semicolons:
+// A,B,tier(W or C),minutes to closest,NM at closest,levelA,levelB,relation(SAME/OPP/CROSS),latitude,longitude of the closest point,NM apart now.
+// The FDD turns this into the alarm box. Returns "" when there is nothing to report.
+string CConflictDetection::BuildConflictReport(CRadarScreen* screen) {
+	string out;
+	CPlugIn* plugin = screen->GetPlugIn();
+	for (auto item = CurrentSTCA.begin(); item != CurrentSTCA.end(); item++) {
+		CFlightPlan fA = plugin->FlightPlanSelect(item->CallsignA.c_str());
+		CFlightPlan fB = plugin->FlightPlanSelect(item->CallsignB.c_str());
+		bool mine = (fA.IsValid() && fA.GetTrackingControllerIsMe()) || (fB.IsValid() && fB.GetTrackingControllerIsMe());
+		if (!mine) continue;
+		CRadarTarget tA = plugin->RadarTargetSelect(item->CallsignA.c_str());
+		CRadarTarget tB = plugin->RadarTargetSelect(item->CallsignB.c_str());
+		if (!tA.IsValid() || !tB.IsValid()) continue;
+
+		CPosition pA = tA.GetPosition().GetPosition();
+		CPosition pB = tB.GetPosition().GetPosition();
+		double lat0 = pA.m_Latitude, lon0 = pA.m_Longitude;
+		double kx = 60.0 * cos(lat0 * M_PI / 180.0);
+		double bx = (pB.m_Longitude - lon0) * kx, by = (pB.m_Latitude - lat0) * 60.0;
+		double hdgA = tA.GetPosition().GetReportedHeadingTrueNorth(), hdgB = tB.GetPosition().GetReportedHeadingTrueNorth();
+		double hA = hdgA * M_PI / 180.0, hB = hdgB * M_PI / 180.0;
+		double sA = tA.GetPosition().GetReportedGS() / 60.0, sB = tB.GetPosition().GetReportedGS() / 60.0;
+		double avx = sA * sin(hA), avy = sA * cos(hA), bvx = sB * sin(hB), bvy = sB * cos(hB);
+		double wx = bvx - avx, wy = bvy - avy, ww = wx * wx + wy * wy;
+		double t = ww > 1e-9 ? -(bx * wx + by * wy) / ww : 0.0;
+		if (t < 0.0) t = 0.0;
+		if (t > 20.0) t = 20.0;
+		double cax = avx * t, cay = avy * t, cbx = bx + bvx * t, cby = by + bvy * t;
+		double gap = sqrt((cbx - cax) * (cbx - cax) + (cby - cay) * (cby - cay));
+		double now = sqrt(bx * bx + by * by);
+		double diff = fabs(hdgA - hdgB); if (diff > 180.0) diff = 360.0 - diff;
+		const char* rel = diff > 150.0 ? "OPP" : (diff < 30.0 ? "SAME" : "CROSS");
+		int flA = (int)round(tA.GetPosition().GetPressureAltitude() / 100.0);
+		int flB = (int)round(tB.GetPosition().GetPressureAltitude() / 100.0);
+		char buf[256];
+		snprintf(buf, sizeof(buf), "%s,%s,%c,%d,%d,%d,%d,%s,%.3f,%.3f,%d", item->CallsignA.c_str(), item->CallsignB.c_str(),
+			item->ConflictStatus == CConflictStatus::CRITICAL ? 'C' : 'W', (int)round(t), (int)round(gap), flA, flB, rel,
+			lat0 + cay / 60.0, lon0 + cax / kx, (int)round(now));
+		if (!out.empty()) out += ";";
+		out += buf;
+	}
+	return out;
+}
+
 CSepStatus CConflictDetection::DetectStatus(CRadarScreen* screen, CAircraftStatus* aircraftA, CAircraftStatus* aircraftB) {
 	// Default status obj
 	CSepStatus status;
