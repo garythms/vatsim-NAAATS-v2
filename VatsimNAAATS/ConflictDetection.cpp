@@ -498,6 +498,16 @@ void CConflictDetection::CheckSTCA(CRadarScreen* screen, CRadarTarget* target, m
 		}
 	}
 
+	// Only aircraft in the oceanic airspace (or within 15 minutes of leaving it) are checked.
+	// Anything else is dropped from the alert list, so a conflict that would happen over domestic land never flashes.
+	{
+		string tcs = target->GetCallsign();
+		if (!CUtils::IsAircraftInOceanicScope(screen, target)) {
+			CurrentSTCA.erase(std::remove_if(CurrentSTCA.begin(), CurrentSTCA.end(), [&tcs](const CSTCAStatus& o) { return o.CallsignA == tcs || o.CallsignB == tcs; }), CurrentSTCA.end());
+			return;
+		}
+	}
+
 	try {
 		// Status for target
 		CAircraftStatus targetAc(target->GetCallsign(), target->GetPosition().GetPressureAltitude(),
@@ -512,6 +522,13 @@ void CConflictDetection::CheckSTCA(CRadarScreen* screen, CRadarTarget* target, m
 			{
 				CAircraftFlightPlan* ofp = CDataHandler::GetFlightData(i->first);
 				if (ofp && ofp->VoiceReports) continue; // the other aircraft reports by voice
+			}
+
+			// The other aircraft must also be in the oceanic airspace (or just left it); otherwise remove any existing alert for the pair
+			if (!CUtils::IsAircraftInOceanicScope(screen, &ac)) {
+				string acs = i->first; string tcs2 = targetAc.Callsign;
+				CurrentSTCA.erase(std::remove_if(CurrentSTCA.begin(), CurrentSTCA.end(), [&acs, &tcs2](const CSTCAStatus& o) { return (o.CallsignA == acs && o.CallsignB == tcs2) || (o.CallsignA == tcs2 && o.CallsignB == acs); }), CurrentSTCA.end());
+				continue;
 			}
 
 			// Status for this aircraft
