@@ -37,6 +37,7 @@
   $: ntMach = (() => { ac; const d: any = dataHandler.natTrakData.get((callsign ?? "").toUpperCase()); const v = d && Number(d.mach); if (!v || v <= 0) return ""; return String(Math.round(v < 10 ? v * 100 : v)).padStart(3, "0"); })();
   $: ntLevel = (() => { const d: any = dataHandler.natTrakData.get((callsign ?? "").toUpperCase()); const v = d && Number(d.level); return v && v > 0 ? String(Math.round(v)) : ""; })();
   $: machToUse = mach.trim() || ntMach;           // left blank: the natTrak Mach is used
+  $: selcalClash = ac ? dataHandler.selcalUsedBy(ac.Callsign, selcal) : [];
   $: selcalWarn = /[^A-Za-z0-9\-\s]/.test(selcal) ? "SELCAL is letters and numbers only" : "";   // any four letters or numbers are allowed; only warn about anything else
   $: canEdit = sess.canEdit($session);
   openFor(callsign);
@@ -327,6 +328,9 @@
           {/if}
         {/if}
 
+        {#if selcalClash.length > 0 && (tab === "track" || tab === "selcal")}
+          <div class="mt-3 p-1 text-sm text-black bg-yellow-300 border border-yellow-600">SELCAL {selcal.toUpperCase()} is identical to {selcalClash.join(", ")}. One of them needs a new SELCAL.</div>
+        {/if}
         {#if selcalWarn && (tab === "track" || tab === "selcal")}
           <div class="mt-3 p-1 text-sm text-white bg-red-700 border border-red-300">{selcalWarn}</div>
         {/if}
