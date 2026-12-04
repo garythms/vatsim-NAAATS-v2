@@ -49,6 +49,8 @@ EuroScope command for you to paste into the command line.
 NEW IN 1.5b3: a red * beside the callsign on the radar tag means a natTrak reminder was sent to that pilot from the FDD (aircraft menu > NatTrak).
 It disappears when the pilot requests clearance or an oceanic controller tracks the aircraft.
 
+NEW IN 2.9.11: (1) when an alert involves an aircraft you are tracking, the FDD opens a conflict alarm box (who, why, where) with a sound that repeats for a critical until you press Ack Alert. Server deploy needed. Replace only VatsimNAAATS.dll and keep your vnaaats.cfg.
+
 NEW IN 2.9.10: (1) select an aircraft that is in a conflict alert and the radar shows where it happens: each aircraft's path to the point of closest approach (yellow for a warning, red for critical), a dotted line between them and a label with the time and distance. Replace only VatsimNAAATS.dll and keep your vnaaats.cfg.
 
 NEW IN 2.9.9: (1) conflict alerts are now only raised for aircraft inside the oceanic airspace, and for 15 minutes after they leave it. Before this, two aircraft that would have conflicted over domestic land (before entry) could flash. The warning windows are unchanged (15 to 20 minutes ahead, depending on the type of conflict). Replace only VatsimNAAATS.dll and keep your vnaaats.cfg.

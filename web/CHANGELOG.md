@@ -2,7 +2,7 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
-## Unreleased
+## 2.18.7 - 2026-12-04
 - Plugin: when an alert involves an aircraft you are tracking, the FDD opens a conflict alarm box (who, why, where) with a sound that repeats for a critical until you press Ack Alert. Server deploy needed. Plugin update needed.
 
 ## 2.18.6 - 2026-12-04
