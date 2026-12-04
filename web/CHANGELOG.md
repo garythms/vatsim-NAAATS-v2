@@ -2,7 +2,7 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
-## Unreleased
+## 2.18.5 - 2026-12-04
 - Plugin: conflict alerts are now only raised for aircraft inside the oceanic airspace, and for 15 minutes after they leave it. Before this, two aircraft that would have conflicted over domestic land (before entry) could flash. The warning windows are unchanged (15 to 20 minutes ahead, depending on the type of conflict). Plugin update needed.
 
 ## 2.18.4 - 2026-12-03
