@@ -2,7 +2,7 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
-## Unreleased
+## 2.18.8 - 2026-12-04
 - When two flights on the list have the same SELCAL, both get a warning ("SELCAL ABCD is identical to AFR123") on the strip, in the flight plan and in the alerts count, and the SELCAL box in the aircraft menu warns if the code you type is already used. Display update only.
 
 ## 2.18.7 - 2026-12-04
