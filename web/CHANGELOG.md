@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.18.5 - 2026-12-04
+- Plugin: conflict alerts are now only raised for aircraft inside the oceanic airspace, and for 15 minutes after they leave it. Before this, two aircraft that would have conflicted over domestic land (before entry) could flash. The warning windows are unchanged (15 to 20 minutes ahead, depending on the type of conflict). Plugin update needed.
+
 ## 2.18.4 - 2026-12-03
 - Fixed: the oceanic numbers on the start-up screen said they could not be read, because the server's number table from the first version had the old layout. The server now replaces it at start-up (needs server 2.17.3).
 - Relief: once every aircraft has been handed to the new controller (pilots told, then logged off), the relieved controller is logged off their CPDLC station automatically (needs server 2.17.3). If any handover fails the station stays open for those aircraft. The confirm screen says so.

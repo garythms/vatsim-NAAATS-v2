@@ -725,6 +725,30 @@ bool CUtils::IsAircraftRelevant(CRadarScreen* screen, CRadarTarget* target, bool
 	return false;
 }
 
+// Conflict alerts (STCA) are only raised for aircraft inside the oceanic airspace, and for 15 minutes after they leave it.
+// Before entry the clearance (RCL / natTrak) is where conflicts are solved, and over domestic land the domestic controller separates.
+static const double OCEANIC_TAIL_SECONDS = 15.0 * 60.0;
+static std::mutex oceanicScopeLock;
+static std::map<std::string, std::chrono::steady_clock::time_point> lastInOceanic;
+
+bool CUtils::IsAircraftInOceanicScope(CRadarScreen* screen, CRadarTarget* target) {
+	std::string cs = target->GetCallsign();
+	auto now = std::chrono::steady_clock::now();
+	CFlightPlan fp = screen->GetPlugIn()->FlightPlanSelect(target->GetCallsign());
+	// Sector entry minutes of 0 means the aircraft is already inside the airspace (see IsAircraftRelevantNow)
+	bool inside = fp.IsValid() && fp.GetSectorEntryMinutes() == 0;
+	std::lock_guard<std::mutex> lk(oceanicScopeLock);
+	if (inside) {
+		lastInOceanic[cs] = now;
+		return true;
+	}
+	auto it = lastInOceanic.find(cs);
+	if (it == lastInOceanic.end()) return false;
+	if (std::chrono::duration<double>(now - it->second).count() < OCEANIC_TAIL_SECONDS) return true;
+	lastInOceanic.erase(it);
+	return false;
+}
+
 bool CUtils::IsAircraftRelevantNow(CRadarScreen* screen, CRadarTarget* target, bool filtersDisabled) {
 	// Flag
 	bool valid = true;
