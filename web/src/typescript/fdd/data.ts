@@ -242,7 +242,32 @@ function computeConflicts(): void {
       }
     }
   });
+  // The same SELCAL on two aircraft: the tone would call both. Only aircraft on the flight list (relevant, heard from recently) are compared.
+  const bySelcal = new Map<string, string[]>();
+  networkAircraft.forEach((group: Map<string, Aircraft>, track: string) => {
+    if (track === "RR") return;
+    group.forEach((a) => {
+      const sc = String(a.Selcal ?? "").toUpperCase().trim();
+      if (!/^[A-Z0-9]{4}$/.test(sc) || !a.Relevant || Date.now() - a.LastUpdated >= 30 * 60 * 1000) return;
+      bySelcal.set(sc, [...(bySelcal.get(sc) ?? []), a.Callsign]);
+    });
+  });
+  bySelcal.forEach((list, sc) => {
+    if (list.length < 2) return;
+    for (const cs of list) add(cs, "SELCAL " + sc + " is identical to " + list.filter((x) => x !== cs).join(", "));
+  });
   conflicts = next;
+}
+
+/** Other flights on the list that already use this SELCAL (for the box where one is typed). */
+export function selcalUsedBy(callsign: string, code: string): string[] {
+  const sc = String(code ?? "").toUpperCase().trim();
+  const out: string[] = [];
+  if (!/^[A-Z0-9]{4}$/.test(sc)) return out;
+  networkAircraft.forEach((group: Map<string, Aircraft>) => group.forEach((a) => {
+    if (a.Callsign !== callsign && a.Relevant && String(a.Selcal ?? "").toUpperCase().trim() === sc && Date.now() - a.LastUpdated < 30 * 60 * 1000) out.push(a.Callsign);
+  }));
+  return out;
 }
 
 // Forget everything on screen (signed out, no position, or the server said the data is not for this browser)
