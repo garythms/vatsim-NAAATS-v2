@@ -5,6 +5,7 @@
   import * as cp from "../../typescript/fdd/cpdlc";
   import * as h from "../../typescript/fdd/handoff";
   import { playSelcal } from "../../typescript/fdd/selcal_sound";
+  import { playConflictTone } from "../../typescript/fdd/conflict_alarm";
 
   let open: boolean = false;
 
@@ -15,6 +16,7 @@
     else if (kind === "rcl") cp.playRclSound(true);
     else if (kind === "handoff") h.chime(true);
     else if (kind === "selcal") playSelcal("ABCD", true);
+    else if (kind === "conflict") { playConflictTone("W", true); setTimeout(() => playConflictTone("C", true), 1800); }
   }
   function num(e: Event): number { return Number((e.currentTarget as HTMLInputElement).value); }
 </script>

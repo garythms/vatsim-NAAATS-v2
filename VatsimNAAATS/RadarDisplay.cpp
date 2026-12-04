@@ -628,6 +628,22 @@ void CRadarDisplay::RunRemoteCommands()
 		}
 	}
 
+	// Tell the server my conflict alerts (the FDD shows the alarm box). Every 3 s when they change, every 15 s otherwise.
+	{
+		static clock_t lastConf = 0;
+		static string lastConfSent = "\x01";
+		if (!CDataHandler::ControllerCallsign.empty() && (double)(clock() - lastConf) / (double)CLOCKS_PER_SEC >= 3.0) {
+			lastConf = clock();
+			static clock_t lastConfAt = 0;
+			string pairs = CConflictDetection::BuildConflictReport(this);
+			if (pairs != lastConfSent || (double)(clock() - lastConfAt) / (double)CLOCKS_PER_SEC >= 15.0) {
+				lastConfSent = pairs;
+				lastConfAt = clock();
+				_beginthread(CDataHandler::ReportConflicts, 0, (void*)new CConflictPush{ CDataHandler::ControllerCallsign, pairs });
+			}
+		}
+	}
+
 	// Send any waiting log lines to the admin log (background thread, every 5 s at most)
 	CLogger::MaybeFlushRemote();
 

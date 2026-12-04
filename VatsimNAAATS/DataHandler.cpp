@@ -16,6 +16,7 @@ string CDataHandler::ControllerCallsign = "";
 string CDataHandler::DownloadUrl = DEFAULT_SERVER + "/download";
 string CDataHandler::ScratchUrl = "";
 string CDataHandler::AselUrl = "";
+string CDataHandler::ConflictsUrl = "";
 string CDataHandler::RouteUrl = "";
 bool CDataHandler::Retrack = true;
 string CDataHandler::TrackedUrl = "";
@@ -131,6 +132,7 @@ void CDataHandler::LoadSettings() {
 	SettingsUrl = server + "/PluginSettings?code=" + UrlEncode(key);
 	ScratchUrl = server + "/PluginScratch?code=" + UrlEncode(key);
 	AselUrl = server + "/PluginAsel?code=" + UrlEncode(key);
+	ConflictsUrl = server + "/PluginConflicts?code=" + UrlEncode(key);
 	RouteUrl = server + "/PluginRoute?code=" + UrlEncode(key);
 	TrackedUrl = server + "/PluginTracked?code=" + UrlEncode(key);
 	RetrackUrl = server + "/PluginRetrack?code=" + UrlEncode(key);
@@ -1275,6 +1277,22 @@ vector<string> CDataHandler::TakeRetrack() {
 	vector<string> out;
 	out.swap(retrackList);
 	return out;
+}
+
+void CDataHandler::ReportConflicts(void* args) {
+	CConflictPush* p = (CConflictPush*)args;
+	try {
+		if (!ConflictsUrl.empty() && !p->Me.empty()) {
+			string reqUrl = ConflictsUrl + "&me=" + UrlEncode(p->Me) + "&pairs=" + UrlEncode(p->Pairs);
+			DeleteUrlCacheEntry(reqUrl.c_str());
+			CComPtr<IStream> pStream;
+			URLOpenBlockingStream(NULL, reqUrl.c_str(), &pStream, 0, NULL);
+		}
+	}
+	catch (exception & e) {
+		CLogger::Log(CLogType::EXC, "Could not report the conflict alerts: " + string(e.what()), "CDataHandler::ReportConflicts");
+	}
+	delete p;
 }
 
 void CDataHandler::ReportAsel(void* args) {
