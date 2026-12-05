@@ -520,13 +520,13 @@ void CConflictDetection::CheckSTCA(CRadarScreen* screen, CRadarTarget* target, m
 				continue;
 			CRadarTarget ac = screen->GetPlugIn()->RadarTargetSelect(i->first.c_str());
 
-			// Quick distance check before the heavy work. Every alert needs the pair to be within 30 NM (ADS-B pairs) or within 20 minutes of
+			// Quick distance check before the heavy work. Every alert needs the pair to be within 20 NM (ADS-B pairs) or within 20 minutes of
 			// each other at the speed they travel (everything else, worst case their speeds added together); beyond that, with a margin, the full
 			// check can only say "no conflict". Skip it, and drop any alert for the pair that is still on the list. The results are the same.
 			{
 				double farNM = targetAc.Position.DistanceTo(ac.GetPosition().GetPosition());
 				double speedSum = (double)targetAc.GroundSpeed + (double)ac.GetPosition().GetReportedGS();
-				double reachNM = max(30.0, speedSum / 3.0) * 1.15 + 5.0;
+				double reachNM = max(20.0, speedSum / 3.0) * 1.15 + 5.0;
 				if (farNM > reachNM) {
 					string farCs = i->first; string farMe = targetAc.Callsign;
 					CurrentSTCA.erase(std::remove_if(CurrentSTCA.begin(), CurrentSTCA.end(), [&farCs, &farMe](const CSTCAStatus& o) { return (o.CallsignA == farCs && o.CallsignB == farMe) || (o.CallsignA == farMe && o.CallsignB == farCs); }), CurrentSTCA.end());
