@@ -391,6 +391,7 @@ POINT CAcTargets::RenderTag(Graphics* g, CDC* dc, CRadarScreen* screen, CRadarTa
 	CAircraftFlightPlan fp;
 	CDataHandler::GetFlightData(acFP.GetCallsign(), fp);
 	string scratchNote = CDataHandler::SyncScratch(acFP); // scratchpad note (kept in step with the FDD)
+	double dataDoneClock = clock(); // end of the data part (EuroScope lookups, flight data copy, scratchpad sync); the rest is drawing
 
 	// Voice position report aircraft: the tag goes with the symbol (see RenderTarget)
 	bool voiceOverdue = false;
@@ -710,7 +711,7 @@ POINT CAcTargets::RenderTag(Graphics* g, CDC* dc, CRadarScreen* screen, CRadarTa
 
 		// Log if the draw was slow (15 ms or more, once a minute per aircraft)
 		if (ShouldLogSlowDraw(target->GetCallsign(), "TAG", lastRenderTimeMs)) {
-			CLogger::Log(CLogType::WARN, "TAG render time was >= 15ms. Elapsed: " + to_string((int)round(lastRenderTimeMs)) + "ms.", target->GetCallsign());
+			CLogger::Log(CLogType::WARN, "TAG render time was >= 15ms. Elapsed: " + to_string((int)round(lastRenderTimeMs)) + "ms (data " + to_string((int)round((dataDoneClock - functionClock) / (CLOCKS_PER_SEC / 1000))) + "ms, drawing " + to_string((int)round((clock() - dataDoneClock) / (CLOCKS_PER_SEC / 1000))) + "ms).", target->GetCallsign());
 		}
 
 		return { tagRect.left, tagRect.top };		
