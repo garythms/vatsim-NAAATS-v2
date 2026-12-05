@@ -5,6 +5,21 @@
 #include "MenuBar.h"
 #include "Logger.h"
 
+// Slow-draw warnings: only draws of 15 ms or more are worth a log line, and one aircraft is logged at most once a minute (a busy session
+// used to write hundreds of 4 ms lines, which cost time and buried the real problems). The draw thread is the only caller.
+static bool ShouldLogSlowDraw(const string& callsign, const char* kind, double ms) {
+	if (ms < 15.0) return false;
+	static map<string, clock_t> last;
+	string key = callsign + "|" + kind;
+	clock_t now = clock();
+	auto it = last.find(key);
+	if (it != last.end() && (double)(now - it->second) / (double)CLOCKS_PER_SEC < 60.0) return false;
+	last[key] = now;
+	if (last.size() > 2000) last.clear();
+	return true;
+}
+
+
 using namespace Colours;
 
 clock_t CAcTargets::twoSecondTimer = clock();
@@ -357,9 +372,9 @@ void CAcTargets::RenderTarget(Graphics* g, CDC* dc, CRadarScreen* screen, CRadar
 	clock_t t = clock();
 	double lastRenderTimeMs = (t - functionClock) / (CLOCKS_PER_SEC / 1000);
 
-	// Log if render time was greater than 4ms
-	if (lastRenderTimeMs >= 4) {
-		CLogger::Log(CLogType::WARN, "TARGET render time was >= 4ms. Time elapsed: " + to_string((int)round(lastRenderTimeMs)) + "ms.", target->GetCallsign());
+	// Log if the draw was slow (15 ms or more, once a minute per aircraft)
+	if (ShouldLogSlowDraw(target->GetCallsign(), "TARGET", lastRenderTimeMs)) {
+		CLogger::Log(CLogType::WARN, "TARGET render time was >= 15ms. Time elapsed: " + to_string((int)round(lastRenderTimeMs)) + "ms.", target->GetCallsign());
 	}
 }
 
@@ -693,9 +708,9 @@ POINT CAcTargets::RenderTag(Graphics* g, CDC* dc, CRadarScreen* screen, CRadarTa
 		clock_t t = clock();
 		double lastRenderTimeMs = (t - functionClock) / (CLOCKS_PER_SEC / 1000);
 
-		// Log if render time was greater than 4ms
-		if (lastRenderTimeMs >= 4) {
-			CLogger::Log(CLogType::WARN, "TAG render time was >= 4ms. Elapsed: " + to_string((int)round(lastRenderTimeMs)) + "ms.", target->GetCallsign());
+		// Log if the draw was slow (15 ms or more, once a minute per aircraft)
+		if (ShouldLogSlowDraw(target->GetCallsign(), "TAG", lastRenderTimeMs)) {
+			CLogger::Log(CLogType::WARN, "TAG render time was >= 15ms. Elapsed: " + to_string((int)round(lastRenderTimeMs)) + "ms.", target->GetCallsign());
 		}
 
 		return { tagRect.left, tagRect.top };		

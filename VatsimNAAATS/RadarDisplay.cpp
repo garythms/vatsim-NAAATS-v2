@@ -1672,7 +1672,16 @@ void CRadarDisplay::OnRadarTargetPositionUpdate(CRadarTarget RadarTarget)
 		// Check if they have a flight plan data object
 		CAircraftFlightPlan* fp = CDataHandler::GetFlightData(RadarTarget.GetCallsign());
 		if (fp->IsValid) {
-			std::async(CLogger::Log, CLogType::WARN, "Aircraft " + string(fp->Callsign) + " outside relevant scope and will be erased. SectorExitMinutes: " + to_string(fp->ExitTime) + ".", "CRadarDisplay::OnRadarTargetPositionUpdate");
+			// An ordinary event, not a warning; and with two screens open the same aircraft was logged twice, so once per 10 s per aircraft
+			static map<string, clock_t> lastErased;
+			string eraseCs = string(fp->Callsign);
+			clock_t eraseNow = clock();
+			auto eraseIt = lastErased.find(eraseCs);
+			if (eraseIt == lastErased.end() || (double)(eraseNow - eraseIt->second) / (double)CLOCKS_PER_SEC >= 10.0) {
+				lastErased[eraseCs] = eraseNow;
+				if (lastErased.size() > 2000) lastErased.clear();
+				CLogger::Log(CLogType::NORM, "Aircraft " + eraseCs + " outside relevant scope and will be erased. SectorExitMinutes: " + to_string(fp->ExitTime) + ".", "CRadarDisplay::OnRadarTargetPositionUpdate");
+			}
 			// Ask the draw thread to delete it (deleting here could pull it out from under the screen while it is drawing)
 			CDataHandler::QueueDelete(RadarTarget.GetCallsign());
 		}
