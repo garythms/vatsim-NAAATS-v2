@@ -4,7 +4,7 @@ Version shown in the header (`src/config.json`). Bump it whenever the display ch
 
 ## Unreleased
 - The yellow level of the conflict alarm is now called "Potential Conflict Alert" (red stays "Conflict Alert") in the alarm box, the manual and the icon guide.
-- Plugin: fewer web requests. Aircraft nobody is tracking are refreshed from the server every 20 seconds instead of every 5; tracked aircraft stay at 5. Slow-draw warnings only log at 15 ms or more, once a minute per aircraft, and say whether the data or the drawing was slow. Plugin update needed.
+- Plugin: fewer web requests. Aircraft nobody is tracking are refreshed from the server every 20 seconds instead of every 5; tracked aircraft stay at 5. Slow-draw warnings only log at 15 ms or more, once a minute per aircraft, and say whether the data or the drawing was slow. Plugin: the conflict check skips pairs of aircraft that are too far apart to ever alert, with the same results and less work. Plugin update needed.
 
 ## 2.18.8 - 2026-12-04
 - When two flights on the list have the same SELCAL, both get a warning ("SELCAL ABCD is identical to AFR123") on the strip, in the flight plan and in the alerts count, and the SELCAL box in the aircraft menu warns if the code you type is already used. Display update only.
