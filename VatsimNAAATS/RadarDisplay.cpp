@@ -1573,14 +1573,26 @@ void CRadarDisplay::OnRadarTargetPositionUpdate(CRadarTarget RadarTarget)
 				fp->SELCAL = selcal != "" ? selcal : "N/A";
 			}
 
-			// Download the vNAAATS network data on the plane
+			// Download the vNAAATS network data on the plane. This was one web request (and one new thread) per aircraft on every position
+			// update, about every 5 seconds. Now: always the first time, then every 5 seconds for an aircraft a controller is tracking (its level,
+			// Mach and SELCAL change often) and every 20 seconds for the rest.
 			try {
-				CLogger::Log(CLogType::NORM, "Polling vNAAATS network to update " + string(RadarTarget.GetCallsign()), "CRadarDisplay::OnRadarTargetPositionUpdate");
-				CUtils::CNetworkAsyncData* data = new CUtils::CNetworkAsyncData();
-				data->Screen = this;
-				data->Callsign = fp->Callsign;
-				if (!fp->IsFirstUpdate) fp->IsFirstUpdate = true;
-				_beginthread(CDataHandler::DownloadNetworkAircraft, 0, (void*)data); // Async
+				static map<string, clock_t> lastPolled;
+				string pollCs = string(RadarTarget.GetCallsign());
+				bool trackedByAnyone = fpData.GetTrackingControllerIsMe() || string(fpData.GetTrackingControllerCallsign()) != "";
+				double pollEvery = trackedByAnyone ? 5.0 : 20.0;
+				auto pollIt = lastPolled.find(pollCs);
+				bool pollDue = !fp->IsFirstUpdate || pollIt == lastPolled.end() || (double)(clock() - pollIt->second) / (double)CLOCKS_PER_SEC >= pollEvery - 0.5;
+				if (pollDue) {
+					lastPolled[pollCs] = clock();
+					if (lastPolled.size() > 3000) lastPolled.clear();
+					if (!fp->IsFirstUpdate) CLogger::Log(CLogType::NORM, "Polling vNAAATS network to update " + pollCs + " (first time)", "CRadarDisplay::OnRadarTargetPositionUpdate");
+					CUtils::CNetworkAsyncData* data = new CUtils::CNetworkAsyncData();
+					data->Screen = this;
+					data->Callsign = fp->Callsign;
+					if (!fp->IsFirstUpdate) fp->IsFirstUpdate = true;
+					_beginthread(CDataHandler::DownloadNetworkAircraft, 0, (void*)data); // Async
+				}
 			}
 			catch (std::exception & ex) {
 				CLogger::DebugLog(this, string("An exception occurred. ") + ex.what());
