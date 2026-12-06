@@ -5,6 +5,21 @@
 #include "MenuBar.h"
 #include "Logger.h"
 
+// Slow-draw warnings: only draws of 15 ms or more are worth a log line, and one aircraft is logged at most once a minute (a busy session
+// used to write hundreds of 4 ms lines, which cost time and buried the real problems). The draw thread is the only caller.
+static bool ShouldLogSlowDraw(const string& callsign, const char* kind, double ms) {
+	if (ms < 15.0) return false;
+	static map<string, clock_t> last;
+	string key = callsign + "|" + kind;
+	clock_t now = clock();
+	auto it = last.find(key);
+	if (it != last.end() && (double)(now - it->second) / (double)CLOCKS_PER_SEC < 60.0) return false;
+	last[key] = now;
+	if (last.size() > 2000) last.clear();
+	return true;
+}
+
+
 using namespace Colours;
 
 clock_t CAcTargets::twoSecondTimer = clock();
@@ -39,6 +54,32 @@ CPosition CAcTargets::DisplayPosition(CAircraftFlightPlan* fp, CFlightPlan& flig
 		return p;
 	}
 	return live; // no report entered yet: nothing to calculate from
+}
+
+// Where the pilot last reported (a green diamond with "POSITION 1432") and the direct line from there to the next fix on the route, which is the line the
+// tag follows. Only for voice position report aircraft that I am tracking.
+void CAcTargets::RenderVoiceReport(Graphics* g, CDC* dc, CRadarScreen* screen, CAircraftFlightPlan* acFP, CFlightPlan& fp) {
+	if (!acFP || !acFP->VoiceReports || !acFP->VpRpt || !fp.IsValid() || !fp.GetTrackingControllerIsMe()) return;
+	int sDC = dc->SaveDC();
+	g->SetSmoothingMode(SmoothingModeAntiAlias);
+	Color col(255, 74, 222, 128);
+	CPosition rp; rp.m_Latitude = acFP->VpRptLat; rp.m_Longitude = acFP->VpRptLon;
+	POINT r = screen->ConvertCoordFromPositionToPixel(rp);
+	if (acFP->VpHasNext) {
+		CPosition np; np.m_Latitude = acFP->VpNextLat; np.m_Longitude = acFP->VpNextLon;
+		POINT n = screen->ConvertCoordFromPositionToPixel(np);
+		Pen dash(col, 1);
+		dash.SetDashStyle(DashStyleDash);
+		g->DrawLine(&dash, r.x, r.y, n.x, n.y);
+	}
+	Point diamond[4] = { Point(r.x, r.y - 5), Point(r.x + 5, r.y), Point(r.x, r.y + 5), Point(r.x - 5, r.y) };
+	SolidBrush brush(col);
+	g->FillPolygon(&brush, diamond, 4);
+	FontSelector::SelectMonoFont(12, dc);
+	dc->SetTextColor(RGB(74, 222, 128));
+	dc->SetTextAlign(TA_LEFT);
+	dc->TextOutA(r.x + 8, r.y + 6, acFP->VpRptText.c_str());
+	dc->RestoreDC(sDC);
 }
 
 void CAcTargets::RenderTarget(Graphics* g, CDC* dc, CRadarScreen* screen, CRadarTarget* target, bool tagsOn, map<int, CWinButton>* toggleData, bool halo, bool ptl, CSTCAStatus* status) {
@@ -339,6 +380,9 @@ void CAcTargets::RenderTarget(Graphics* g, CDC* dc, CRadarScreen* screen, CRadar
 	// Restore context
 	dc->RestoreDC(sDC);
 
+	// Voice position report: plot the last report (not for aircraft I am not tracking, to keep the radar clear)
+	RenderVoiceReport(g, dc, screen, acFP, fp);
+
 	// Deallocate
 	DeleteObject(&orangeBrush);
 	DeleteObject(&yellowBrush);
@@ -357,9 +401,9 @@ void CAcTargets::RenderTarget(Graphics* g, CDC* dc, CRadarScreen* screen, CRadar
 	clock_t t = clock();
 	double lastRenderTimeMs = (t - functionClock) / (CLOCKS_PER_SEC / 1000);
 
-	// Log if render time was greater than 4ms
-	if (lastRenderTimeMs >= 4) {
-		CLogger::Log(CLogType::WARN, "TARGET render time was >= 4ms. Time elapsed: " + to_string((int)round(lastRenderTimeMs)) + "ms.", target->GetCallsign());
+	// Log if the draw was slow (15 ms or more, once a minute per aircraft)
+	if (ShouldLogSlowDraw(target->GetCallsign(), "TARGET", lastRenderTimeMs)) {
+		CLogger::Log(CLogType::WARN, "TARGET render time was >= 15ms. Time elapsed: " + to_string((int)round(lastRenderTimeMs)) + "ms.", target->GetCallsign());
 	}
 }
 
@@ -376,6 +420,7 @@ POINT CAcTargets::RenderTag(Graphics* g, CDC* dc, CRadarScreen* screen, CRadarTa
 	CAircraftFlightPlan fp;
 	CDataHandler::GetFlightData(acFP.GetCallsign(), fp);
 	string scratchNote = CDataHandler::SyncScratch(acFP); // scratchpad note (kept in step with the FDD)
+	double dataDoneClock = clock(); // end of the data part (EuroScope lookups, flight data copy, scratchpad sync); the rest is drawing
 
 	// Voice position report aircraft: the tag goes with the symbol (see RenderTarget)
 	bool voiceOverdue = false;
@@ -693,9 +738,9 @@ POINT CAcTargets::RenderTag(Graphics* g, CDC* dc, CRadarScreen* screen, CRadarTa
 		clock_t t = clock();
 		double lastRenderTimeMs = (t - functionClock) / (CLOCKS_PER_SEC / 1000);
 
-		// Log if render time was greater than 4ms
-		if (lastRenderTimeMs >= 4) {
-			CLogger::Log(CLogType::WARN, "TAG render time was >= 4ms. Elapsed: " + to_string((int)round(lastRenderTimeMs)) + "ms.", target->GetCallsign());
+		// Log if the draw was slow (15 ms or more, once a minute per aircraft)
+		if (ShouldLogSlowDraw(target->GetCallsign(), "TAG", lastRenderTimeMs)) {
+			CLogger::Log(CLogType::WARN, "TAG render time was >= 15ms. Elapsed: " + to_string((int)round(lastRenderTimeMs)) + "ms (data " + to_string((int)round((dataDoneClock - functionClock) / (CLOCKS_PER_SEC / 1000))) + "ms, drawing " + to_string((int)round((clock() - dataDoneClock) / (CLOCKS_PER_SEC / 1000))) + "ms).", target->GetCallsign());
 		}
 
 		return { tagRect.left, tagRect.top };		

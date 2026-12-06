@@ -302,6 +302,7 @@ struct CNetworkFlightPlan {
 	bool VoiceReports = false; // position reports by voice (Concorde, or switched on in the FDD)
 	bool VpLast = false; double VpLastLat = 0, VpLastLon = 0; // where the system calculates the aircraft is, from the last voice position report and the estimate for the next fix (the server moves it along the direct line)
 	bool VpOverdue = false; double VpOverLat = 0, VpOverLon = 0; // a report is overdue: the fix it was expected at
+	bool VpRpt = false; double VpRptLat = 0, VpRptLon = 0, VpNextLat = 0, VpNextLon = 0; bool VpHasNext = false; string VpRptText; // the last voice report (where, and "POS 1432"), and the next fix ahead, for plotting on the radar
 };
 
 struct CAircraftFlightPlan {
@@ -381,6 +382,7 @@ struct CAircraftFlightPlan {
 	bool VoiceReports = false; // position reports by voice: green when untracked; once tracked the tag follows the server's calculated position (re-anchored by each report); no conflict alerts
 	bool VpLast = false; double VpLastLat = 0, VpLastLon = 0;
 	bool VpOverdue = false; double VpOverLat = 0, VpOverLon = 0;
+	bool VpRpt = false; double VpRptLat = 0, VpRptLon = 0, VpNextLat = 0, VpNextLon = 0; bool VpHasNext = false; string VpRptText;
 	bool NtSent = false; // natTrak reminder sent: red * beside the callsign
 	double ContactMeAt = 0; // Contact Me sent from the FDD (seconds since 1970, 0 = never): yellow tag outline, red after 20 minutes
 	bool ReleaseRequested = false; // release the tag on the next draw (set after UNICOM)

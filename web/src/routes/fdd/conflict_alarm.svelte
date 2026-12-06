@@ -20,7 +20,7 @@
     style="border: 3px solid {worst === 'C' ? (flash ? '#ffffff' : '#c34343') : '#f0e74c'}; background: #0f1a2b; font-size: 0.85rem;"
     in:fly={{ y: -24, duration: ms(250) }} role="alertdialog" aria-label="Conflict alert">
     <div class="flex flex-row justify-between items-center px-3 py-1.5 font-bold" style="background: {worst === 'C' ? '#c34343' : '#f0e74c'}; color: {worst === 'C' ? '#ffffff' : '#000000'};">
-      <span>{worst === "C" ? "CONFLICT ALERT" : "CONFLICT WARNING"} {open.length > 1 ? "(" + open.length + ")" : ""}</span>
+      <span>{worst === "C" ? "CONFLICT ALERT" : "POTENTIAL CONFLICT ALERT"} {open.length > 1 ? "(" + open.length + ")" : ""}</span>
       {#if open.length > 1}
         <button class="px-2 border" style="border-color: currentColor;" on:click={() => ca.acknowledge("ALL")}>Ack all</button>
       {/if}
@@ -28,7 +28,7 @@
     {#each open as x (x.key + x.tier)}
       <div class="px-3 py-2 border-b border-blue-4">
         <div class="flex flex-row items-center gap-2">
-          <span class="font-bold px-1" style="background: {x.tier === 'C' ? '#c34343' : '#f0e74c'}; color: {x.tier === 'C' ? '#ffffff' : '#000000'};">{x.tier === "C" ? "CRITICAL" : "WARNING"}</span>
+          <span class="font-bold px-1" style="background: {x.tier === 'C' ? '#c34343' : '#f0e74c'}; color: {x.tier === 'C' ? '#ffffff' : '#000000'};">{x.tier === "C" ? "CONFLICT ALERT" : "POTENTIAL"}</span>
           <button class="font-bold underline" title="Select this aircraft on the FDD" on:click={() => highlightAircraft(x.a)}>{x.a}</button>
           <span>and</span>
           <button class="font-bold underline" title="Select this aircraft on the FDD" on:click={() => highlightAircraft(x.b)}>{x.b}</button>
