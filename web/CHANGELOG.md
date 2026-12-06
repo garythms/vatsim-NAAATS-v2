@@ -2,7 +2,7 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
-## Unreleased
+## 2.18.9 - 2026-12-06
 - Required updates: FDD for Windows now shows "Update required. You cannot use vNAAATS on this version. Update now?" and cannot be used until the latest FDD for Windows, the latest plugin, the latest sector pack and TrackAudio for Oceanic are installed (everyone must use TrackAudio for Oceanic; Audio for VATSIM alone is no longer enough). The plugin asks the same question and switches itself off until updated, because the server now requires the latest released plugin by default (VNAAATS_MIN_PLUGIN=latest; set a version or `none` to relax it). A check that cannot be made (offline, an old copy of the app) does not block.
 - Plugin: the aircraft that are due for their server data are now requested together in one web request (up to 40, every 1.5 s) instead of one request and one thread per aircraft. Needs the new server; with an older server the plugin falls back to the old one-by-one requests and tries the bulk request again every 5 minutes. The server has a new `/GetFlightsData` endpoint.
 - Voice position reports: the box no longer lists the filed route. Type where the pilot reports (a waypoint such as MALOT, or coordinates such as 52/30) and the time over it, plus an optional estimate for the next fix; only the latest report counts. The box shows the latest report, the next fix with its Calc and Est, and a map of the route, the report and the calculated position. EuroScope draws the last report (a green diamond with the time) and the line to the next fix for aircraft you track. The tag works as before. Server and plugin update needed.
