@@ -50,7 +50,7 @@ class CDataHandler
 	// Download aircraft data (single)
 	static void DownloadNetworkAircraft(void* args);
 	static void AskFiledRoute(const string& callsign); // background: an aircraft nobody has handled: fetch its filed route
-	static void QueueNetworkItem(const json& j); // background: one aircraft record from the server, queued for the draw thread
+	static void QueueNetworkItem(const nlohmann::json& j); // background: one aircraft record from the server, queued for the draw thread
 	static void QueuePoll(const string& callsign); // draw thread: this aircraft needs its server data; sent with the others in one request
 	static void FlushPolls(); // draw thread: sends the queued aircraft as ONE request (every 1.5 s, or at 40 aircraft)
 	static void DownloadNetworkBatch(void* args); // background: the one request for many aircraft
