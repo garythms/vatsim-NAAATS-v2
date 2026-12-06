@@ -56,6 +56,32 @@ CPosition CAcTargets::DisplayPosition(CAircraftFlightPlan* fp, CFlightPlan& flig
 	return live; // no report entered yet: nothing to calculate from
 }
 
+// Where the pilot last reported (a green diamond with "POSITION 1432") and the direct line from there to the next fix on the route, which is the line the
+// tag follows. Only for voice position report aircraft that I am tracking.
+void CAcTargets::RenderVoiceReport(Graphics* g, CDC* dc, CRadarScreen* screen, CAircraftFlightPlan* acFP, CFlightPlan& fp) {
+	if (!acFP || !acFP->VoiceReports || !acFP->VpRpt || !fp.IsValid() || !fp.GetTrackingControllerIsMe()) return;
+	int sDC = dc->SaveDC();
+	g->SetSmoothingMode(SmoothingModeAntiAlias);
+	Color col(255, 74, 222, 128);
+	CPosition rp; rp.m_Latitude = acFP->VpRptLat; rp.m_Longitude = acFP->VpRptLon;
+	POINT r = screen->ConvertCoordFromPositionToPixel(rp);
+	if (acFP->VpHasNext) {
+		CPosition np; np.m_Latitude = acFP->VpNextLat; np.m_Longitude = acFP->VpNextLon;
+		POINT n = screen->ConvertCoordFromPositionToPixel(np);
+		Pen dash(col, 1);
+		dash.SetDashStyle(DashStyleDash);
+		g->DrawLine(&dash, r.x, r.y, n.x, n.y);
+	}
+	Point diamond[4] = { Point(r.x, r.y - 5), Point(r.x + 5, r.y), Point(r.x, r.y + 5), Point(r.x - 5, r.y) };
+	SolidBrush brush(col);
+	g->FillPolygon(&brush, diamond, 4);
+	FontSelector::SelectMonoFont(12, dc);
+	dc->SetTextColor(RGB(74, 222, 128));
+	dc->SetTextAlign(TA_LEFT);
+	dc->TextOutA(r.x + 8, r.y + 6, acFP->VpRptText.c_str());
+	dc->RestoreDC(sDC);
+}
+
 void CAcTargets::RenderTarget(Graphics* g, CDC* dc, CRadarScreen* screen, CRadarTarget* target, bool tagsOn, map<int, CWinButton>* toggleData, bool halo, bool ptl, CSTCAStatus* status) {
 	// 2 second timer
 	double twoSecT = (double)(clock() - twoSecondTimer) / ((double)CLOCKS_PER_SEC);
@@ -353,6 +379,9 @@ void CAcTargets::RenderTarget(Graphics* g, CDC* dc, CRadarScreen* screen, CRadar
 	
 	// Restore context
 	dc->RestoreDC(sDC);
+
+	// Voice position report: plot the last report (not for aircraft I am not tracking, to keep the radar clear)
+	RenderVoiceReport(g, dc, screen, acFP, fp);
 
 	// Deallocate
 	DeleteObject(&orangeBrush);

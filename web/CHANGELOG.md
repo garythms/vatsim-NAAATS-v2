@@ -3,6 +3,7 @@
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
 ## Unreleased
+- Voice position reports: the box no longer lists the filed route. Type where the pilot reports (a waypoint such as MALOT, or coordinates such as 52/30) and the time over it, plus an optional estimate for the next fix; only the latest report counts. The box shows the latest report, the next fix with its Calc and Est, and a map of the route, the report and the calculated position. EuroScope draws the last report (a green diamond with the time) and the line to the next fix for aircraft you track. The tag works as before. Server and plugin update needed.
 - The yellow level of the conflict alarm is now called "Potential Conflict Alert" (red stays "Conflict Alert") in the alarm box, the manual and the icon guide.
 - Plugin: the potential conflict alert (yellow) for ADS-B pairs now starts at 20 NM instead of 30 NM; red is still under 15 NM.
 - Plugin: fewer web requests. Aircraft nobody is tracking are refreshed from the server every 20 seconds instead of every 5; tracked aircraft stay at 5. Slow-draw warnings only log at 15 ms or more, once a minute per aircraft, and say whether the data or the drawing was slow. Plugin: the conflict check skips pairs of aircraft that are too far apart to ever alert, with the same results and less work. Plugin update needed.

@@ -8,7 +8,7 @@
  */
 import { CronJob } from "cron";
 import * as sounds from "./sounds";
-import type { Aircraft, NatTrack, NatTrakData } from "./objects";
+import type { VoiceMap, Aircraft, NatTrack, NatTrakData } from "./objects";
 import { formatWaypoint } from "./waypoint";
 import { inApp as appInApp, openExternal as appOpenExternal, natTrakOpen as appNatTrakOpen } from "./app";
 
@@ -54,6 +54,9 @@ interface JsonAcObj {
   posReports?: Record<string, { est: string; act: string; by: string; at: string }>;
   voiceReports?: boolean;
   voiceFrom?: number;
+  voiceNext?: number;
+  voiceNextFix?: string;
+  voiceMap?: VoiceMap | null;
   updatedBy?: string;
   updatedAt?: string;
   history?: { at: string; by: string; changes: Record<string, [any, any]> }[];
@@ -395,6 +398,9 @@ export async function populateAllAircraft() : Promise<void> {
             IsConc: isConc,
             VoiceReports: voice,
             VoiceFrom: objArr[i]?.voiceFrom ?? 0,
+            VoiceNext: objArr[i]?.voiceNext ?? 0,
+            VoiceNextFix: objArr[i]?.voiceNextFix ?? "",
+            VoiceMap: objArr[i]?.voiceMap ?? null,
             PosFixes: [...routePoints],
             PosCalc: posCalc,
             PosReports: posReports,
@@ -435,7 +441,7 @@ export function concOverdueFix(ac: Aircraft): string {
   if (!ac.VoiceReports) return "";
   const n: Date = new Date();
   const nowMin: number = n.getUTCHours() * 60 + n.getUTCMinutes();
-  for (let i: number = ac.VoiceFrom ?? 0; i < ac.PosFixes.length; i++) { // fixes it had already passed when a controller first tracked it are never overdue
+  for (let i: number = Math.max(ac.VoiceFrom ?? 0, ac.VoiceNext ?? 0); i < ac.PosFixes.length; i++) { // fixes it had already passed (when first tracked, or behind its last report) are never overdue
     const fix: string = ac.PosFixes[i];
     const r = ac.PosReports[fix];
     if (r && r.act) continue; // already reported

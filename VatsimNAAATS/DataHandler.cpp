@@ -689,6 +689,17 @@ void CDataHandler::DownloadNetworkAircraft(void* args) {
 					netFP.VpLast = true;
 					netFP.VpLastLat = vp["last"].value("lat", 0.0);
 					netFP.VpLastLon = vp["last"].value("lon", 0.0);
+					if (vp["last"].contains("rptLat") && vp["last"].contains("rptLon")) {
+						netFP.VpRpt = true;
+						netFP.VpRptLat = vp["last"].value("rptLat", 0.0);
+						netFP.VpRptLon = vp["last"].value("rptLon", 0.0);
+						netFP.VpRptText = vp["last"].value("fix", string("")) + " " + vp["last"].value("act", string(""));
+						if (vp["last"].contains("nextLat") && vp["last"].contains("nextLon")) {
+							netFP.VpHasNext = true;
+							netFP.VpNextLat = vp["last"].value("nextLat", 0.0);
+							netFP.VpNextLon = vp["last"].value("nextLon", 0.0);
+						}
+					}
 				}
 				if (vp.contains("overdue") && vp["overdue"].is_object()) {
 					netFP.VpOverdue = true;
@@ -782,6 +793,8 @@ void CDataHandler::ApplyPendingNetwork(CRadarScreen* screen) {
 				fp->VoiceReports = netFP.VoiceReports;
 				fp->VpLast = netFP.VpLast; fp->VpLastLat = netFP.VpLastLat; fp->VpLastLon = netFP.VpLastLon;
 				fp->VpOverdue = netFP.VpOverdue; fp->VpOverLat = netFP.VpOverLat; fp->VpOverLon = netFP.VpOverLon;
+				fp->VpRpt = netFP.VpRpt; fp->VpRptLat = netFP.VpRptLat; fp->VpRptLon = netFP.VpRptLon; fp->VpHasNext = netFP.VpHasNext;
+				fp->VpNextLat = netFP.VpNextLat; fp->VpNextLon = netFP.VpNextLon; fp->VpRptText = netFP.VpRptText;
 				{
 					string netScratch = pn.scratch;
 					if (!fp->NetScratchKnown || fp->NetScratch != netScratch) fp->NetScratch = netScratch;
