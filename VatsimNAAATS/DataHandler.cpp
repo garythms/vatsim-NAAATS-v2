@@ -181,10 +181,9 @@ void CDataHandler::CheckMinimumVersion()
 	if (CompareVersions(PLUGIN_VERSION, got) < 0) {
 		Blocked = true;
 		CLogger::Log(CLogType::WARN, "Plugin " + string(PLUGIN_VERSION) + " is older than the required " + got + ": switched off.", "CDataHandler::CheckMinimumVersion");
-		int msgBox = MessageBox(NULL, (LPCSTR)("A plugin update is required. vNAAATS " + got + " or newer is needed; yours is " + PLUGIN_VERSION +
-			". vNAAATS is switched off until you update.\n\nClick OK to open the download page, or update with FDD for Windows.\nClose EuroScope, then replace ONLY VatsimNAAATS.dll. Keep your vnaaats.cfg.").c_str(),
-			(LPCSTR)"vNAAATS - update required", MB_ICONSTOP | MB_OK);
-		if (msgBox == IDOK) ShellExecute(NULL, "open", DownloadUrl.c_str(), NULL, NULL, SW_SHOWNORMAL);
+		int msgBox = MessageBox(NULL, (LPCSTR)("Update required.\n\nYou cannot use vNAAATS on this version (yours is " + string(PLUGIN_VERSION) + ", " + got + " or newer is needed). vNAAATS is switched off until you update.\n\nUpdate now?\n\nYes opens the download page (or update with FDD for Windows). Close EuroScope, then replace ONLY VatsimNAAATS.dll and keep your vnaaats.cfg.").c_str(),
+			(LPCSTR)"vNAAATS - update required", MB_ICONSTOP | MB_YESNO);
+		if (msgBox == IDYES) ShellExecute(NULL, "open", DownloadUrl.c_str(), NULL, NULL, SW_SHOWNORMAL);
 	}
 }
 

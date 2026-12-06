@@ -29,7 +29,7 @@ Login (editing from the web): VNAAATS_FDD_PASSWORD (shared password), VNAAATS_PO
 VNAAATS_CONNECT_CLIENT_ID / VNAAATS_CONNECT_CLIENT_SECRET / VNAAATS_PUBLIC_URL (e.g. https://fdd.example.com) for VATSIM Connect,
 VNAAATS_CPDLC=off (CPDLC is on by default; each controller types their own Hoppie code on the FDD), VNAAATS_CPDLC_STATIONS (position=station list,
 default CZQO_*=CZQX, EGGX_*=EGGX, NAT_*=NATX), VNAAATS_HOPPIE_URL, VNAAATS_CPDLC_RCL_SEND (on = show the RCL processed / Send reclearance buttons; off by default), VNAAATS_CPDLC_AUTOACCEPT (1 = accept pilots' logon requests automatically, 0 = off).
-VNAAATS_MIN_PLUGIN (oldest plugin version allowed to run, e.g. 2.9.4; default none = no limit),
+VNAAATS_MIN_PLUGIN (oldest plugin version allowed to run: default 'latest' = everyone must have the latest release; or e.g. 2.9.4; or 'none' = no limit),
 VNAAATS_INSTRUCTOR_PASSWORD (10+ characters; switches on the hidden /trainee-key page where an instructor issues a 2-hour key for a student, and the hidden /instructor page where an instructor watches a student's display live and points at things on it - see coach.py),
 VNAAATS_CONNECT_BASE (https://auth.vatsim.net, sandbox: https://auth-dev.vatsim.net), VNAAATS_ALLOWED_CIDS (comma list; if empty
 any VATSIM member rated VNAAATS_MIN_RATING or higher, default 2 = S1, may log in).
@@ -123,9 +123,17 @@ VATSIM_TRANSCEIVERS = os.environ.get("VNAAATS_VATSIM_TRANSCEIVERS", "https://dat
 FEED_SECONDS = int(os.environ.get("VNAAATS_FEED_SECONDS", "15"))        # VATSIM refreshes its feed about every 15 s, so asking faster is pointless
 TRANSCEIVER_SECONDS = int(os.environ.get("VNAAATS_TRANSCEIVER_SECONDS", "60"))
 SLURPER_URL = os.environ.get("VNAAATS_SLURPER", "https://slurper.vatsim.net")      # live "who is this CID" lookup (as TrackAudio and VACS use); 'off' disables
-def min_plugin_version():
-    """The oldest plugin version allowed to run (VNAAATS_MIN_PLUGIN, e.g. 2.9.4). 'none' (the default) means any version may run."""
-    v = os.environ.get("VNAAATS_MIN_PLUGIN", "none").strip()
+def min_plugin_version(latest=None):
+    """The oldest plugin version allowed to run. By default it is the LATEST released plugin, so everyone must update (an older plugin switches
+    itself off and asks to update). VNAAATS_MIN_PLUGIN can set a fixed version (e.g. 2.9.4) or 'none' for no limit. Any trouble finding the
+    latest version gives 'none' (the plugin fails open)."""
+    v = os.environ.get("VNAAATS_MIN_PLUGIN", "latest").strip().lower()
+    if v == "latest":
+        try:
+            info = latest() if latest else None
+            v = str((info or {}).get("version", "")).strip()
+        except Exception:
+            v = ""
     return v if v and all(c.isdigit() or c == "." for c in v) else "none"
 
 
@@ -2971,7 +2979,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     st = queue.status(to_int(q.get("id"), 0))
                     return self._send(200, st) if st else self._send(404, {"error": "unknown command"})
                 if p == "/pluginminversion":                   # the oldest plugin allowed to run, or "none" (public; the plugin fails open if this is unreachable)
-                    return self._send(200, min_plugin_version(), "text/plain")
+                    return self._send(200, min_plugin_version(lambda: plugin_files.latest()[0]), "text/plain")
                 if p == "/pluginversion":                      # the latest plugin version as plain text, for the plugin's start-up check (public)
                     info, _blob = plugin_files.latest()
                     if not info or not info.get("version"):

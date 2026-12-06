@@ -1,32 +1,76 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, onDestroy } from "svelte";
   import * as app from "../../typescript/fdd/app";
-  // FDD for Windows: when a newer version of the app exists, ask first. Nothing is downloaded until the controller presses Update.
-  let info: { version: string; notes: string } | null = null;
+  // FDD for Windows: the latest FDD for Windows, the latest plugin and TrackAudio for Oceanic are required. Until all three are up to date this
+  // screen covers the display and nothing else can be used. Anything that cannot be checked (offline, an older copy of the app that does not know
+  // the question) does not block: only a known out-of-date version does.
+  type Need = { id: "plugin" | "oceanic" | "app"; title: string; detail: string };
+  let needs: Need[] = [];
   let busy = false;
+  let doing = "";
   let err = "";
-  const ASKED = "vnaaats.updateAsked";
+  let timer: any = null;
+
+  async function check(): Promise<void> {
+    const n: Need[] = [];
+    try {
+      const st = await app.status();
+      if (st.dll_found && st.up_to_date === false) n.push({ id: "plugin", title: "vNAAATS plugin", detail: "Version " + (st.latest_version ?? "newer") + " is required. EuroScope must be closed." });
+    } catch (e) { /* cannot check: not blocked */ }
+    try {
+      const o = await app.oceanicStatus();
+      if (!o.installed) n.push({ id: "oceanic", title: "TrackAudio for Oceanic", detail: "Everyone must use TrackAudio for Oceanic. It replaces a TrackAudio you already have and keeps your settings. TrackAudio must be closed." });
+      else if (o.update_available === true) n.push({ id: "oceanic", title: "TrackAudio for Oceanic", detail: "A newer version" + (o.latest_version ? " (" + o.latest_version + ")" : "") + " is required. TrackAudio must be closed." });
+    } catch (e) { /* cannot check: not blocked */ }
+    const u = await app.updateCheck();
+    if (u) n.push({ id: "app", title: "FDD for Windows", detail: "Version " + u.version + " is required. The app starts again by itself and your sign-in and settings are kept." });
+    needs = n;
+  }
+
   onMount(async () => {
     if (!app.inApp()) return;
-    try { if (sessionStorage.getItem(ASKED) === "1") return; } catch (e) { /* ask anyway */ }
     await app.splashDone;
-    info = await app.updateCheck();
+    await check();
+    timer = setInterval(() => { if (!busy) check(); }, 15 * 60 * 1000);
   });
-  function later(): void { try { sessionStorage.setItem(ASKED, "1"); } catch (e) { /* asked again next time */ } info = null; }
+  onDestroy(() => { if (timer) clearInterval(timer); });
+
+  // The plugin and TrackAudio first, the app last (it restarts itself).
   async function go(): Promise<void> {
     busy = true; err = "";
-    try { await app.updateInstall(); } catch (e) { err = "The update did not install: " + app.errText(e); busy = false; }
+    try {
+      for (const nd of [...needs]) {
+        doing = nd.title;
+        if (nd.id === "plugin") await app.updatePlugin();
+        else if (nd.id === "oceanic") { await app.oceanicInstall(); app.audioSet("trackaudio"); }
+        else await app.updateInstall();
+      }
+    } catch (e) { err = doing + " did not update: " + app.errText(e); }
+    doing = "";
+    await check();
+    busy = false;
   }
 </script>
 
-{#if info}
-  <div class="fixed inset-0 z-[80] flex items-center justify-center" style="background: rgba(11,27,48,0.92);">
-    <div class="w-[28rem] max-w-full bg-blue-3 border-2 border-blue-10 text-white font-regular p-4">
-      <div class="text-xl font-bold mb-2">A new version of FDD for Windows is ready</div>
-      <div class="text-sm mb-3">Version {info.version}. Updating takes a moment and the app starts again by itself. Your sign-in and settings are kept.</div>
-      {#if err}<div class="mb-2 text-sm text-yellow-300">{err}</div>{/if}
-      <button class="w-full mb-2 py-2 font-bold bg-blue-10 text-black disabled:opacity-50" disabled={busy} on:click={go}>{busy ? "Updating... the app will restart" : "Update now"}</button>
-      <button class="w-full py-1 text-sm border border-blue-6 bg-blue-4" disabled={busy} on:click={later}>Later</button>
+{#if needs.length > 0}
+  <div class="fixed inset-0 z-[90] flex items-center justify-center" style="background: rgba(11,27,48,0.97);">
+    <div class="w-[30rem] max-w-full bg-blue-3 border-2 border-red-500 text-white font-regular p-4">
+      <div class="text-xl font-bold mb-1">Update required</div>
+      <div class="text-sm mb-3">You cannot use vNAAATS on this version. Update now?</div>
+      <ul class="mb-3 space-y-2">
+        {#each needs as nd}
+          <li class="border border-blue-6 bg-blue-4 p-2">
+            <div class="font-bold">{nd.title}</div>
+            <div class="text-xs opacity-80">{nd.detail}</div>
+          </li>
+        {/each}
+      </ul>
+      {#if err}<div class="mb-2 text-sm text-yellow-300 break-words">{err}</div>{/if}
+      <button class="w-full mb-2 py-2 font-bold bg-blue-10 text-black disabled:opacity-50" disabled={busy} on:click={go}>{busy ? "Updating " + doing + "..." : "Update now"}</button>
+      <div class="flex gap-2">
+        <button class="flex-1 py-1 text-sm border border-blue-6 bg-blue-4" disabled={busy} on:click={check}>Check again</button>
+        <button class="flex-1 py-1 text-sm border border-blue-6 bg-blue-4" disabled={busy} on:click={() => app.quitApp()}>Quit FDD for Windows</button>
+      </div>
     </div>
   </div>
 {/if}
