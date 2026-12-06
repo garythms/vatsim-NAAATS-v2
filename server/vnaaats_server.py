@@ -6,6 +6,7 @@ Endpoints used by the plugin (same names as the old backend):
   GET /GetTrackSource                      -> "0"
   GET /GetAllNatTracks[?event=true]        -> NAT tracks (converted from https://nattrak.vatsim.net/api/tracks)
   GET /GetSingleFlightData?callsign=XXX    -> [ {flight data} ]   (404 if unknown)
+  GET /GetFlightsData?callsigns=A,B,C      -> {"flights":[...],"missing":[...]}   (bulk, up to 60)
   GET /PostFlightData?code=KEY&callsign=.. -> store a flight           (needs the API key)
   GET /UpdateFlightData?code=KEY&callsign=..-> update a flight         (needs the API key)
   GET /PluginScratch?code=KEY&callsign=..&text=.. -> scratchpad note typed in EuroScope (needs the API key)
@@ -3330,6 +3331,23 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         log.info("VATSIM sign-in verified for CID %s; waiting for a live position", cid)
                         return self._redirect("/fdd?connect=1", extra_cookie=self._pending_cookie(tok))
                     return self._send(400, "Login failed or expired - go back and try again.", "text/plain")
+                if p == "/GetFlightsData":
+                    # Bulk version of /GetSingleFlightData for the plugin: one request for many aircraft. The ones with no record come back in "missing"
+                    # (the plugin then asks for their filed route, as it did on a 404).
+                    flights, missing = [], []
+                    seen = set()
+                    for cs in str(q.get("callsigns", "")).split(",")[:60]:
+                        cs = cs.strip()
+                        if not cs or cs in seen:
+                            continue
+                        seen.add(cs)
+                        rec = store.get(cs)
+                        if rec:
+                            store.ack_web_edit(cs)
+                            flights.append(with_cpdlc(rec))
+                        else:
+                            missing.append(cs)
+                    return self._send(200, {"flights": flights, "missing": missing})
                 if p == "/GetSingleFlightData":
                     rec = store.get(q.get("callsign", ""))
                     if rec:

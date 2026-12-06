@@ -558,6 +558,7 @@ void CRadarDisplay::RunRemoteCommands()
 		if (InterlockedExchange(&CDataHandler::SettingsMessagePending, 0))
 			plugin->DisplayUserMessage("vNAAATS", "Settings", "Your vNAAATS settings were changed on the FDD and saved in vnaaats.cfg. Close EuroScope and open it again for them to take effect.", true, true, true, true, true);
 	}
+	CDataHandler::FlushPolls(); // the aircraft due for their server data, as one request
 	CDataHandler::ApplyPendingNetwork(this); // changes fetched from the server (e.g. edits made on the web FDD), applied on this thread
 	if (!plugin->ControllerMyself().IsValid() || !plugin->ControllerMyself().IsController()) { RetrackPhase = 0; return; }   // disconnected: start the recovery again next time
 	CDataHandler::ControllerCallsign = plugin->ControllerMyself().GetCallsign();
@@ -1587,11 +1588,8 @@ void CRadarDisplay::OnRadarTargetPositionUpdate(CRadarTarget RadarTarget)
 					lastPolled[pollCs] = clock();
 					if (lastPolled.size() > 3000) lastPolled.clear();
 					if (!fp->IsFirstUpdate) CLogger::Log(CLogType::NORM, "Polling vNAAATS network to update " + pollCs + " (first time)", "CRadarDisplay::OnRadarTargetPositionUpdate");
-					CUtils::CNetworkAsyncData* data = new CUtils::CNetworkAsyncData();
-					data->Screen = this;
-					data->Callsign = fp->Callsign;
 					if (!fp->IsFirstUpdate) fp->IsFirstUpdate = true;
-					_beginthread(CDataHandler::DownloadNetworkAircraft, 0, (void*)data); // Async
+					CDataHandler::QueuePoll(fp->Callsign); // sent with the other due aircraft in one request (FlushPolls)
 				}
 			}
 			catch (std::exception & ex) {

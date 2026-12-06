@@ -3,6 +3,7 @@
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
 ## Unreleased
+- Plugin: the aircraft that are due for their server data are now requested together in one web request (up to 40, every 1.5 s) instead of one request and one thread per aircraft. Needs the new server; with an older server the plugin falls back to the old one-by-one requests and tries the bulk request again every 5 minutes. The server has a new `/GetFlightsData` endpoint.
 - Voice position reports: the box no longer lists the filed route. Type where the pilot reports (a waypoint such as MALOT, or coordinates such as 52/30) and the time over it, plus an optional estimate for the next fix; only the latest report counts. The box shows the latest report, the next fix with its Calc and Est, and a map of the route, the report and the calculated position. EuroScope draws the last report (a green diamond with the time) and the line to the next fix for aircraft you track. The tag works as before. Server and plugin update needed.
 - The yellow level of the conflict alarm is now called "Potential Conflict Alert" (red stays "Conflict Alert") in the alarm box, the manual and the icon guide.
 - Plugin: the potential conflict alert (yellow) for ADS-B pairs now starts at 20 NM instead of 30 NM; red is still under 15 NM.

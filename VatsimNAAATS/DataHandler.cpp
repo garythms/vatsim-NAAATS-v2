@@ -34,6 +34,7 @@ bool CDataHandler::Blocked = false;
 const string CDataHandler::PluginVersion = "https://raw.githubusercontent.com/garythms/vatsim-naaats-v2/server-and-squawk/pluginversion.txt";
 string CDataHandler::TrackSource = DEFAULT_SERVER + "/GetTrackSource";
 string CDataHandler::GetSingleAircraft = DEFAULT_SERVER + "/GetSingleFlightData?callsign=";
+string CDataHandler::GetFlightsBulk = DEFAULT_SERVER + "/GetFlightsData?callsigns=";
 string CDataHandler::PostSingleAircraft = DEFAULT_SERVER + "/PostFlightData?code=";
 string CDataHandler::FlightDataUpdate = DEFAULT_SERVER + "/UpdateFlightData?code=";
 string CDataHandler::CpdlcHandoffUrl = DEFAULT_SERVER + "/CpdlcHandoff?code=";
@@ -125,6 +126,7 @@ void CDataHandler::LoadSettings() {
 	TrackURL = server + "/GetAllNatTracks";
 	TrackSource = server + "/GetTrackSource";
 	GetSingleAircraft = server + "/GetSingleFlightData?callsign=";
+	GetFlightsBulk = server + "/GetFlightsData?callsigns=";
 	PostSingleAircraft = server + "/PostFlightData?code=" + UrlEncode(key);
 	FlightDataUpdate = server + "/UpdateFlightData?code=" + UrlEncode(key);
 	CpdlcHandoffUrl = server + "/CpdlcHandoff?code=" + UrlEncode(key);
@@ -565,6 +567,221 @@ int CDataHandler::SetRoute(string callsign, vector<CWaypoint>* route, string tra
 	}
 }
 
+// Nobody has handled this aircraft yet: ask the server for its filed route (the VATSIM flight plan, only when it looks right),
+// at most once every 2 minutes per aircraft, so it shows without a controller having to enter it.
+void CDataHandler::AskFiledRoute(const string& callsign) {
+		try {
+			static std::mutex routeTriedLock;
+			static std::map<string, clock_t> routeTried;
+			bool ask = false;
+			{
+				std::lock_guard<std::mutex> lk(routeTriedLock);
+				auto it = routeTried.find(callsign);
+				if (it == routeTried.end() || (double)(clock() - it->second) / (double)CLOCKS_PER_SEC >= 120.0) {
+					routeTried[callsign] = clock();
+					ask = !RouteUrl.empty();
+				}
+			}
+			if (ask) {
+				string routeReq = RouteUrl + "&callsign=" + UrlEncode(callsign);
+				DeleteUrlCacheEntry(routeReq.c_str());
+				CComPtr<IStream> rStream;
+				if (SUCCEEDED(URLOpenBlockingStream(NULL, routeReq.c_str(), &rStream, 0, NULL))) {
+					char rBuf[4096];
+					DWORD rRead = 0;
+					string rResp;
+					if (SUCCEEDED(rStream->Read(rBuf, sizeof(rBuf), &rRead))) rResp.assign(rBuf, rRead);
+					auto rj = json::parse(rResp);
+					if (rj.value("ok", false) && !rj.value("route", "").empty()) {
+						std::lock_guard<std::mutex> lk(pendingLock);
+						CPendingNet pn;
+						pn.routeOnly = true;
+						pn.routeText = rj.value("route", "");
+						pn.routeTrack = rj.value("track", "");
+						pending[callsign] = pn;
+					}
+				}
+			}
+		}
+		catch (...) {}
+}
+
+// One aircraft record from the server: hand it to the draw thread. Writing into the live flight plan from a background thread raced with
+// drawing (an open flight plan window reading the route while the server's route replaced it) and could crash EuroScope.
+void CDataHandler::QueueNetworkItem(const json& j) {
+	// Make a network object
+	CNetworkFlightPlan netFP;
+
+	// Fill properties
+	netFP.Callsign = j.at("callsign");
+	netFP.Type = j.at("type");
+	netFP.AssignedLevel = j.at("assignedLevel");
+	netFP.AssignedMach = j.at("assignedMach");
+	netFP.Track = j.at("track");
+	netFP.Route = j.at("route");
+	netFP.RouteEtas = j.at("routeEtas");
+	netFP.Departure = j.at("departure");
+	netFP.Arrival = j.at("arrival");
+	netFP.Direction = j.at("direction");
+	netFP.Etd = j.at("etd");
+	netFP.Selcal = j.at("selcal");
+	netFP.DatalinkConnected = j.at("datalinkConnected");
+	netFP.IsEquipped = j.at("isEquipped");
+	netFP.State = j.at("state");
+	netFP.Relevant = j.at("relevant");
+	netFP.TrackedBy = j.at("trackedBy");
+	netFP.TrackedById = j.at("trackedById");
+	netFP.TargetMode = j.at("targetMode");
+	netFP.LastUpdated = j.at("lastUpdated");
+	netFP.Cpdlc = j.value("cpdlc", false); // older servers do not send it
+	netFP.CpdlcRelease = j.value("cpdlcRelease", false);
+	netFP.NtSent = j.value("ntSent", false);
+	netFP.ContactMeAt = j.value("cmAt", 0.0); // older servers do not send it
+	netFP.VoiceMode = j.value("voiceMode", string("")); // older servers do not send it
+	netFP.VoiceReports = j.value("voiceReports", false);
+	if (netFP.VoiceReports && j.contains("voicePos") && j["voicePos"].is_object()) {
+		auto& vp = j["voicePos"];
+		if (vp.contains("last") && vp["last"].is_object()) {
+			netFP.VpLast = true;
+			netFP.VpLastLat = vp["last"].value("lat", 0.0);
+			netFP.VpLastLon = vp["last"].value("lon", 0.0);
+			if (vp["last"].contains("rptLat") && vp["last"].contains("rptLon")) {
+				netFP.VpRpt = true;
+				netFP.VpRptLat = vp["last"].value("rptLat", 0.0);
+				netFP.VpRptLon = vp["last"].value("rptLon", 0.0);
+				netFP.VpRptText = vp["last"].value("fix", string("")) + " " + vp["last"].value("act", string(""));
+				if (vp["last"].contains("nextLat") && vp["last"].contains("nextLon")) {
+					netFP.VpHasNext = true;
+					netFP.VpNextLat = vp["last"].value("nextLat", 0.0);
+					netFP.VpNextLon = vp["last"].value("nextLon", 0.0);
+				}
+			}
+		}
+		if (vp.contains("overdue") && vp["overdue"].is_object()) {
+			netFP.VpOverdue = true;
+			netFP.VpOverLat = vp["overdue"].value("lat", 0.0);
+			netFP.VpOverLon = vp["overdue"].value("lon", 0.0);
+		}
+	}
+
+	// Hand the data to the draw thread. Writing into the live flight plan from this background thread raced with drawing
+	// (an open flight plan window reading the route while the server's route replaced it) and could crash EuroScope.
+	{
+		std::lock_guard<std::mutex> lk(pendingLock);
+		CPendingNet pn; pn.net = netFP; pn.scratch = j.value("scratch", "");
+		pending[netFP.Callsign] = pn;
+	}
+}
+
+// ---- Bulk poll ----
+// Every aircraft used to make its own web request (and thread). Now the aircraft that are due are queued and sent together: one request,
+// one thread, one answer. If the server does not know the bulk request yet (older server), it falls back to the old one-by-one requests
+// and tries the bulk request again after 5 minutes.
+static std::vector<string> g_pollQueue;     // draw thread only
+static clock_t g_pollQueueSince = 0;
+static std::atomic<long long> g_bulkDownUntil(0); // GetTickCount64 value until which the bulk request is not tried
+
+void CDataHandler::QueuePoll(const string& callsign) {
+	if (callsign.empty()) return;
+	for (auto& c : g_pollQueue) if (c == callsign) return;
+	if (g_pollQueue.empty()) g_pollQueueSince = clock();
+	g_pollQueue.push_back(callsign);
+}
+
+void CDataHandler::FlushPolls() {
+	if (g_pollQueue.empty()) return;
+	double waited = (double)(clock() - g_pollQueueSince) / (double)CLOCKS_PER_SEC;
+	if (g_pollQueue.size() < 40 && waited < 1.5) return;
+	size_t n = g_pollQueue.size() < 40 ? g_pollQueue.size() : 40;
+	vector<string> batch(g_pollQueue.begin(), g_pollQueue.begin() + n);
+	g_pollQueue.erase(g_pollQueue.begin(), g_pollQueue.begin() + n);
+	g_pollQueueSince = clock();
+	if ((long long)GetTickCount64() < g_bulkDownUntil.load()) {
+		// bulk not available on this server: one request per aircraft, as before
+		for (auto& cs : batch) {
+			CUtils::CNetworkAsyncData* d = new CUtils::CNetworkAsyncData();
+			d->Screen = nullptr;
+			d->Callsign = cs;
+			_beginthread(CDataHandler::DownloadNetworkAircraft, 0, (void*)d);
+		}
+		return;
+	}
+	string joined;
+	for (auto& cs : batch) { if (!joined.empty()) joined += ","; joined += cs; }
+	CUtils::CNetworkAsyncData* d = new CUtils::CNetworkAsyncData();
+	d->Screen = nullptr;
+	d->Callsign = joined;
+	_beginthread(CDataHandler::DownloadNetworkBatch, 0, (void*)d);
+}
+
+void CDataHandler::DownloadNetworkBatch(void* args) {
+	CUtils::CNetworkAsyncData* data = (CUtils::CNetworkAsyncData*)args;
+	string joined = data->Callsign;
+	delete data;
+	vector<string> callsigns;
+	{
+		size_t start = 0;
+		while (start <= joined.size()) {
+			size_t comma = joined.find(',', start);
+			string cs = joined.substr(start, comma == string::npos ? string::npos : comma - start);
+			if (!cs.empty()) callsigns.push_back(cs);
+			if (comma == string::npos) break;
+			start = comma + 1;
+		}
+	}
+	string reqUrl = GetFlightsBulk + joined;
+	string responseString;
+	bool ok = false;
+	try {
+		DeleteUrlCacheEntry(reqUrl.c_str());
+		CComPtr<IStream> pStream;
+		HRESULT hr = URLOpenBlockingStream(NULL, reqUrl.c_str(), &pStream, 0, NULL);
+		if (SUCCEEDED(hr)) {
+			char buf[16384];
+			DWORD got = 0;
+			// the answer can be large (many aircraft): read until the end
+			while (true) {
+				HRESULT rh = pStream->Read(buf, sizeof(buf), &got);
+				if (got > 0) responseString.append(buf, got);
+				if (FAILED(rh) || rh == S_FALSE || got == 0) break;
+			}
+			ok = !responseString.empty();
+		}
+	}
+	catch (exception & e) {
+		CLogger::Log(CLogType::EXC, "Bulk aircraft request failed: " + string(e.what()), "CDataHandler::DownloadNetworkBatch");
+	}
+
+	if (ok) {
+		try {
+			auto resp = json::parse(responseString);
+			if (resp.is_object() && resp.contains("flights") && resp["flights"].is_array()) {
+				for (auto& item : resp["flights"]) {
+					try { QueueNetworkItem(item); }
+					catch (exception & e) { CLogger::Log(CLogType::EXC, "Could not read one aircraft from the bulk answer: " + string(e.what()), "CDataHandler::DownloadNetworkBatch"); }
+				}
+				if (resp.contains("missing") && resp["missing"].is_array()) {
+					for (auto& m : resp["missing"]) if (m.is_string()) AskFiledRoute(m.get<string>());
+				}
+				return;
+			}
+		}
+		catch (exception & e) {
+			CLogger::Log(CLogType::EXC, "Could not parse the bulk aircraft answer: " + string(e.what()), "CDataHandler::DownloadNetworkBatch");
+		}
+	}
+
+	// No usable answer (an older server, or a failure): use the one-by-one request for this batch and leave bulk alone for 5 minutes
+	g_bulkDownUntil = (long long)GetTickCount64() + 300000LL;
+	CLogger::Log(CLogType::NORM, "Bulk aircraft request not available; using one request per aircraft for 5 minutes", "CDataHandler::DownloadNetworkBatch");
+	for (auto& cs : callsigns) {
+		CUtils::CNetworkAsyncData* d = new CUtils::CNetworkAsyncData();
+		d->Screen = nullptr;
+		d->Callsign = cs;
+		DownloadNetworkAircraft((void*)d); // runs here, deletes d
+	}
+}
+
 void CDataHandler::DownloadNetworkAircraft(void* args) {
 	// Convert args
 	CUtils::CNetworkAsyncData* data = (CUtils::CNetworkAsyncData*) args;
@@ -592,40 +809,7 @@ void CDataHandler::DownloadNetworkAircraft(void* args) {
 		// If failed (probably a 404 not found): nobody has handled this aircraft yet. Ask the server for its filed route
 		// (the VATSIM flight plan, only when it looks right) so it shows without a controller having to enter it.
 		if (FAILED(hr)) {
-			try {
-				static std::mutex routeTriedLock;
-				static std::map<string, clock_t> routeTried;
-				bool ask = false;
-				{
-					std::lock_guard<std::mutex> lk(routeTriedLock);
-					auto it = routeTried.find(callsign);
-					if (it == routeTried.end() || (double)(clock() - it->second) / (double)CLOCKS_PER_SEC >= 120.0) {
-						routeTried[callsign] = clock();
-						ask = !RouteUrl.empty();
-					}
-				}
-				if (ask) {
-					string routeReq = RouteUrl + "&callsign=" + UrlEncode(callsign);
-					DeleteUrlCacheEntry(routeReq.c_str());
-					CComPtr<IStream> rStream;
-					if (SUCCEEDED(URLOpenBlockingStream(NULL, routeReq.c_str(), &rStream, 0, NULL))) {
-						char rBuf[4096];
-						DWORD rRead = 0;
-						string rResp;
-						if (SUCCEEDED(rStream->Read(rBuf, sizeof(rBuf), &rRead))) rResp.assign(rBuf, rRead);
-						auto rj = json::parse(rResp);
-						if (rj.value("ok", false) && !rj.value("route", "").empty()) {
-							std::lock_guard<std::mutex> lk(pendingLock);
-							CPendingNet pn;
-							pn.routeOnly = true;
-							pn.routeText = rj.value("route", "");
-							pn.routeTrack = rj.value("track", "");
-							pending[callsign] = pn;
-						}
-					}
-				}
-			}
-			catch (...) {}
+			AskFiledRoute(callsign);
 			// Cleanup
 			delete args;
 			return;
@@ -641,7 +825,7 @@ void CDataHandler::DownloadNetworkAircraft(void* args) {
 		}
 	}
 	catch (exception & e) {
-		data->plugin->DisplayUserMessage("vNAAATS", "Error", string("Failed to download aircraft data for " + data->Callsign + ". Error: " + string(e.what())).c_str(), true, true, true, true, true);
+		if (data->plugin) data->plugin->DisplayUserMessage("vNAAATS", "Error", string("Failed to download aircraft data for " + data->Callsign + ". Error: " + string(e.what())).c_str(), true, true, true, true, true);
 		CLogger::Log(CLogType::EXC, "Could not download network data for aircraft " + callsign + ": " + string(e.what()) + "\nRequest URL: \n" + reqUrl, "CDataHandler::DownloadNetworkAircraft");
 		// Cleanup
 		delete args;
@@ -653,72 +837,11 @@ void CDataHandler::DownloadNetworkAircraft(void* args) {
 		// Now we parse the json
 		auto jsonArray = json::parse(responseString);
 		for (int i = 0; i < jsonArray.size(); i++) {
-			// Make a network object
-			CNetworkFlightPlan netFP;
-
-			// Fill properties
-			netFP.Callsign = jsonArray[i].at("callsign");
-			netFP.Type = jsonArray[i].at("type");
-			netFP.AssignedLevel = jsonArray[i].at("assignedLevel");
-			netFP.AssignedMach = jsonArray[i].at("assignedMach");
-			netFP.Track = jsonArray[i].at("track");
-			netFP.Route = jsonArray[i].at("route");
-			netFP.RouteEtas = jsonArray[i].at("routeEtas");
-			netFP.Departure = jsonArray[i].at("departure");
-			netFP.Arrival = jsonArray[i].at("arrival");
-			netFP.Direction = jsonArray[i].at("direction");
-			netFP.Etd = jsonArray[i].at("etd");
-			netFP.Selcal = jsonArray[i].at("selcal");
-			netFP.DatalinkConnected = jsonArray[i].at("datalinkConnected");
-			netFP.IsEquipped = jsonArray[i].at("isEquipped");
-			netFP.State = jsonArray[i].at("state");
-			netFP.Relevant = jsonArray[i].at("relevant");
-			netFP.TrackedBy = jsonArray[i].at("trackedBy");
-			netFP.TrackedById = jsonArray[i].at("trackedById");
-			netFP.TargetMode = jsonArray[i].at("targetMode");
-			netFP.LastUpdated = jsonArray[i].at("lastUpdated");
-			netFP.Cpdlc = jsonArray[i].value("cpdlc", false); // older servers do not send it
-			netFP.CpdlcRelease = jsonArray[i].value("cpdlcRelease", false);
-			netFP.NtSent = jsonArray[i].value("ntSent", false);
-			netFP.ContactMeAt = jsonArray[i].value("cmAt", 0.0); // older servers do not send it
-			netFP.VoiceMode = jsonArray[i].value("voiceMode", string("")); // older servers do not send it
-			netFP.VoiceReports = jsonArray[i].value("voiceReports", false);
-			if (netFP.VoiceReports && jsonArray[i].contains("voicePos") && jsonArray[i]["voicePos"].is_object()) {
-				auto& vp = jsonArray[i]["voicePos"];
-				if (vp.contains("last") && vp["last"].is_object()) {
-					netFP.VpLast = true;
-					netFP.VpLastLat = vp["last"].value("lat", 0.0);
-					netFP.VpLastLon = vp["last"].value("lon", 0.0);
-					if (vp["last"].contains("rptLat") && vp["last"].contains("rptLon")) {
-						netFP.VpRpt = true;
-						netFP.VpRptLat = vp["last"].value("rptLat", 0.0);
-						netFP.VpRptLon = vp["last"].value("rptLon", 0.0);
-						netFP.VpRptText = vp["last"].value("fix", string("")) + " " + vp["last"].value("act", string(""));
-						if (vp["last"].contains("nextLat") && vp["last"].contains("nextLon")) {
-							netFP.VpHasNext = true;
-							netFP.VpNextLat = vp["last"].value("nextLat", 0.0);
-							netFP.VpNextLon = vp["last"].value("nextLon", 0.0);
-						}
-					}
-				}
-				if (vp.contains("overdue") && vp["overdue"].is_object()) {
-					netFP.VpOverdue = true;
-					netFP.VpOverLat = vp["overdue"].value("lat", 0.0);
-					netFP.VpOverLon = vp["overdue"].value("lon", 0.0);
-				}
-			}
-
-			// Hand the data to the draw thread. Writing into the live flight plan from this background thread raced with drawing
-			// (an open flight plan window reading the route while the server's route replaced it) and could crash EuroScope.
-			{
-				std::lock_guard<std::mutex> lk(pendingLock);
-				CPendingNet pn; pn.net = netFP; pn.scratch = jsonArray[i].value("scratch", "");
-				pending[callsign] = pn;
-			}
+			QueueNetworkItem(jsonArray[i]);
 		}
 	}
 	catch (exception & e) {
-		data->plugin->DisplayUserMessage("vNAAATS", "Error", string("Failed to parse aircraft data for " + callsign +". Error: " + string(e.what())).c_str(), true, true, true, true, true);
+		if (data->plugin) data->plugin->DisplayUserMessage("vNAAATS", "Error", string("Failed to parse aircraft data for " + callsign +". Error: " + string(e.what())).c_str(), true, true, true, true, true);
 		CLogger::Log(CLogType::EXC, "Could not parse downloaded JSON for network aircraft " + callsign + ": " + string(e.what()) + "\nRequest URL: \n" + reqUrl, "CDataHandler::DownloadNetworkAircraft");
 		// Cleanup
 		delete args;
