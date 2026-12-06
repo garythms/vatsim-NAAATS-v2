@@ -229,13 +229,15 @@
     <p class="mb-6 opacity-90">Bottom right. The heading shows the TMI. Westbound and eastbound tracks are listed with their validity time once on the heading (for example <i>Westbound 1130-1900z</i>). Each track is two lines: its name and fixes, then its flight levels. The same fixes appear as the column headings over the strips.</p>
 
     <h2 id="conc" class="text-2xl font-bold mb-2">11. Position reports (Concorde and voice reports)</h2>
-    <p class="mb-3 opacity-90">A <b>Position reports</b> button opens a table with every fix on the route and three times: <b>Calc</b> (calculated), <b>Est</b> and <b>Actual</b>. Type times as four digits, or press <b>now</b> to fill the current time. Reported times replace the calculated times on the strip. Concorde always has it.</p>
+    <p class="mb-3 opacity-90">A <b>Position reports</b> button opens the box where you type where the pilot reports and the time over it (four digits, or press <b>now</b>). Reported times replace the calculated times on the strip. Concorde always has it.</p>
     <h3 class="text-lg font-bold mb-1">Any other flight: Voice reports</h3>
     <p class="mb-2 opacity-90">Some aircraft cannot send automatic position reports (for example, one that is not ADS equipped) and report by voice instead. For those:</p>
     <ol class="list-decimal ml-6 mb-3 space-y-1 opacity-90">
       <li>Click the callsign to open the aircraft menu.</li>
       <li>Press <b>Voice reports: off</b>. It changes to <b>Voice reports: ON</b> and a <b>Position reports</b> button appears (also in the flight plan panel).</li>
-      <li>Type each report as the pilot gives it. Press <b>now</b> for the current time.</li>
+      <li>Type each report as the pilot gives it: the <b>position</b> (a waypoint such as MALOT, or coordinates such as 52/30) and the <b>time</b> over it, then press <b>Add report</b>. Press <b>now</b> for the current time. The box does not list the filed route. Only the latest report counts, and a new one replaces it.</li>
+      <li>The box shows the latest report, the next fix on the route with its <b>Calc</b> time and an <b>Est</b> you can type if the pilot gives one, and a map of the route, the report and where the system calculates the aircraft is.</li>
+      <li>In EuroScope the last report is drawn as a green diamond with the time, with a dashed line to the next fix, for aircraft you are tracking.</li>
     </ol>
     <p class="mb-2 opacity-90">Good to know: it is for that one flight only, everyone on the display sees it, and it switches itself off after 18 hours. Switching it on or off clears the times typed so far, so only turn it off when you are done.</p>
     <h3 class="text-lg font-bold mb-1">What the EuroScope tag does</h3>
