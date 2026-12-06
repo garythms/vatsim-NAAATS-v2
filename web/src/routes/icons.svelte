@@ -152,8 +152,8 @@
     <div class="s"><span class="tag" style="padding:2px 8px">ACA871*</span></div><div class="m"><b>Star under the callsign</b> <span>Not AGCS equipped.</span></div>
     <div class="s"><span class="tag" style="padding:2px 8px;color:#f87171;font-weight:700">*</span></div><div class="m"><b>Red star</b> <span>The natTrak reminder was sent from the FDD.</span></div>
     <div class="s"><span class="tag" style="padding:2px 8px;opacity:.85">note</span></div><div class="m"><b>Note under the tag</b> <span>The scratchpad. Type it in EuroScope or on the FDD.</span></div>
-    <div class="s"><b>Yellow tag</b></div><div class="m"><span>Conflict warning: the pair is close to the minimum but not below it.</span></div>
-    <div class="s"><b>Flashing tags</b></div><div class="m"><span>Critical conflict alert: aircraft are below the minimum. Select one to see where the conflict happens. Exactly one level apart does not flash.</span></div>
+    <div class="s"><b>Yellow tag (potential conflict alert)</b></div><div class="m"><span>Potential conflict alert: the pair is close to the minimum but not below it.</span></div>
+    <div class="s"><b>Flashing tags</b></div><div class="m"><span>Conflict alert: aircraft are below the minimum. Select one to see where the conflict happens. Exactly one level apart does not flash.</span></div>
     <div class="s"><b>CPDLC ON / OFF</b></div><div class="m"><span>Shown in the Datalink box of the flight plan window.</span></div>
   </div>
 </section>

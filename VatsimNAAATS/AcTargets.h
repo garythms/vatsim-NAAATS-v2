@@ -26,6 +26,7 @@ class CAcTargets
 		static CPosition DisplayPosition(CAircraftFlightPlan* fp, CFlightPlan& flightPlan, CPosition live, bool* overdue);
 
 		// Render the airplane icon
+		static void RenderVoiceReport(Graphics* g, CDC* dc, CRadarScreen* screen, CAircraftFlightPlan* acFP, CFlightPlan& fp); // the last voice position report and the line to the next fix, for aircraft I track
 		static void RenderTarget(Graphics* g, CDC* dc, CRadarScreen* screen, CRadarTarget* target, bool tagsOn, map<int, CWinButton>* toggleData, bool halo, bool ptl, CSTCAStatus* status);
 
 		// Where the callsign on each drawn tag is (centre, client pixels, and when it was drawn). Contact Me clicks the callsign, not the aircraft symbol.

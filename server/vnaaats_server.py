@@ -6,6 +6,7 @@ Endpoints used by the plugin (same names as the old backend):
   GET /GetTrackSource                      -> "0"
   GET /GetAllNatTracks[?event=true]        -> NAT tracks (converted from https://nattrak.vatsim.net/api/tracks)
   GET /GetSingleFlightData?callsign=XXX    -> [ {flight data} ]   (404 if unknown)
+  GET /GetFlightsData?callsigns=A,B,C      -> {"flights":[...],"missing":[...]}   (bulk, up to 60)
   GET /PostFlightData?code=KEY&callsign=.. -> store a flight           (needs the API key)
   GET /UpdateFlightData?code=KEY&callsign=..-> update a flight         (needs the API key)
   GET /PluginScratch?code=KEY&callsign=..&text=.. -> scratchpad note typed in EuroScope (needs the API key)
@@ -28,7 +29,7 @@ Login (editing from the web): VNAAATS_FDD_PASSWORD (shared password), VNAAATS_PO
 VNAAATS_CONNECT_CLIENT_ID / VNAAATS_CONNECT_CLIENT_SECRET / VNAAATS_PUBLIC_URL (e.g. https://fdd.example.com) for VATSIM Connect,
 VNAAATS_CPDLC=off (CPDLC is on by default; each controller types their own Hoppie code on the FDD), VNAAATS_CPDLC_STATIONS (position=station list,
 default CZQO_*=CZQX, EGGX_*=EGGX, NAT_*=NATX), VNAAATS_HOPPIE_URL, VNAAATS_CPDLC_RCL_SEND (on = show the RCL processed / Send reclearance buttons; off by default), VNAAATS_CPDLC_AUTOACCEPT (1 = accept pilots' logon requests automatically, 0 = off).
-VNAAATS_MIN_PLUGIN (oldest plugin version allowed to run, e.g. 2.9.4; default none = no limit),
+VNAAATS_MIN_PLUGIN (oldest plugin version allowed to run: default 'latest' = everyone must have the latest release; or e.g. 2.9.4; or 'none' = no limit),
 VNAAATS_INSTRUCTOR_PASSWORD (10+ characters; switches on the hidden /trainee-key page where an instructor issues a 2-hour key for a student, and the hidden /instructor page where an instructor watches a student's display live and points at things on it - see coach.py),
 VNAAATS_CONNECT_BASE (https://auth.vatsim.net, sandbox: https://auth-dev.vatsim.net), VNAAATS_ALLOWED_CIDS (comma list; if empty
 any VATSIM member rated VNAAATS_MIN_RATING or higher, default 2 = S1, may log in).
@@ -92,7 +93,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.17.4"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.18.0"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -122,9 +123,17 @@ VATSIM_TRANSCEIVERS = os.environ.get("VNAAATS_VATSIM_TRANSCEIVERS", "https://dat
 FEED_SECONDS = int(os.environ.get("VNAAATS_FEED_SECONDS", "15"))        # VATSIM refreshes its feed about every 15 s, so asking faster is pointless
 TRANSCEIVER_SECONDS = int(os.environ.get("VNAAATS_TRANSCEIVER_SECONDS", "60"))
 SLURPER_URL = os.environ.get("VNAAATS_SLURPER", "https://slurper.vatsim.net")      # live "who is this CID" lookup (as TrackAudio and VACS use); 'off' disables
-def min_plugin_version():
-    """The oldest plugin version allowed to run (VNAAATS_MIN_PLUGIN, e.g. 2.9.4). 'none' (the default) means any version may run."""
-    v = os.environ.get("VNAAATS_MIN_PLUGIN", "none").strip()
+def min_plugin_version(latest=None):
+    """The oldest plugin version allowed to run. By default it is the LATEST released plugin, so everyone must update (an older plugin switches
+    itself off and asks to update). VNAAATS_MIN_PLUGIN can set a fixed version (e.g. 2.9.4) or 'none' for no limit. Any trouble finding the
+    latest version gives 'none' (the plugin fails open)."""
+    v = os.environ.get("VNAAATS_MIN_PLUGIN", "latest").strip().lower()
+    if v == "latest":
+        try:
+            info = latest() if latest else None
+            v = str((info or {}).get("version", "")).strip()
+        except Exception:
+            v = ""
     return v if v and all(c.isdigit() or c == "." for c in v) else "none"
 
 
@@ -215,21 +224,41 @@ def voice_positions(route, etas, reports, fixes, now_sec, mach=0, skip=0):
     eta = str(etas or "").split()
     reports = reports or {}
     out = {}
-    last_i = -1
-    for i, tok in enumerate(toks):
-        r = reports.get(tok.upper())
-        if r and r.get("act"):
-            last_i = i
     now_min = now_sec / 60.0
-    if last_i >= 0:
-        here = token_to_latlon(toks[last_i], fixes)
-        t0 = _hhmm_min(reports[toks[last_i].upper()]["act"])
+    # The latest report that has an actual time: where the pilot said the aircraft was. It may be a fix on the route or any typed position (coordinates, a fix
+    # that is not on the route). Only the latest counts: the aircraft has passed the earlier ones.
+    rep_key, rep = "", None
+    for key, r in reports.items():
+        if r and r.get("act") and (rep is None or str(r.get("at", "")) >= str(rep.get("at", ""))):
+            rep_key, rep = key, r
+    nxt_i = 0                                   # index of the first route fix ahead of the aircraft once a report is in
+    if rep:
+        here = token_to_latlon(rep_key, fixes)
+        t0 = _hhmm_min(rep["act"])
+        route_up = [t.upper() for t in toks]
+        c0 = -1
         if here and t0 >= 0:
+            if rep_key in route_up:                                           # a fix on the route
+                last_i = route_up.index(rep_key)
+                nxt_i = last_i + 1
+                c0 = _hhmm_min(eta[last_i] if last_i < len(eta) else "")
+            else:                                                             # anywhere else: find the leg of the route it is on
+                loc = locate_on_route(here, toks, fixes)
+                if loc:
+                    j, k, f = loc
+                    if f >= 0.98:
+                        nxt_i = k + 1
+                        c0 = _hhmm_min(eta[k] if k < len(eta) else "")
+                    else:
+                        nxt_i = k
+                        ca, cb = _hhmm_min(eta[j] if j < len(eta) else ""), _hhmm_min(eta[k] if k < len(eta) else "")
+                        if ca >= 0 and cb >= 0:
+                            c0 = ca + ((cb - ca) % 1440) * f
             late_now = (now_min - t0) % 1440
             elapsed = late_now if late_now <= 720 else 0.0              # an actual time in the future: still at the fix
-            pos, f, nxt = here, 0.0, ""
-            if last_i + 1 < len(toks):
-                nxt = toks[last_i + 1].upper()
+            pos, f, nxt, there = here, 0.0, "", None
+            if nxt_i < len(toks):
+                nxt = toks[nxt_i].upper()
                 there = token_to_latlon(nxt, fixes)
                 if there:
                     rn = reports.get(nxt) or {}
@@ -238,8 +267,7 @@ def voice_positions(route, etas, reports, fixes, now_sec, mach=0, skip=0):
                     if t1 >= 0:
                         seg = (t1 - t0) % 1440                                      # the pilot's estimate for the next fix
                     else:
-                        c0 = _hhmm_min(eta[last_i] if last_i < len(eta) else "")
-                        c1 = _hhmm_min(eta[last_i + 1] if last_i + 1 < len(eta) else "")
+                        c1 = _hhmm_min(eta[nxt_i] if nxt_i < len(eta) else "")
                         if c0 >= 0 and c1 >= 0:
                             seg = (c1 - c0) % 1440                                  # the system's own estimate of this leg
                     if seg <= 0 or seg > 720:
@@ -251,9 +279,12 @@ def voice_positions(route, etas, reports, fixes, now_sec, mach=0, skip=0):
                     if seg > 0:
                         f = max(0.0, min(1.0, elapsed / seg))
                         pos = _gc_point(here, there, f)
-            out["last"] = {"fix": toks[last_i].upper(), "next": nxt, "f": round(f, 3), "lat": pos[0], "lon": pos[1], "act": reports[toks[last_i].upper()]["act"]}
+            out["last"] = {"fix": rep_key, "next": nxt, "idx": nxt_i, "f": round(f, 3), "lat": pos[0], "lon": pos[1], "act": rep["act"],
+                           "rptLat": here[0], "rptLon": here[1]}
+            if there:
+                out["last"]["nextLat"], out["last"]["nextLon"] = there[0], there[1]
     for i, tok in enumerate(toks):
-        if i < skip:
+        if i < skip or i < nxt_i:               # passed when first tracked, or behind the last report: no report is expected
             continue
         r = reports.get(tok.upper())
         if r and r.get("act"):
@@ -272,6 +303,24 @@ def voice_positions(route, etas, reports, fixes, now_sec, mach=0, skip=0):
                 out["overdue"] = {"fix": tok.upper(), "lat": ll[0], "lon": ll[1]}
         break
     return out
+
+
+def locate_on_route(pt, toks, fixes):
+    """Which leg of a route a point is nearest to: (j, k, f) = between toks[j] and toks[k] (the next fix that can be placed), f = how far along (0..1).
+    None when fewer than two fixes can be placed."""
+    pts = [(i, token_to_latlon(t, fixes)) for i, t in enumerate(toks)]
+    pts = [(i, p) for i, p in pts if p]
+    best = None
+    for (i1, p1), (i2, p2) in zip(pts, pts[1:]):
+        kx = 60.0 * math.cos(math.radians(p1[0]))
+        bx, by = (p2[1] - p1[1]) * kx, (p2[0] - p1[0]) * 60.0
+        px, py = (pt[1] - p1[1]) * kx, (pt[0] - p1[0]) * 60.0
+        l2 = bx * bx + by * by
+        f = max(0.0, min(1.0, (px * bx + py * by) / l2)) if l2 > 0 else 0.0
+        d = math.hypot(px - f * bx, py - f * by)
+        if best is None or d < best[0]:
+            best = (d, i1, i2, f)
+    return (best[1], best[2], best[3]) if best else None
 
 
 def _gc_nm(lat1, lon1, lat2, lon2):
@@ -548,6 +597,17 @@ class FlightStore:
                 self.db.execute("DELETE FROM pos_reports WHERE callsign=? AND fix=?", (cs, fix))
             else:
                 self.db.execute("INSERT OR REPLACE INTO pos_reports VALUES (?,?,?,?,?,?,?)", (cs, fix, est, act, by, now, time.time()))
+            self.db.commit()
+
+    def pos_replace(self, callsign, pos, act, next_fix, next_est, by):
+        """A new voice position report replaces the earlier ones (the aircraft has passed them). Optionally the pilot's estimate for the next fix."""
+        cs, pos = callsign.strip().upper(), pos.strip().upper()
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self.lock:
+            self.db.execute("DELETE FROM pos_reports WHERE callsign=?", (cs,))
+            self.db.execute("INSERT OR REPLACE INTO pos_reports VALUES (?,?,?,?,?,?,?)", (cs, pos, "", act, by, now, time.time()))
+            if next_est and next_fix:
+                self.db.execute("INSERT OR REPLACE INTO pos_reports VALUES (?,?,?,?,?,?,?)", (cs, next_fix, next_est, "", by, now, time.time()))
             self.db.commit()
 
     def pos_get(self, callsign):
@@ -1940,6 +2000,19 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                 store.voice_start_set(rec.get("callsign", ""), skip)
             rec["voiceFrom"] = skip or 0                                   # the FDD leaves the earlier fixes out of its overdue check
             rec["voicePos"] = voice_positions(rec.get("route", ""), rec.get("routeEtas", ""), rec["posReports"], cache.fixes, _n.hour * 3600 + _n.minute * 60 + _n.second, rec.get("mach", 0), skip or 0)   # the plugin draws the tag from this
+            _last = (rec["voicePos"] or {}).get("last") or {}
+            rec["voiceNext"] = _last.get("idx", 0)                         # route fixes before this index are behind the aircraft (no report expected)
+            rec["voiceNextFix"] = _last.get("next", "")
+            try:                                                           # the map in the position report window
+                _pts = []
+                for _t in str(rec.get("route", "")).split():
+                    _ll = token_to_latlon(_t, cache.fixes)
+                    if _ll:
+                        _pts.append([_t.upper(), _ll[0], _ll[1]])
+                rec["voiceMap"] = {"route": _pts, "report": ({"pos": _last["fix"], "lat": _last["rptLat"], "lon": _last["rptLon"], "act": _last["act"]} if _last else None),
+                                   "now": ([_last["lat"], _last["lon"]] if _last else None), "next": _last.get("next", "")}
+            except Exception:
+                log.exception("voice map failed for %s", rec.get("callsign"))
         return rec
     secure_cookie = auth.public_url.startswith("https://")
     shared_key_ok = os.environ.get("VNAAATS_SHARED_KEY", "on").lower() != "off"
@@ -2725,6 +2798,39 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._send(404, {"error": "unknown flight"})
                     store.comm_set(cs, mode, ("%s (%s)" % (sess["position"], sess["name"]))[:60])
                     return self._send(200, with_cpdlc(rec))
+                if p == "/SetPositionReport":                 # a voice position report: where (a fix or coordinates), the time over it, and optionally the estimate for the next fix
+                    sess = self._session()
+                    if not sess:
+                        return self._send(401, {"error": "log in first"})
+                    if not sess["position"] or sess["position"] == "OBSERVER":
+                        return self._send(403, {"error": "choose a controlling position to enter position reports"})
+                    cs = str(body.get("callsign", "")).strip().upper()
+                    pos = re.sub(r"\s", "", str(body.get("pos", ""))).upper()
+                    if not re.fullmatch(r"[A-Z0-9/]{2,12}", pos):
+                        return self._send(400, {"error": "type a waypoint (MALOT) or coordinates (52/30)"})
+                    est, act = clean_time(body.get("est", "")), clean_time(body.get("act", ""))
+                    if est is None or act is None or act == "":
+                        return self._send(400, {"error": "type the time over the position as four digits, for example 1432"})
+                    rec = store.get(cs) or (next((f for f in network.all() if f.get("callsign") == cs), None) if network else None)
+                    if not rec:
+                        return self._send(404, {"error": "unknown flight"})
+                    if not (is_conc(rec.get("type", "")) or store.voice_on(cs)):
+                        return self._send(400, {"error": "position reports are for Concorde, or for a flight you have switched voice position reports on for"})
+                    here = token_to_latlon(pos, cache.fixes)
+                    if not here:
+                        return self._send(400, {"error": pos + " is not a waypoint or coordinates I know. Coordinates are like 52/30 or 5230/30"})
+                    toks = str(rec.get("route", "")).split()
+                    route_up = [t.upper() for t in toks]
+                    nxt = ""
+                    if pos in route_up:
+                        if route_up.index(pos) + 1 < len(toks):
+                            nxt = route_up[route_up.index(pos) + 1]
+                    else:
+                        loc = locate_on_route(here, toks, cache.fixes)
+                        if loc:
+                            nxt = route_up[loc[1] + 1] if loc[2] >= 0.98 and loc[1] + 1 < len(toks) else (route_up[loc[1]] if loc[2] < 0.98 else "")
+                    store.pos_replace(cs, pos, act, nxt, est, ("%s (%s)" % (sess["position"], sess["name"]))[:60])
+                    return self._send(200, with_cpdlc(rec))
                 if p == "/EditPosReport":
                     sess = self._session()
                     if not sess:
@@ -2873,7 +2979,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     st = queue.status(to_int(q.get("id"), 0))
                     return self._send(200, st) if st else self._send(404, {"error": "unknown command"})
                 if p == "/pluginminversion":                   # the oldest plugin allowed to run, or "none" (public; the plugin fails open if this is unreachable)
-                    return self._send(200, min_plugin_version(), "text/plain")
+                    return self._send(200, min_plugin_version(lambda: plugin_files.latest()[0]), "text/plain")
                 if p == "/pluginversion":                      # the latest plugin version as plain text, for the plugin's start-up check (public)
                     info, _blob = plugin_files.latest()
                     if not info or not info.get("version"):
@@ -3233,6 +3339,23 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         log.info("VATSIM sign-in verified for CID %s; waiting for a live position", cid)
                         return self._redirect("/fdd?connect=1", extra_cookie=self._pending_cookie(tok))
                     return self._send(400, "Login failed or expired - go back and try again.", "text/plain")
+                if p == "/GetFlightsData":
+                    # Bulk version of /GetSingleFlightData for the plugin: one request for many aircraft. The ones with no record come back in "missing"
+                    # (the plugin then asks for their filed route, as it did on a 404).
+                    flights, missing = [], []
+                    seen = set()
+                    for cs in str(q.get("callsigns", "")).split(",")[:60]:
+                        cs = cs.strip()
+                        if not cs or cs in seen:
+                            continue
+                        seen.add(cs)
+                        rec = store.get(cs)
+                        if rec:
+                            store.ack_web_edit(cs)
+                            flights.append(with_cpdlc(rec))
+                        else:
+                            missing.append(cs)
+                    return self._send(200, {"flights": flights, "missing": missing})
                 if p == "/GetSingleFlightData":
                     rec = store.get(q.get("callsign", ""))
                     if rec:

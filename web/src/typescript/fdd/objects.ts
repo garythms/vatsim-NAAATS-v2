@@ -2,6 +2,8 @@
  * Defines the objects used in the app
  * Created by Andrew Ogden
  */
+export type VoiceMap = { route: [string, number, number][]; report: { pos: string; lat: number; lon: number; act: string } | null; now: [number, number] | null; next: string };
+
 export type Aircraft = {
   Callsign: string;
   Type: string;
@@ -43,6 +45,9 @@ export type Aircraft = {
   UpdatedAt: number; // epoch ms, 0 if unknown
   History: { at: string; by: string; changes: Record<string, [any, any]> }[];
   IsConc: boolean; // Concorde
+  VoiceNext: number; // route fixes before this index are behind its last voice report
+  VoiceNextFix: string; // the next route fix ahead of the last voice report
+  VoiceMap: VoiceMap | null; // route, last report and calculated position, for the map in the position report window
   VoiceFrom: number; // fixes before this index were already passed when it was first tracked: no report is expected for them
   VoiceReports: boolean; // reports by voice, controllers type its times in: always Concorde, or any flight a controller switched on
   PosFixes: string[]; // route fixes in flight order (position report rows)

@@ -58,7 +58,7 @@ class CConflictDetection
 		static const int SEPLAT_NONREDUCED = 60; // NM
 		static const int SEPLAT_REDUCED = 19; // NM
 		static const int SEPLON_REDUCED = 15; // NM
-		static const int SEPLON_REDUCEDWARN = 30; // NM
+		static const int SEPLON_REDUCEDWARN = 20; // NM (potential conflict alert from 20 NM down to the 15 NM minimum; was 30)
 		static const int SEPLON_NONRED_SAME_WARN = 15; // Minutes
 		static const int SEPLON_NONRED_SAME = 10; // Minutes
 		static const int SEPLON_NONRED_X_WARN = 20; // Minutes

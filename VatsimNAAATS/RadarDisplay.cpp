@@ -558,6 +558,7 @@ void CRadarDisplay::RunRemoteCommands()
 		if (InterlockedExchange(&CDataHandler::SettingsMessagePending, 0))
 			plugin->DisplayUserMessage("vNAAATS", "Settings", "Your vNAAATS settings were changed on the FDD and saved in vnaaats.cfg. Close EuroScope and open it again for them to take effect.", true, true, true, true, true);
 	}
+	CDataHandler::FlushPolls(); // the aircraft due for their server data, as one request
 	CDataHandler::ApplyPendingNetwork(this); // changes fetched from the server (e.g. edits made on the web FDD), applied on this thread
 	if (!plugin->ControllerMyself().IsValid() || !plugin->ControllerMyself().IsController()) { RetrackPhase = 0; return; }   // disconnected: start the recovery again next time
 	CDataHandler::ControllerCallsign = plugin->ControllerMyself().GetCallsign();
@@ -1573,14 +1574,23 @@ void CRadarDisplay::OnRadarTargetPositionUpdate(CRadarTarget RadarTarget)
 				fp->SELCAL = selcal != "" ? selcal : "N/A";
 			}
 
-			// Download the vNAAATS network data on the plane
+			// Download the vNAAATS network data on the plane. This was one web request (and one new thread) per aircraft on every position
+			// update, about every 5 seconds. Now: always the first time, then every 5 seconds for an aircraft a controller is tracking (its level,
+			// Mach and SELCAL change often) and every 20 seconds for the rest.
 			try {
-				CLogger::Log(CLogType::NORM, "Polling vNAAATS network to update " + string(RadarTarget.GetCallsign()), "CRadarDisplay::OnRadarTargetPositionUpdate");
-				CUtils::CNetworkAsyncData* data = new CUtils::CNetworkAsyncData();
-				data->Screen = this;
-				data->Callsign = fp->Callsign;
-				if (!fp->IsFirstUpdate) fp->IsFirstUpdate = true;
-				_beginthread(CDataHandler::DownloadNetworkAircraft, 0, (void*)data); // Async
+				static map<string, clock_t> lastPolled;
+				string pollCs = string(RadarTarget.GetCallsign());
+				bool trackedByAnyone = fpData.GetTrackingControllerIsMe() || string(fpData.GetTrackingControllerCallsign()) != "";
+				double pollEvery = trackedByAnyone ? 5.0 : 20.0;
+				auto pollIt = lastPolled.find(pollCs);
+				bool pollDue = !fp->IsFirstUpdate || pollIt == lastPolled.end() || (double)(clock() - pollIt->second) / (double)CLOCKS_PER_SEC >= pollEvery - 0.5;
+				if (pollDue) {
+					lastPolled[pollCs] = clock();
+					if (lastPolled.size() > 3000) lastPolled.clear();
+					if (!fp->IsFirstUpdate) CLogger::Log(CLogType::NORM, "Polling vNAAATS network to update " + pollCs + " (first time)", "CRadarDisplay::OnRadarTargetPositionUpdate");
+					if (!fp->IsFirstUpdate) fp->IsFirstUpdate = true;
+					CDataHandler::QueuePoll(fp->Callsign); // sent with the other due aircraft in one request (FlushPolls)
+				}
 			}
 			catch (std::exception & ex) {
 				CLogger::DebugLog(this, string("An exception occurred. ") + ex.what());
@@ -1672,7 +1682,16 @@ void CRadarDisplay::OnRadarTargetPositionUpdate(CRadarTarget RadarTarget)
 		// Check if they have a flight plan data object
 		CAircraftFlightPlan* fp = CDataHandler::GetFlightData(RadarTarget.GetCallsign());
 		if (fp->IsValid) {
-			std::async(CLogger::Log, CLogType::WARN, "Aircraft " + string(fp->Callsign) + " outside relevant scope and will be erased. SectorExitMinutes: " + to_string(fp->ExitTime) + ".", "CRadarDisplay::OnRadarTargetPositionUpdate");
+			// An ordinary event, not a warning; and with two screens open the same aircraft was logged twice, so once per 10 s per aircraft
+			static map<string, clock_t> lastErased;
+			string eraseCs = string(fp->Callsign);
+			clock_t eraseNow = clock();
+			auto eraseIt = lastErased.find(eraseCs);
+			if (eraseIt == lastErased.end() || (double)(eraseNow - eraseIt->second) / (double)CLOCKS_PER_SEC >= 10.0) {
+				lastErased[eraseCs] = eraseNow;
+				if (lastErased.size() > 2000) lastErased.clear();
+				CLogger::Log(CLogType::NORM, "Aircraft " + eraseCs + " outside relevant scope and will be erased. SectorExitMinutes: " + to_string(fp->ExitTime) + ".", "CRadarDisplay::OnRadarTargetPositionUpdate");
+			}
 			// Ask the draw thread to delete it (deleting here could pull it out from under the screen while it is drawing)
 			CDataHandler::QueueDelete(RadarTarget.GetCallsign());
 		}
