@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
   import * as app from "../../typescript/fdd/app";
-  // FDD for Windows: the latest FDD for Windows, the latest plugin and TrackAudio for Oceanic are required. Until all three are up to date this
+  // FDD for Windows: the latest FDD for Windows, the latest sector pack, the latest plugin and TrackAudio for Oceanic are required. Until all three are up to date this
   // screen covers the display and nothing else can be used. Anything that cannot be checked (offline, an older copy of the app that does not know
   // the question) does not block: only a known out-of-date version does.
-  type Need = { id: "plugin" | "oceanic" | "app"; title: string; detail: string };
+  type Need = { id: "sector" | "plugin" | "oceanic" | "app"; title: string; detail: string };
   let needs: Need[] = [];
   let busy = false;
   let doing = "";
@@ -15,6 +15,7 @@
     const n: Need[] = [];
     try {
       const st = await app.status();
+      if (st.sector_up_to_date === false) n.push({ id: "sector", title: "Sector pack", detail: "A newer sector pack" + (st.sector_name ? " (" + st.sector_name + ")" : "") + " is required. EuroScope must be closed." });
       if (st.dll_found && st.up_to_date === false) n.push({ id: "plugin", title: "vNAAATS plugin", detail: "Version " + (st.latest_version ?? "newer") + " is required. EuroScope must be closed." });
     } catch (e) { /* cannot check: not blocked */ }
     try {
@@ -35,13 +36,14 @@
   });
   onDestroy(() => { if (timer) clearInterval(timer); });
 
-  // The plugin and TrackAudio first, the app last (it restarts itself).
+  // The sector pack first (it holds the plugin too), then the plugin and TrackAudio, the app last (it restarts itself).
   async function go(): Promise<void> {
     busy = true; err = "";
     try {
       for (const nd of [...needs]) {
         doing = nd.title;
-        if (nd.id === "plugin") await app.updatePlugin();
+        if (nd.id === "sector") await app.updateSector();
+        else if (nd.id === "plugin") await app.updatePlugin();
         else if (nd.id === "oceanic") { await app.oceanicInstall(); app.audioSet("trackaudio"); }
         else await app.updateInstall();
       }
