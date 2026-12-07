@@ -1,104 +1,185 @@
 WEBVTT
 
-00:00:01.062 --> 00:00:06.662
-Welcome to vNAAATS. In this video, you will learn how to use the flight data display or FDD.
+00:00:04.700 --> 00:00:10.247
+Welcome to vNAAATS. In this video you will learn how to use the flight data display, or FDD.
 
-00:00:06.982 --> 00:00:13.798
-tracking, releasing and transferring aircraft, changing a flight level, speed or SELCAL, and handing over to a relief controller.
+00:00:10.697 --> 00:00:14.554
+Tracking, releasing and transferring aircraft, changing a flight level,
 
-00:00:15.686 --> 00:00:21.414
+00:00:14.554 --> 00:00:17.651
+speed or SELCAL, and handing over to a relief controller.
+
+00:00:18.101 --> 00:00:23.819
 Please note this is a demonstration using sample flights. It is not a live version of the FDD.
 
-00:00:24.870 --> 00:00:27.110
-Open the FDD and enter your key.
+00:00:25.419 --> 00:00:32.187
+First, getting set up. Download FDD for Windows from vnaaats.com. Windows may say "Windows protected your PC",
 
-00:00:27.462 --> 00:00:39.078
-The display waits until you are connected to VATSIM on an oceanic position, then opens on that position by itself. To work in natTrak, use the Open natTrak link and sign in there with your VATSIM details.
+00:00:32.187 --> 00:00:37.109
+because the installer is not code signed yet. Choose More info, then Run anyway.
 
-00:00:39.622 --> 00:00:43.718
+00:00:37.559 --> 00:00:45.930
+Before that, install the official Gander Oceanic sector package from AeroNav. It also keeps your AIRAC up to date. Open EuroScope with it once,
+
+00:00:45.930 --> 00:00:47.159
+then close EuroScope.
+
+00:00:48.859 --> 00:00:53.953
+The first time the app opens, you do a one time setup. Choose your EuroScope folder for Gander,
+
+00:00:53.953 --> 00:00:56.795
+and let the app install or update the plugin for you.
+
+00:00:57.245 --> 00:00:58.363
+Sign in with VATSIM,
+
+00:00:58.363 --> 00:01:04.733
+and point the app at EuroScope. VACS and your audio client are optional. When every line is green, press Continue.
+
+00:01:05.183 --> 00:01:10.039
+Then load the plugin in EuroScope once. Under Other SET, Plug-ins, choose Load,
+
+00:01:10.039 --> 00:01:16.063
+and pick the vNAAATS DLL. Open a new vNAAATS radar screen, open the vNAAATS ASR file, and save it.
+
+00:01:17.763 --> 00:01:24.206
+Every day after that, open FDD for Windows, connect to VATSIM in EuroScope as your oceanic position,
+
+00:01:24.206 --> 00:01:27.363
+and the display opens on that position by itself.
+
+00:01:28.663 --> 00:01:37.162
+Once you are set up, open FDD for Windows and sign in with VATSIM. The display waits until you are connected to VATSIM on an oceanic position,
+
+00:01:37.162 --> 00:01:39.437
+then opens on that position by itself.
+
+00:01:39.887 --> 00:01:44.047
+To work in natTrak, use the Open natTrak link at the top of the pending list.
+
+00:01:45.647 --> 00:01:49.913
 The main list shows the flights heading for oceanic airspace, grouped by track.
 
-00:00:44.582 --> 00:00:49.222
+00:01:50.363 --> 00:01:55.099
 natTrak requests waiting for action are on the left, and cleared flights are on the right.
 
-00:00:49.574 --> 00:00:55.366
-The show menu limits the list of flights close to entering or leaving, and you can group and sort it however suits you.
+00:01:55.549 --> 00:01:59.102
+The Show menu limits the list to flights close to entering or leaving,
 
-00:00:56.102 --> 00:00:58.502
-Click a call sign to open the aircraft menu.
+00:01:59.102 --> 00:02:01.843
+and you can group and sort the list however suits you.
 
-00:00:58.758 --> 00:01:02.246
-In the history lists, a click on a call sign opens its flight plan.
+00:02:03.443 --> 00:02:06.003
+Click a callsign to open the aircraft menu.
 
-00:01:02.566 --> 00:01:06.342
-The flight plan and the NATTRAC data for that aircraft appear on the right.
+00:02:06.453 --> 00:02:10.186
+The flight plan and the natTrak data for that aircraft appear on the right.
 
-00:01:07.046 --> 00:01:10.182
-To take an aircraft, choose Track, then press Track Aircraft.
+00:02:12.086 --> 00:02:16.065
+To take an aircraft, choose Track, check the level, Mach number and SELCAL,
 
-00:01:10.502 --> 00:01:13.158
-The plugin types the command into EuroScope for you.
+00:02:16.065 --> 00:02:20.257
+then press Track aircraft. The plugin types the command into EuroScope for you.
 
-00:01:13.894 --> 00:01:15.846
-to change a flight level or speed.
+00:02:20.707 --> 00:02:22.641
+To change a flight level or speed,
 
-00:01:16.294 --> 00:01:20.518
-Select the new flight level or Mach number in the same menu and press Update Aircraft.
+00:02:22.641 --> 00:02:30.264
+type the new level or Mach number in the same place and press Update aircraft. The change is sent to EuroScope and saved for everyone.
 
-00:01:20.966 --> 00:01:23.814
-The change is sent to EuroScope and saved for everyone.
+00:02:31.964 --> 00:02:40.284
+For SELCAL, open the SELCAL tab, type the four letter code and press Send. The tones go out on your frequency through TrackAudio. You can also hear them yourself,
 
-00:01:24.582 --> 00:01:28.454
-For SELCAL, open the SELCAL tab, type the four-letter code and press send.
+00:02:40.284 --> 00:02:43.057
+copy the command, or save the code against the flight.
 
-00:01:28.806 --> 00:01:32.006
-You can also copy the command or save the code against the flight.
+00:02:43.507 --> 00:02:47.737
+If another flight on the list has the same SELCAL, both strips show a warning,
 
-00:01:32.710 --> 00:01:36.262
-When the aircraft leaves you, open the menu and choose release tag.
+00:02:47.737 --> 00:02:51.315
+and the box warns you before you save a code that is already used.
 
-00:01:37.222 --> 00:01:42.374
-Pass it to another controller, choose transfer, pick the controller who is online and press transfer.
+00:02:51.765 --> 00:02:56.647
+This is how a SELCAL check sounds on frequency. The pilot gives Gander Radio the code,
 
-00:01:42.726 --> 00:01:46.470
-When an aircraft nears its boundary, the handoff button flashes to remind you.
+00:02:56.647 --> 00:03:00.960
+the controller sends the check, and the pilot says OK when the chime sounds.
 
-00:01:46.790 --> 00:01:48.358
-There is a separate video on that.
+00:03:02.210 --> 00:03:07.539
+Air Canada 73: "Gander Radio, Air Canada 73, SELCAL BC-DE."
 
-00:01:49.126 --> 00:01:52.422
-If a pilot is not talking to you, choose contact me and press send.
+00:03:08.239 --> 00:03:11.562
+Gander Radio: "Air Canada 73, Gander Radio, SELCAL check."
 
-00:01:52.870 --> 00:01:57.446
-Plug in clicks the call sign on the tag for you and the display tells you if it did not land.
+00:03:12.262 --> 00:03:14.462
+(SELCAL tones)
 
-00:01:57.798 --> 00:02:01.862
-The flight is marked and turns red if there is still no track after 20 minutes.
+00:03:15.362 --> 00:03:19.048
+Air Canada 73: "Gander Radio, Air Canada 73, SELCAL OK."
 
-00:02:02.470 --> 00:02:07.526
-If you need a supervisor, choose the red supervisor button, write your message and copy the wallop.
+00:03:19.748 --> 00:03:24.053
+Gander Radio: "Air Canada 73, Gander Radio, roger, SELCAL check complete."
 
-00:02:10.886 --> 00:02:15.910
-To hand your whole position to a relief controller, open the position menu and choose relief.
+00:03:26.953 --> 00:03:32.245
+When the aircraft leaves you, open the menu and choose Release Tag. To pass it to another controller,
 
-00:02:16.198 --> 00:02:19.110
-Pick the controller who is taking over and start the handover.
+00:03:32.245 --> 00:03:35.913
+choose Transfer, pick the controller who is online and press Transfer.
 
-00:02:19.430 --> 00:02:21.862
-your aircraft are passed across automatically.
+00:03:36.363 --> 00:03:38.207
+When an aircraft nears its boundary,
 
-00:02:22.534 --> 00:02:28.742
-If you work on more than one screen, the CPDLC window and the TrackAudio history each have a pop out button.
+00:03:38.207 --> 00:03:42.101
+the handoff button flashes to remind you. There is a separate video on that.
 
-00:02:29.158 --> 00:02:32.678
-It opens them in a window of their own that you can drag to another screen.
+00:03:44.001 --> 00:03:50.040
+If a pilot is not talking to you, choose Contact Me and press Send. The plugin clicks the callsign on the tag for you,
 
-00:02:35.622 --> 00:02:37.350
-That is the flight data display.
+00:03:50.040 --> 00:03:52.343
+and the display tells you if it did not land.
 
-00:02:37.574 --> 00:02:42.406
-In the next videos we cover CPDLC and using natTrak through the FDD.
+00:03:52.793 --> 00:03:56.974
+The flight is marked, and turns red if there is still no track after twenty minutes.
 
-00:02:42.630 --> 00:02:43.778
-Thanks for watching.
+00:03:57.424 --> 00:04:00.506
+If you need a supervisor, choose the red Supervisor button,
+
+00:04:00.506 --> 00:04:02.544
+write your message and copy the wallop.
+
+00:04:04.244 --> 00:04:09.767
+Conflict alerts have their own box. When two aircraft that you track are heading for a conflict,
+
+00:04:09.767 --> 00:04:13.161
+an alarm box opens on the FDD, whatever you are looking at.
+
+00:04:13.611 --> 00:04:15.829
+It shows who is involved, where, and why,
+
+00:04:15.829 --> 00:04:21.291
+and a tone plays. Press Acknowledge to silence it. EuroScope keeps drawing the alert until it clears.
+
+00:04:21.741 --> 00:04:25.560
+Yellow is a potential conflict alert, and red is a conflict alert.
+
+00:04:27.260 --> 00:04:32.465
+To hand your whole position to a relief controller, open the position menu and choose Relief.
+
+00:04:32.915 --> 00:04:38.557
+Pick the controller who is taking over and start the handover. Your aircraft are passed across automatically,
+
+00:04:38.557 --> 00:04:41.299
+and the pilots are told to log on to the new station.
+
+00:04:42.999 --> 00:04:44.976
+If you work on more than one screen,
+
+00:04:44.976 --> 00:04:53.047
+the CPDLC window and the TrackAudio history each have a pop out button. It opens them in a window of their own that you can drag to another screen.
+
+00:04:53.497 --> 00:04:57.411
+That is the flight data display. In the next videos we cover
+
+00:04:57.411 --> 00:05:01.391
+CPDLC and using natTrak through the FDD. Thanks for watching.
 
