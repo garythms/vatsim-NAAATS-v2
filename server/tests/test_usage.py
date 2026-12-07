@@ -84,7 +84,7 @@ class YearHoursTest(unittest.TestCase):
         y = usage_mod.YearHours("https://x.test/v2/members/{cid}/atc", now=lambda: 1_790_000_000.0, opener=op)
         r = y.warm("1800001", wait=True)
         self.assertEqual(seen[0], "https://x.test/v2/members/1800001/atc?limit=100&offset=0")
-        self.assertEqual(r, {"since": "2026-01-01", "hours": 4.5, "positions": [{"position": "CZQX_FSS", "hours": 3.5}, {"position": "NAT_FSS", "hours": 1.0}]})
+        self.assertEqual(r, {"since": "2026-01-01", "hours": 4.5, "hoursMonth": 0.0, "positions": [{"position": "CZQX_FSS", "hours": 3.5}, {"position": "NAT_FSS", "hours": 1.0}]})
         n = len(seen)
         y.warm("1800001", wait=True)
         self.assertEqual(len(seen), n)                                   # kept for hours
