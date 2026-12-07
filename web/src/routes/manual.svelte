@@ -56,8 +56,13 @@
     <ol class="list-decimal ml-6 space-y-1 mb-3">
       <li>Start EuroScope, connect to VATSIM as your oceanic position (for example CZQO_FSS) and check the vNAAATS plugin is loaded.</li>
       <li>Open <b>FDD for Windows</b> (from the <a class="underline" href="/download">download page</a>). The display no longer works in a web browser; for a tablet or iPad, see <a class="underline" href="/tablet">Tablet or iPad use</a>.</li>
-      <li>Sign in with the login you were given and choose your <b>position</b> (CZQO_FSS, EGGX_CTR and so on). The position is what other controllers see on "last changed" and "tracked by".</li>
+      <li>Press <b>Sign in with VATSIM</b>. VATSIM proves who you are and the server checks that you hold an oceanic rating (C1, C3, I1, I3, SUP or ADM), or that an instructor has given you student access. There is nothing to copy or paste: FDD for Windows sets up the plugin's access for you.</li>
+      <li>The display opens on your <b>position</b> (CZQO_FSS, EGGX_CTR and so on) by itself once you are connected to VATSIM on an oceanic position. The position is what other controllers see on "last changed" and "tracked by".</li>
     </ol>
+    <h3 class="text-lg font-bold mt-4 mb-1">Required updates</h3>
+    <p class="mb-3 opacity-90">FDD for Windows will not let you use vNAAATS on an old version. If any of these is out of date, a box says <b>Update required. You cannot use vNAAATS on this version. Update now?</b> and covers the display until it is fixed: the <b>FDD for Windows</b> app, the <b>sector pack</b>, the <b>vNAAATS plugin</b> and <b>TrackAudio for Oceanic</b> (everyone must use TrackAudio for Oceanic, a TrackAudio build that sends SELCAL tones on your frequency; it replaces an ordinary TrackAudio and keeps your settings). Close EuroScope and TrackAudio, then press <b>Update now</b>: the app does it all and starts again by itself. The plugin makes the same check when EuroScope starts and switches itself off until you update.</p>
+    <h3 class="text-lg font-bold mt-4 mb-1">Your numbers and instructors</h3>
+    <p class="mb-3 opacity-90">The start-up screen in FDD for Windows shows your own oceanic numbers: hours this year and in total, time on each position, aircraft handled, telexes sent, clearances issued and your busiest track. You see only your own. <b>Instructors</b> sign in at <a class="underline" href="/instructor">vnaaats.com/instructor</a> to start a session and give the student a 6-character code; the student chooses <b>Position &gt; Instructor session</b> and types it, and the instructor then watches the student's display live and can point at things on it. An instructor can also give a student who is not yet C1 two hours of <b>student access</b>.</p>
     <p class="mb-3 opacity-90"><b>Use the app:</b> on Windows, install <b>FDD for Windows</b> from the <a class="underline" href="/download">download page</a>: it opens the display in its own window, looks after your plugin, airline list and font, and opens EuroScope, VACS and your audio client for you. The display no longer works in a web browser.</p>
     <p class="mb-3 opacity-90"><b>Nothing is shown until you have signed in and chosen a position.</b> This protects the data of pilots and controllers: the page stays covered, and the server sends no flight data, until a position has been chosen. There is no view-only mode. Use <i>change</i> to pick another position (the page is covered again until you do) and <i>sign out</i> when you finish. If your sign-in runs out while you work, the sign-in screen returns.</p>
     <p class="mb-6 opacity-90">Keep EuroScope connected while you work: the plugin asks the server every 2 seconds whether you have asked for something (track, transfer, SELCAL and so on), and does nothing if EuroScope is offline.</p>
@@ -66,7 +71,7 @@
     <div class="p-4 mb-6 border-2 border-blue-10 bg-blue-3">
       <div class="font-bold mb-1">Video: how to use the Flight Data Display</div>
       <video class="w-full bg-black" controls preload="none" playsinline src="/training/vNAAATS-howto-1-FDD.mp4"><track kind="captions" srclang="en" label="English" src="/training/vNAAATS-howto-1-FDD.vtt" />Your browser cannot play this video. <a class="underline" rel="external" href="/training/vNAAATS-howto-1-FDD.mp4">Download it</a>.</video>
-      <div class="text-sm opacity-80 mt-2">Tracking, releasing and transferring tags, automatic hand-off to relief, contact me, supervisor request, and changing a flight level, speed or SELCAL. Sample flights, not a live display.</div>
+      <div class="text-sm opacity-80 mt-2">Getting set up, tracking, releasing and transferring tags, the conflict alert, relief, contact me, supervisor request, and changing a flight level, speed or SELCAL, including a mock SELCAL check on HF. Sample flights, not a live display.</div>
     </div>
 
     <ul class="list-disc ml-6 space-y-1 mb-6">
@@ -146,12 +151,12 @@
       <li><b>Track</b> - check or change the <b>level</b>, <b>Mach</b> and <b>SELCAL</b>, then <b>Track aircraft</b> (the button is on the left; the <b>SELCAL test</b> button sits under the SELCAL box). The plugin starts tracking the aircraft in EuroScope and the menu shows the result. If another controller is handing the aircraft to you, <b>Track also accepts that handoff</b>.</li>
       <li><b>Transfer</b> - pick the controller to hand the aircraft to and press Transfer. Only stations from the CPDLC station list are offered. If none are online it says <i>No adjacent ATC - Send to UNICOM</i> (use the UNICOM button in the CPDLC drawer).</li>
       <li><b>Release Tag</b> - releases the aircraft in EuroScope (you are asked to confirm).</li>
-      <li><b>SELCAL</b> - enter or change the 4-character code and use <b>Send</b> to run a SELCAL check in EuroScope, <b>Copy .selcal</b> to paste it yourself, or <b>Save code</b> to store it on the flight. Letters and numbers are allowed (for example ABCD or AB12); a red warning shows for anything else.</li>
+      <li><b>SELCAL</b> - enter or change the 4-character code and use <b>Send</b> to run a SELCAL check in EuroScope, <b>Copy .selcal</b> to paste it yourself, or <b>Save code</b> to store it on the flight. Letters and numbers are allowed (for example ABCD or AB12); a red warning shows for anything else. If another flight on the list has the <b>same SELCAL</b>, both strips, both flight plans and the alerts count warn you (for example <i>SELCAL ABCD is identical to AFR123</i>), and the box warns before you save a code that is already used.</li>
       <li><b>CPDLC</b> - opens the CPDLC drawer for this aircraft if the pilot is connected.</li>
       <li><b>Note</b> - type a short note (up to 15 characters) and press Save note: the EuroScope scratchpad (also in the flight plan panel).</li>
       <li><b>Contact Me</b> - <b>Send</b> runs EuroScope's contact-me command for the aircraft. <b>Copy .contactme</b> copies it.</li>
       <li><b>RCL REQ</b> - the reminder asking the pilot to request oceanic clearance on natTrak (CPDLC clearance is not available). <b>Send</b> types the message into EuroScope for you, <b>Copy</b> copies it, <b>I have sent it - mark with red *</b> puts the red * on the strip and the radar tag, and <b>Remove mark</b> clears it.</li>
-      <li><b>Hide</b> - hides the strip <b>for you only</b>, in this browser, for 12 hours. Nobody else is affected and EuroScope and VATSIM are not touched. Bring it back from the <i>Hidden</i> list or with <i>Add callsign</i>.</li>
+      <li><b>Hide</b> - hides the strip <b>for you only</b>, on this computer, for 12 hours. Nobody else is affected and EuroScope and VATSIM are not touched. Bring it back from the <i>Hidden</i> list or with <i>Add callsign</i>.</li>
       <li><b>Position reports</b> - Concorde, or any flight with <b>Voice reports</b> switched on. See section 11.</li>
       <li><b>Supervisor</b> (red) - write a message to the supervisors, or press <b>No Contact</b> for the standard text, then <b>Copy .wallop</b> and paste it in EuroScope.</li>
     </ul>
@@ -177,7 +182,7 @@
     <div class="p-4 mb-6 border-2 border-blue-10 bg-blue-3">
       <div class="font-bold mb-1">Video: how to use natTrak through the FDD</div>
       <video class="w-full bg-black" controls preload="none" playsinline src="/training/vNAAATS-howto-3-natTrak.mp4"><track kind="captions" srclang="en" label="English" src="/training/vNAAATS-howto-3-natTrak.vtt" />Your browser cannot play this video. <a class="underline" rel="external" href="/training/vNAAATS-howto-3-natTrak.mp4">Download it</a>.</video>
-      <div class="text-sm opacity-80 mt-2">The pending and cleared lists, Prepare in natTrak, RCL processed and Send reclearance. Sample flights, not a live display.</div>
+      <div class="text-sm opacity-80 mt-2">The pending and cleared lists, Auto RCL and RCL REQ, clearance requests by CPDLC, Prepare in natTrak, RCL processed, Send reclearance and Refused. Sample flights, not a live display.</div>
     </div>
 
     <p class="mb-3 opacity-90">Pilots request their oceanic clearance on natTrak. The FDD shows the requests in two boxes under the controls bar:</p>
@@ -220,6 +225,9 @@
       <li><b>New message:</b> a sound plays, the button shows an envelope with the unread count, and the strip flashes until you open it.</li>
       <li><b>Replying:</b> quick buttons <i>unable</i>, <i>standby</i>, <i>roger</i>; the <i>reply...</i> choices (Wilco/Unable, Affirm/Negative, Roger, None) set the response type; or write your own text and press <b>Send</b>.</li>
       <li><b>Standard messages...</b> - the TopSky message list.</li>
+      <li><b>Speed messages:</b> <i>Change speed</i> and <i>Maintain speed</i> have a row of Mach buttons (.76 to .88), plus <i>Maintain present speed</i> and <i>Resume normal speed</i>. A Mach message also sets the Mach on the strip. A climb, descend or maintain level message moves the strip to the new level (and the tag in EuroScope); climbs that depend on a condition (AT, WHEN, AFTER, BEFORE) do not.</li>
+      <li><b>Clearance requests:</b> read the request, then send <b>RCL RECEIVED</b> or the red <b>Refused</b> button, which sends "RCL REFUSED - CONTACT &lt;station&gt; STATION ON VOICE" (you see the text first and can edit it). The Mach is read from any common wording (0.84M, M084, M.84 and so on) and filled into natTrak.</li>
+      <li><b>Relief:</b> when you hand your position to a relief controller, each pilot on CPDLC is told there has been a controller change and to log off and log on to the new station. Once every aircraft has been handed over, you are logged off the CPDLC station automatically; if any handover fails the station stays open for those aircraft.</li>
       <li><b>Transfer</b> - when you hand an aircraft that is on CPDLC to another controller, the pilot is sent <i>CONTACT &lt;station&gt; ON &lt;frequency&gt;</i> and is logged off when they answer WILCO or ROGER.</li>
       <li><b>UNICOM</b> (asks you to confirm) - sends "THERE IS NO FURTHER ATC AVAILABLE. SERVICE TERMINATED. MONITOR ADVISORY ON 122.800", logs the pilot off when they answer WILCO or ROGER, and releases the tag in EuroScope.</li>
     </ul>
@@ -296,12 +304,12 @@
 
     <h2 id="help" class="text-2xl font-bold mb-2">15. Problems and questions</h2>
     <ul class="list-disc ml-6 space-y-2 mb-6">
-      <li><b>The page looks old or a new feature is missing:</b> hard refresh (Ctrl+Shift+R on Windows, Cmd+Shift+R on Mac). The header shows the display and server versions.</li>
+      <li><b>The display looks old or a new feature is missing:</b> close FDD for Windows and open it again, and accept any <b>Update required</b> box. The header shows the display and server versions.</li>
       <li><b>"No data on remote":</b> the server is not answering. Try again in a minute and tell the Gander Oceanic team if it stays.</li>
       <li><b>Track, transfer, SELCAL or contact me does nothing:</b> check you are signed in with a position, EuroScope is connected as that position, and the plugin is loaded. The result (or the reason) is shown at the bottom of the aircraft menu.</li>
       <li><b>Send buttons only copy:</b> <b>autotype=1</b> is missing from vnaaats.cfg or Windows refused to let the plugin type. Use the Copy buttons.</li>
       <li><b>A flight is missing:</b> it may be outside the time window (see <b>Show</b>), hidden by you (see <b>Hidden</b>), or filtered. Use <b>Add callsign</b> to bring it in.</li>
-      <li><b>No sound:</b> browsers only play sound after you have clicked somewhere on the page. Click once, and check <b>Audio</b> is ON in the natTrak box.</li>
+      <li><b>No sound:</b> click once anywhere on the display (sound only starts after a click) and check <b>Audio</b> is ON in the natTrak box.</li>
       <li><b>Changes not saving:</b> you have not chosen a position, or your access needs renewing (close and reopen FDD for Windows and sign in with VATSIM again).</li>
       <li><b>Reporting a bug:</b> include the callsign, what you clicked, what you expected, what happened, the plugin version (first line of vNAAATS.log) and the log file. Report at <a class="underline" href="https://github.com/garythms/vatsim-naaats-v2/issues">GitHub issues</a> or to the Gander Oceanic team.</li>
     </ul>
