@@ -89,7 +89,7 @@
   {/if}
   {#if us && !missing}
     <div class="mb-3 grid grid-cols-2 gap-2 text-sm">
-      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Oceanic hours this month</div><div class="text-xl font-bold">{hrs(us.hoursMonth)}</div><div class="text-xs opacity-75">{us.year ? hrs(us.year.hours) + " so far in " + us.year.since.slice(0, 4) : hrs(us.hoursTotal) + " in total"}</div></div>
+      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Oceanic hours this month</div><div class="text-xl font-bold">{hrs(Math.max(us.hoursMonth, us.year ? us.year.hoursMonth || 0 : 0))}</div><div class="text-xs opacity-75">{us.year ? hrs(us.year.hours) + " so far in " + us.year.since.slice(0, 4) : hrs(us.hoursTotal) + " in total"}</div></div>
       <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Aircraft handled</div><div class="text-xl font-bold">{num(us.aircraftMonth)}</div><div class="text-xs opacity-75">{num(us.aircraftTotal)} in total</div></div>
       <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Telexes sent</div><div class="text-xl font-bold">{num(us.telexesMonth)}</div><div class="text-xs opacity-75">{num(us.telexesTotal)} in total</div></div>
       <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Clearances issued</div><div class="text-xl font-bold">{num(us.clearancesMonth)}</div><div class="text-xs opacity-75">{num(us.clearancesTotal)} in total</div></div>
