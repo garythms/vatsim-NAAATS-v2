@@ -1,9 +1,11 @@
 """Oceanic numbers for each controller, kept against their CID: time on position (per sector), aircraft handled, telexes sent,
 clearances issued and the track they worked most. Counting starts the day this is switched on. A controller sees only their own."""
 import json
+import socket
 import logging
 import threading
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
@@ -97,16 +99,34 @@ class YearHours:
     """A controller's oceanic hours since 1 January, per position, read from VATSIM's own record of every controlling session
     (https://api.vatsim.net/v2/members/{cid}/atc), so it covers time spent without FDD too. The history can be long, so it is read in
     the background (started at sign-in) and kept for a few hours; until it is ready the answer is None."""
-    def __init__(self, url, now=time.time, opener=None):
-        self.url, self.now = (url or "").rstrip("/"), now
+    def __init__(self, url, now=time.time, opener=None, sleep=time.sleep):
+        self.url, self.now, self.sleep = (url or "").rstrip("/"), now, sleep
         self.opener = opener or self._get
         self.cache, self.running, self.lock = {}, set(), threading.Lock()
 
     @staticmethod
     def _get(url):
         req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "vNAAATS"})
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with urllib.request.urlopen(req, timeout=25) as r:
             return json.loads(r.read().decode("utf-8"))
+
+    def _page(self, url):
+        """One page of history. VATSIM answers 429 when asked too fast and sometimes times out: wait (as long as it asks, within reason) and try again."""
+        for attempt in range(4):
+            try:
+                return self.opener(url)
+            except urllib.error.HTTPError as e:
+                if e.code != 429 or attempt == 3:
+                    raise
+                try:
+                    wait = float((e.headers or {}).get("Retry-After") or 0)
+                except (TypeError, ValueError):
+                    wait = 0.0
+                self.sleep(min(max(wait, 2.0 * (attempt + 1)), 30.0))
+            except (TimeoutError, socket.timeout, urllib.error.URLError):
+                if attempt == 3:
+                    raise
+                self.sleep(2.0 * (attempt + 1))
 
     def _load(self, cid):
         year = datetime.fromtimestamp(self.now(), timezone.utc).year
@@ -114,7 +134,9 @@ class YearHours:
         month = datetime.fromtimestamp(self.now(), timezone.utc).strftime("%Y-%m")
         secs, offset, count, pages, msecs = {}, 0, None, 0, 0.0
         while pages < 60 and (count is None or offset < count):
-            d = self.opener("%s?limit=100&offset=%d" % (self.url.replace("{cid}", cid), offset))
+            if pages:
+                self.sleep(0.4)                                 # go gently: a long history is many pages
+            d = self._page("%s?limit=100&offset=%d" % (self.url.replace("{cid}", cid), offset))
             items = d.get("items") or d.get("results") or []      # VATSIM has used both names for the list
             count = int(d.get("count", len(items)))
             for it in items:
