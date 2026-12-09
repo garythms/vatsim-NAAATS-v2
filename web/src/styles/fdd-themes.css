@@ -1,0 +1,66 @@
+/* Dark and Modern display modes for the FDD. Realistic has no rules here: it is the original look. */
+
+/* ---------- Dark ---------- */
+html[data-fdd-theme="dark"] body, html[data-fdd-theme="dark"] .bg-black { background-color: #0a0c10 !important; }
+html[data-fdd-theme="dark"] .bg-blue-0 { background-color: #0a0c10 !important; }
+html[data-fdd-theme="dark"] .bg-blue-1 { background-color: #10131a !important; }
+html[data-fdd-theme="dark"] .bg-blue-2 { background-color: #161a23 !important; }
+html[data-fdd-theme="dark"] .bg-blue-3 { background-color: #1c212c !important; }
+html[data-fdd-theme="dark"] .bg-blue-4 { background-color: #232a37 !important; }
+html[data-fdd-theme="dark"] .bg-blue-5 { background-color: #2a3342 !important; }
+html[data-fdd-theme="dark"] .bg-blue-6 { background-color: #334057 !important; }
+html[data-fdd-theme="dark"] .bg-blue-10, html[data-fdd-theme="dark"] .bg-blue-11 { background-color: #16283f !important; color: #d6e4fb !important; }
+html[data-fdd-theme="dark"] .hover\:bg-blue-10:hover { background-color: #26446b !important; color: #fff !important; }
+html[data-fdd-theme="dark"] .hover\:bg-blue-4:hover, html[data-fdd-theme="dark"] .hover\:bg-blue-2:hover, html[data-fdd-theme="dark"] .hover\:bg-blue-3:hover { background-color: #2f3a4d !important; }
+html[data-fdd-theme="dark"] [class*="border-blue-"] { border-color: #3a4558 !important; }
+html[data-fdd-theme="dark"] .text-blue-10, html[data-fdd-theme="dark"] .text-blue-200 { color: #b9c9e4 !important; }
+html[data-fdd-theme="dark"] .text-black, html[data-fdd-theme="dark"] .hover\:text-black:hover { color: #e6edf8 !important; }
+html[data-fdd-theme="dark"] .bg-yellow-100 { background-color: #2c2810 !important; color: #efe3a0 !important; }
+html[data-fdd-theme="dark"] .bg-orange-400 { background-color: #a4500c !important; color: #fff1e4 !important; }
+html[data-fdd-theme="dark"] .bg-yellow-300, html[data-fdd-theme="dark"] .bg-yellow-200, html[data-fdd-theme="dark"] .hover\:bg-yellow-300:hover { background-color: #3a3314 !important; color: #f1e4a0 !important; }
+html[data-fdd-theme="dark"] .bg-green-300, html[data-fdd-theme="dark"] .bg-green-400, html[data-fdd-theme="dark"] .bg-green-200 { background-color: #17452c !important; color: #c9f5da !important; }
+html[data-fdd-theme="dark"] .bg-grey-500, html[data-fdd-theme="dark"] .bg-gray-400 { background-color: #3a4152 !important; }
+html[data-fdd-theme="dark"] .bg-white { background-color: #1c212c !important; color: #e6edf8 !important; }
+html[data-fdd-theme="dark"] input, html[data-fdd-theme="dark"] select, html[data-fdd-theme="dark"] textarea { background-color: #10131a; color: #e6edf8; border-color: #3a4558; }
+html[data-fdd-theme="dark"] ::-webkit-scrollbar-track:vertical, html[data-fdd-theme="dark"] ::-webkit-scrollbar-track:horizontal { background-color: #10131a; border-color: #0a0c10; }
+html[data-fdd-theme="dark"] ::-webkit-scrollbar-thumb { background-color: #2a3342; border-top-color: #4a5a75; border-left-color: #4a5a75; border-right-color: #0a0c10; border-bottom-color: #0a0c10; }
+
+/* ---------- Modern ---------- */
+html[data-fdd-theme="modern"] body { font-family: "Segoe UI", Inter, system-ui, sans-serif; background-color: #b4bac6 !important; color: #1f2937; }
+html[data-fdd-theme="modern"] .bg-black, html[data-fdd-theme="modern"] .bg-blue-0, html[data-fdd-theme="modern"] .bg-blue-1 { background-color: #b4bac6 !important; color: #1f2937 !important; }
+html[data-fdd-theme="modern"] .bg-blue-2, html[data-fdd-theme="modern"] .bg-blue-3, html[data-fdd-theme="modern"] .bg-white { background-color: #cdd1d9 !important; color: #1f2937 !important; }
+html[data-fdd-theme="modern"] .bg-blue-4, html[data-fdd-theme="modern"] .bg-blue-5 { background-color: #c2c7d1 !important; color: #1f2937 !important; }
+html[data-fdd-theme="modern"] .bg-blue-6 { background-color: #b6bdcb !important; color: #1f2937 !important; }
+html[data-fdd-theme="modern"] .bg-blue-10, html[data-fdd-theme="modern"] .bg-blue-11 { background-color: #d3e1f5 !important; color: #14315c !important; }
+html[data-fdd-theme="modern"] .hover\:bg-blue-10:hover { background-color: #2563eb !important; color: #fff !important; }
+html[data-fdd-theme="modern"] .hover\:bg-blue-4:hover, html[data-fdd-theme="modern"] .hover\:bg-blue-2:hover, html[data-fdd-theme="modern"] .hover\:bg-blue-3:hover { background-color: #bcc3d0 !important; }
+html[data-fdd-theme="modern"] [class*="border-blue-"] { border-color: #9aa2b2 !important; }
+html[data-fdd-theme="modern"] .text-white, html[data-fdd-theme="modern"] .text-blue-10, html[data-fdd-theme="modern"] .text-blue-200 { color: #1f2937 !important; }
+html[data-fdd-theme="modern"] .text-yellow-300 { color: #92400e !important; }
+html[data-fdd-theme="modern"] .text-green-300 { color: #15803d !important; }
+html[data-fdd-theme="modern"] .text-red-300, html[data-fdd-theme="modern"] .text-red-400 { color: #b91c1c !important; }
+html[data-fdd-theme="modern"] .text-black, html[data-fdd-theme="modern"] .hover\:text-black:hover { color: #1f2937 !important; }
+html[data-fdd-theme="modern"] .bg-yellow-100 { background-color: #f6ecc6 !important; color: #78350f !important; }
+html[data-fdd-theme="modern"] .bg-yellow-300, html[data-fdd-theme="modern"] .bg-yellow-200 { background-color: #f3e6b8 !important; color: #78350f !important; }
+html[data-fdd-theme="modern"] .bg-green-300, html[data-fdd-theme="modern"] .bg-green-400, html[data-fdd-theme="modern"] .bg-green-200 { background-color: #cfe9d6 !important; color: #14532d !important; }
+html[data-fdd-theme="modern"] .bg-red-600, html[data-fdd-theme="modern"] .bg-red-700 { color: #fff !important; }
+html[data-fdd-theme="modern"] button, html[data-fdd-theme="modern"] input, html[data-fdd-theme="modern"] select, html[data-fdd-theme="modern"] textarea { border-radius: 8px; }
+html[data-fdd-theme="modern"] input, html[data-fdd-theme="modern"] select, html[data-fdd-theme="modern"] textarea { background-color: #dfe2e8; color: #1f2937; border-color: #9aa2b2; }
+html[data-fdd-theme="modern"] [class*="border-blue-"], html[data-fdd-theme="modern"] .rounded-box { border-radius: 8px; }
+html[data-fdd-theme="modern"] ::-webkit-scrollbar-track:vertical, html[data-fdd-theme="modern"] ::-webkit-scrollbar-track:horizontal { background-color: #b4bac6; border-color: #b4bac6; }
+html[data-fdd-theme="modern"] ::-webkit-scrollbar-thumb { background-color: #98a6bd; border-color: #b4bac6; border-radius: 8px; }
+
+html[data-fdd-theme="modern"] input.bg-red-600, html[data-fdd-theme="modern"] input.bg-red-700 { background-color: #dc2626 !important; color: #fff !important; }
+html[data-fdd-theme="modern"] input.bg-green-300, html[data-fdd-theme="modern"] input.bg-green-400 { background-color: #86efac !important; color: #14532d !important; }
+
+/* ---------- Colour-blind safe: the Realistic layout, with no meaning carried by red against green alone ---------- */
+html[data-fdd-theme="cvd"] .text-green-300, html[data-fdd-theme="cvd"] .text-green-400 { color: #56b4e9 !important; }
+html[data-fdd-theme="cvd"] .bg-green-200, html[data-fdd-theme="cvd"] .bg-green-300, html[data-fdd-theme="cvd"] .bg-green-400 { background-color: #56b4e9 !important; color: #0c1827 !important; }
+html[data-fdd-theme="cvd"] .bg-green-600, html[data-fdd-theme="cvd"] .bg-green-700, html[data-fdd-theme="cvd"] .hover\:bg-green-600:hover { background-color: #0072b2 !important; color: #fff !important; }
+html[data-fdd-theme="cvd"] .border-green-300, html[data-fdd-theme="cvd"] .border-green-400 { border-color: #56b4e9 !important; }
+html[data-fdd-theme="cvd"] .text-red-200, html[data-fdd-theme="cvd"] .text-red-300, html[data-fdd-theme="cvd"] .text-red-400 { color: #ffb074 !important; }
+html[data-fdd-theme="cvd"] .bg-red-400, html[data-fdd-theme="cvd"] .bg-red-500, html[data-fdd-theme="cvd"] .bg-red-600, html[data-fdd-theme="cvd"] .bg-red-700, html[data-fdd-theme="cvd"] .hover\:bg-red-600:hover, html[data-fdd-theme="cvd"] .hover\:bg-red-700:hover { background-color: #d55e00 !important; color: #fff !important; }
+html[data-fdd-theme="cvd"] .bg-red-900 { background-color: #7a3300 !important; color: #fff !important; }
+html[data-fdd-theme="cvd"] .border-red-300, html[data-fdd-theme="cvd"] .border-red-400, html[data-fdd-theme="cvd"] .border-red-500 { border-color: #ffb074 !important; }
+/* status dots: round means on, square means off or a fault */
+html[data-fdd-theme="cvd"] .rounded-full.bg-red-400, html[data-fdd-theme="cvd"] .rounded-full.bg-red-500, html[data-fdd-theme="cvd"] .rounded-full.bg-red-600 { border-radius: 0 !important; }
