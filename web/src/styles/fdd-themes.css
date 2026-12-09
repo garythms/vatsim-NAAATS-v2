@@ -26,29 +26,32 @@ html[data-fdd-theme="dark"] ::-webkit-scrollbar-track:vertical, html[data-fdd-th
 html[data-fdd-theme="dark"] ::-webkit-scrollbar-thumb { background-color: #2a3342; border-top-color: #4a5a75; border-left-color: #4a5a75; border-right-color: #0a0c10; border-bottom-color: #0a0c10; }
 
 /* ---------- Modern ---------- */
-html[data-fdd-theme="modern"] body { font-family: "Segoe UI", Inter, system-ui, sans-serif; background-color: #eef1f6 !important; color: #1f2937; }
-html[data-fdd-theme="modern"] .bg-black, html[data-fdd-theme="modern"] .bg-blue-0, html[data-fdd-theme="modern"] .bg-blue-1 { background-color: #eef1f6 !important; color: #1f2937 !important; }
-html[data-fdd-theme="modern"] .bg-blue-2, html[data-fdd-theme="modern"] .bg-blue-3, html[data-fdd-theme="modern"] .bg-white { background-color: #ffffff !important; color: #1f2937 !important; }
-html[data-fdd-theme="modern"] .bg-blue-4, html[data-fdd-theme="modern"] .bg-blue-5 { background-color: #f4f6fa !important; color: #1f2937 !important; }
-html[data-fdd-theme="modern"] .bg-blue-6 { background-color: #dbe4f3 !important; color: #1f2937 !important; }
-html[data-fdd-theme="modern"] .bg-blue-10, html[data-fdd-theme="modern"] .bg-blue-11 { background-color: #e3edfb !important; color: #14315c !important; }
+html[data-fdd-theme="modern"] body { font-family: "Segoe UI", Inter, system-ui, sans-serif; background-color: #dde3ec !important; color: #1f2937; }
+html[data-fdd-theme="modern"] .bg-black, html[data-fdd-theme="modern"] .bg-blue-0, html[data-fdd-theme="modern"] .bg-blue-1 { background-color: #dde3ec !important; color: #1f2937 !important; }
+html[data-fdd-theme="modern"] .bg-blue-2, html[data-fdd-theme="modern"] .bg-blue-3, html[data-fdd-theme="modern"] .bg-white { background-color: #eceff5 !important; color: #1f2937 !important; }
+html[data-fdd-theme="modern"] .bg-blue-4, html[data-fdd-theme="modern"] .bg-blue-5 { background-color: #e4e9f1 !important; color: #1f2937 !important; }
+html[data-fdd-theme="modern"] .bg-blue-6 { background-color: #cdd8ea !important; color: #1f2937 !important; }
+html[data-fdd-theme="modern"] .bg-blue-10, html[data-fdd-theme="modern"] .bg-blue-11 { background-color: #d3e1f5 !important; color: #14315c !important; }
 html[data-fdd-theme="modern"] .hover\:bg-blue-10:hover { background-color: #2563eb !important; color: #fff !important; }
-html[data-fdd-theme="modern"] .hover\:bg-blue-4:hover, html[data-fdd-theme="modern"] .hover\:bg-blue-2:hover, html[data-fdd-theme="modern"] .hover\:bg-blue-3:hover { background-color: #e8eef9 !important; }
-html[data-fdd-theme="modern"] [class*="border-blue-"] { border-color: #d5dbe5 !important; }
+html[data-fdd-theme="modern"] .hover\:bg-blue-4:hover, html[data-fdd-theme="modern"] .hover\:bg-blue-2:hover, html[data-fdd-theme="modern"] .hover\:bg-blue-3:hover { background-color: #d6dfee !important; }
+html[data-fdd-theme="modern"] [class*="border-blue-"] { border-color: #b9c3d3 !important; }
 html[data-fdd-theme="modern"] .text-white, html[data-fdd-theme="modern"] .text-blue-10, html[data-fdd-theme="modern"] .text-blue-200 { color: #1f2937 !important; }
 html[data-fdd-theme="modern"] .text-yellow-300 { color: #92400e !important; }
 html[data-fdd-theme="modern"] .text-green-300 { color: #15803d !important; }
 html[data-fdd-theme="modern"] .text-red-300, html[data-fdd-theme="modern"] .text-red-400 { color: #b91c1c !important; }
 html[data-fdd-theme="modern"] .text-black, html[data-fdd-theme="modern"] .hover\:text-black:hover { color: #1f2937 !important; }
-html[data-fdd-theme="modern"] .bg-yellow-100 { background-color: #fffbeb !important; color: #78350f !important; }
-html[data-fdd-theme="modern"] .bg-yellow-300, html[data-fdd-theme="modern"] .bg-yellow-200 { background-color: #fef3c7 !important; color: #78350f !important; }
-html[data-fdd-theme="modern"] .bg-green-300, html[data-fdd-theme="modern"] .bg-green-400, html[data-fdd-theme="modern"] .bg-green-200 { background-color: #dcfce7 !important; color: #14532d !important; }
+html[data-fdd-theme="modern"] .bg-yellow-100 { background-color: #f6ecc6 !important; color: #78350f !important; }
+html[data-fdd-theme="modern"] .bg-yellow-300, html[data-fdd-theme="modern"] .bg-yellow-200 { background-color: #f3e6b8 !important; color: #78350f !important; }
+html[data-fdd-theme="modern"] .bg-green-300, html[data-fdd-theme="modern"] .bg-green-400, html[data-fdd-theme="modern"] .bg-green-200 { background-color: #cfe9d6 !important; color: #14532d !important; }
 html[data-fdd-theme="modern"] .bg-red-600, html[data-fdd-theme="modern"] .bg-red-700 { color: #fff !important; }
 html[data-fdd-theme="modern"] button, html[data-fdd-theme="modern"] input, html[data-fdd-theme="modern"] select, html[data-fdd-theme="modern"] textarea { border-radius: 8px; }
-html[data-fdd-theme="modern"] input, html[data-fdd-theme="modern"] select, html[data-fdd-theme="modern"] textarea { background-color: #fff; color: #1f2937; border-color: #cbd5e1; }
+html[data-fdd-theme="modern"] input, html[data-fdd-theme="modern"] select, html[data-fdd-theme="modern"] textarea { background-color: #f3f5f9; color: #1f2937; border-color: #b3bfd1; }
 html[data-fdd-theme="modern"] [class*="border-blue-"], html[data-fdd-theme="modern"] .rounded-box { border-radius: 8px; }
-html[data-fdd-theme="modern"] ::-webkit-scrollbar-track:vertical, html[data-fdd-theme="modern"] ::-webkit-scrollbar-track:horizontal { background-color: #eef1f6; border-color: #eef1f6; }
-html[data-fdd-theme="modern"] ::-webkit-scrollbar-thumb { background-color: #b6c2d6; border-color: #eef1f6; border-radius: 8px; }
+html[data-fdd-theme="modern"] ::-webkit-scrollbar-track:vertical, html[data-fdd-theme="modern"] ::-webkit-scrollbar-track:horizontal { background-color: #dde3ec; border-color: #dde3ec; }
+html[data-fdd-theme="modern"] ::-webkit-scrollbar-thumb { background-color: #98a6bd; border-color: #dde3ec; border-radius: 8px; }
+
+html[data-fdd-theme="modern"] input.bg-red-600, html[data-fdd-theme="modern"] input.bg-red-700 { background-color: #dc2626 !important; color: #fff !important; }
+html[data-fdd-theme="modern"] input.bg-green-300, html[data-fdd-theme="modern"] input.bg-green-400 { background-color: #86efac !important; color: #14532d !important; }
 
 /* ---------- Colour-blind safe: the Realistic layout, with no meaning carried by red against green alone ---------- */
 html[data-fdd-theme="cvd"] .text-green-300, html[data-fdd-theme="cvd"] .text-green-400 { color: #56b4e9 !important; }
