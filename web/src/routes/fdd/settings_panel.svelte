@@ -5,6 +5,7 @@
   import * as app from "../../typescript/fdd/app";
   import { whatsNewOpen } from "../../typescript/fdd/whatsnew";
   import SelcalOceanic from "./selcal_oceanic.svelte";
+  import { mode, modes, setMode } from "../../typescript/fdd/theme";
   import { presenceOn, setPresenceOn } from "../../typescript/fdd/presence";
   // @ts-ignore (plain JavaScript, vendored)
   import qrcode from "../../typescript/vendor/qrcode-generator.js";
@@ -139,6 +140,15 @@
           {/if}
         </div>
       {/if}
+      <div class="mx-3 mb-3 p-2 border border-blue-6 bg-blue-3 text-sm">
+        <div class="font-bold">Display mode</div>
+        <div class="flex flex-row gap-2 mt-1">
+          {#each modes as m}
+            <button class="px-3 py-1 border border-blue-10 {$mode === m.v ? 'bg-blue-10 text-black font-bold' : 'bg-blue-2 hover:bg-blue-4'}" aria-pressed={$mode === m.v} on:click={() => setMode(m.v)}>{m.t}</button>
+          {/each}
+        </div>
+        <div class="text-xs opacity-80 mt-1">{modes.find((m) => m.v === $mode)?.help} Saved on this computer only.</div>
+      </div>
       <SelcalOceanic />
       {#if app.inApp()}
         <div class="mx-3 mb-3 p-2 border border-blue-6 bg-blue-3 text-sm">
