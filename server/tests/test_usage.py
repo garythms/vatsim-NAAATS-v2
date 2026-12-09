@@ -112,3 +112,10 @@ class AuthTimeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_year_hours_reads_sessions_nested_under_connection_id():
+    import time
+    real = {"items": [{"connection_id": {"callsign": "CZQX_FSS", "start": "2026-12-02T10:00:00Z", "end": "2026-12-02T11:30:00Z"}, "aircrafttracked": 29}], "count": 1}
+    y = usage_mod.YearHours("x{cid}", now=lambda: time.mktime((2026, 12, 9, 0, 0, 0, 0, 0, 0)), opener=lambda u: real, sleep=lambda s: None)
+    assert y._load("1")["hours"] == 1.5

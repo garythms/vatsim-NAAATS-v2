@@ -140,8 +140,9 @@ class YearHours:
             items = d.get("items") or d.get("results") or []      # VATSIM has used both names for the list
             count = int(d.get("count", len(items)))
             for it in items:
-                pos = position_of(it.get("callsign"))
-                st, en = str(it.get("start") or ""), str(it.get("end") or "")
+                c = it.get("connection_id") if isinstance(it.get("connection_id"), dict) else it   # VATSIM nests the session under connection_id
+                pos = position_of(c.get("callsign") or it.get("callsign"))
+                st, en = str(c.get("start") or it.get("start") or ""), str(c.get("end") or it.get("end") or "")
                 if not pos or st[:10] < since:
                     continue
                 try:
