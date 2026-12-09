@@ -1,113 +1,122 @@
 WEBVTT
 
-00:00:01.062 --> 00:00:07.814
-Welcome to vNAAATS. This is FDD for Windows, the one fits all program for oceanic control.
+00:00:04.700 --> 00:00:10.503
+Welcome to vNAAATS. This is FDD for Windows, the One Fits All Program for oceanic control.
 
-00:00:09.222 --> 00:00:18.470
-Controlling Oceanic means juggling a lot of tools. EuroScope, the flight data display. natTrak, CPDLC, controller calls and your audio client.
+00:00:10.953 --> 00:00:17.081
+Controlling oceanic means juggling a lot of tools. EuroScope, the flight data display, natTrak, CPDLC,
 
-00:00:19.078 --> 00:00:23.494
-D.D. for Windows brings them all together so you can control from one place.
+00:00:17.081 --> 00:00:24.051
+controller calls and your audio client. FDD for Windows brings them all together, so you can control from one place.
 
-00:00:24.262 --> 00:00:26.598
-This is the flight data display in its own window.
+00:00:25.351 --> 00:00:31.680
+This is the flight data display in its own window. Every flight heading for the oceanic area is on your strips,
 
-00:00:26.918 --> 00:00:31.142
-Every flight heading for the oceanic area is on your strips, grouped by track.
+00:00:31.680 --> 00:00:34.759
+grouped by track. Each Tango route has its own bridge.
 
-00:00:31.462 --> 00:00:33.158
-each tango route as its own bridge.
+00:00:35.209 --> 00:00:38.602
+The alerts button takes you straight to any flight with a warning,
 
-00:00:33.702 --> 00:00:36.614
-The alerts button takes you straight to any flight with a warning.
+00:00:38.602 --> 00:00:42.868
+and the aircraft menu has everything from tracking and transfers to a SELCAL check.
 
-00:00:36.902 --> 00:00:41.350
-and the aircraft menu has everything from tracking and transfers to a cell-cal check.
+00:00:44.368 --> 00:00:50.424
+natTrak, the VATSIM Oceanic Clearance System, is built in. Pending and cleared lists show what needs your action,
 
-00:00:42.758 --> 00:00:46.086
-natTrak, the VATSIM Oceanic Clearance System is built in.
+00:00:50.424 --> 00:00:55.355
+and natTrak opens in its own window that keeps your sign in, so you never leave the display.
 
-00:00:46.438 --> 00:00:53.926
-Pending and cleared lists show what needs your action, and natTrak opens in its own window that keeps your sign in, so you never leave the display.
+00:00:56.855 --> 00:01:06.743
+Your other tools sit along the top. The VACS button shows calls from other controllers. The audio chip shows who spoke last on your frequency. And CPDLC opens the telex window,
 
-00:00:55.398 --> 00:00:57.030
-Your other tools sit along the top.
+00:01:06.743 --> 00:01:11.575
+with clearance requests and level messages, which you can pop out onto another screen.
 
-00:00:57.350 --> 00:01:05.958
-The VACS button shows calls from other controllers. The audio chip shows who spoke last on your frequency. And CPDLC opens the data link window.
+00:01:13.075 --> 00:01:19.460
+Beside it sits EuroScope. Pick an aircraft in EuroScope and it is highlighted in the display. Commands such as track,
 
-00:01:06.342 --> 00:01:14.694
-clearance requests and level messages, which you can pop out onto another screen. One more thing we highly recommend using TrackAudio.
+00:01:19.460 --> 00:01:22.461
+release and transfer go from the display to the plugin.
 
-00:01:15.014 --> 00:01:22.438
-you needed to get the full features of the vNAAATS flight data display, like who spoke last and the highlight on the aircraft that is transmitting.
+00:01:23.761 --> 00:01:28.860
+On Windows the app does much more. It starts EuroScope, VACS and your audio client for you.
 
-00:01:23.750 --> 00:01:29.062
-Beside it sits EuroScope. Pick an aircraft in EuroScope and it is highlighted in the display.
+00:01:29.310 --> 00:01:31.211
+It keeps the plugin, the sector pack,
 
-00:01:29.414 --> 00:01:33.574
-commands such as track, release and transfer go from the display to the plugin.
+00:01:31.211 --> 00:01:35.219
+the airline list and the font up to date, and asks before it changes anything.
 
-00:01:35.238 --> 00:01:39.046
-Play also works in a browser, and that is still the right choice on an iPad.
+00:01:35.669 --> 00:01:41.852
+It sets up the plugin's access in vnaaats.cfg for you, and brings that file up to date each time you open it,
 
-00:01:39.494 --> 00:01:41.286
-but on Windows the app does much more.
+00:01:41.852 --> 00:01:47.979
+keeping your own values. If a program is already running it leaves it alone, so you never get a second copy.
 
-00:01:41.606 --> 00:01:51.846
-It starts EuroScope, VACS in your audio client for you. It keeps the plugin up to date and asks before it changes anything. It saves your key into the vnayats.cfg file.
+00:01:48.429 --> 00:01:54.992
+It has its own window and it updates itself. The display no longer works in a web browser. For a tablet or iPad,
 
-00:01:52.102 --> 00:01:54.502
-and brings that file up to date each time you open it.
+00:01:54.992 --> 00:01:57.687
+use Tablet or iPad mode in the app's Settings.
 
-00:01:54.950 --> 00:01:56.134
-your own values.
+00:01:58.987 --> 00:02:03.536
+Getting started takes a few minutes. Download FDD for Windows at vnaaats.com
 
-00:01:56.454 --> 00:02:00.198
-The program is already running, it leaves it alone so you never get a second copy.
+00:02:03.536 --> 00:02:07.606
+slash download and install it. You do not need administrator rights.
 
-00:02:00.742 --> 00:02:04.262
-And you can paste your key just as it is, even with key equals in front.
+00:02:08.056 --> 00:02:13.719
+The installer is not code signed yet. So if Windows SmartScreen says Windows protected your PC,
 
-00:02:04.518 --> 00:02:06.758
-It has its own window and it updates itself.
+00:02:13.719 --> 00:02:17.891
+choose More info, then Run anyway. The code signing page explains why.
 
-00:02:07.750 --> 00:02:17.702
-Getting started takes a few minutes. First, get your free API key at vnayats.com/get-key. Then download and install FDD for Windows and do the one-time setup.
+00:02:19.191 --> 00:02:22.817
+The first time you open the app, it walks you through a one-time setup.
 
-00:02:18.054 --> 00:02:23.046
-When you start the app it says, "Awaiting an active VATSIM connection." Connect in EuroScope.
+00:02:23.267 --> 00:02:27.135
+Choose your EuroScope folder. The app checks the plugin, the sector pack,
 
-00:02:23.334 --> 00:02:26.630
-Within a few seconds the display opens on your position by itself.
+00:02:27.135 --> 00:02:31.161
+the airline list and the font, and installs or updates them when you say so.
 
-00:02:27.750 --> 00:02:33.510
-Here is how the install goes. Download the installer from vnaaats.com/windows and run it.
+00:02:31.611 --> 00:02:36.539
+Sign in with VATSIM, which sets up the plugin's access for you. Then point the app at EuroScope,
 
-00:02:33.830 --> 00:02:41.990
-You do not need administrator rights. The installer is not code signed yet. So if Windows Smart Screen says Windows protected your PC, just choose more info.
+00:02:36.539 --> 00:02:41.467
+and tick the programs you want it to open for you. After that, it opens straight to the display.
 
-00:02:43.430 --> 00:02:45.318
-The code signing page explains why.
+00:02:42.767 --> 00:02:51.417
+For oceanic, everyone must use TrackAudio for Oceanic. It is the TrackAudio that also sends SELCAL tones on your frequency. It is in the setup screen,
 
-00:02:46.662 --> 00:02:58.310
-The first time you open the app, it walks you through a one-time setup. Choose your EuroScope folder, check the plugin, paste your key, and tick the programs you want it to open for you. After that, it opens straight to the display.
+00:02:51.417 --> 00:02:53.263
+and the app installs it for you.
 
-00:02:59.846 --> 00:03:02.662
-FDD for Windows also looks after its own updates.
+00:02:54.563 --> 00:02:58.935
+FDD for Windows also looks after its own updates. When the app, the plugin,
 
-00:03:03.046 --> 00:03:11.430
-FDD updates by itself, and when the app, the EuroScope plugin, the airline list, or the font needs updating, it prompts you and asks before it changes anything.
+00:02:58.935 --> 00:03:03.075
+the sector pack or TrackAudio for Oceanic needs updating, it tells you.
 
-00:03:11.782 --> 00:03:16.294
-Close your O-scope first then press update now. Your key is never touched.
+00:03:03.525 --> 00:03:04.873
+It says Update required,
 
-00:03:17.190 --> 00:03:23.430
-The key is personal, so keep it private. The display only opens while you are connected to VATSIM on an oceanic position.
+00:03:04.873 --> 00:03:09.648
+you cannot use vNAAATS on this version. Close EuroScope first, then press Update now.
 
-00:03:23.878 --> 00:03:26.086
-Remember, we highly recommend TrackAudio.
+00:03:11.348 --> 00:03:18.649
+Each time you start the app it checks everything, and asks if you are ready to open EuroScope and your other programs. Then it says,
 
-00:03:26.342 --> 00:03:32.957
-Download FDD for Windows at vnayats.com/windows. One program, everything in one place.
+00:03:18.649 --> 00:03:25.620
+Awaiting an active VATSIM connection. Connect in EuroScope. Within a few seconds the display opens on your position by itself.
+
+00:03:26.070 --> 00:03:31.595
+The display only opens while you are connected to VATSIM on an oceanic position. Remember,
+
+00:03:31.595 --> 00:03:34.112
+everyone must use TrackAudio for Oceanic.
+
+00:03:35.412 --> 00:03:41.578
+Download FDD for Windows at vnaaats.com slash download. One program, everything in one place.
 

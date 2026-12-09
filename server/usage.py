@@ -111,27 +111,37 @@ class YearHours:
     def _load(self, cid):
         year = datetime.fromtimestamp(self.now(), timezone.utc).year
         since = "%d-01-01" % year
-        secs, offset, count, pages = {}, 0, None, 0
+        month = datetime.fromtimestamp(self.now(), timezone.utc).strftime("%Y-%m")
+        secs, offset, count, pages, msecs = {}, 0, None, 0, 0.0
         while pages < 60 and (count is None or offset < count):
             d = self.opener("%s?limit=100&offset=%d" % (self.url.replace("{cid}", cid), offset))
-            items = d.get("items") or []
+            items = d.get("items") or d.get("results") or []      # VATSIM has used both names for the list
             count = int(d.get("count", len(items)))
             for it in items:
                 pos = position_of(it.get("callsign"))
                 st, en = str(it.get("start") or ""), str(it.get("end") or "")
-                if not pos or st[:10] < since or not en:
+                if not pos or st[:10] < since:
                     continue
                 try:
-                    a = datetime.fromisoformat(st.replace("Z", "+00:00")); b = datetime.fromisoformat(en.replace("Z", "+00:00"))
-                except ValueError:
+                    if it.get("minutes_on_callsign") not in (None, ""):      # VATSIM's own figure for the session, when it gives one
+                        sec = float(it["minutes_on_callsign"]) * 60.0
+                    elif en:
+                        a = datetime.fromisoformat(st.replace("Z", "+00:00")); b = datetime.fromisoformat(en.replace("Z", "+00:00"))
+                        sec = (b - a).total_seconds()
+                    else:
+                        continue
+                except (ValueError, TypeError):
                     continue
-                secs[pos] = secs.get(pos, 0) + max(0.0, (b - a).total_seconds())
+                sec = max(0.0, sec)
+                secs[pos] = secs.get(pos, 0) + sec
+                if st[:7] == month:
+                    msecs += sec
             pages += 1
             offset += len(items)                                # follow what the server really sent, whatever its page size
             if not items:
                 break
         top = sorted(secs.items(), key=lambda kv: -kv[1])
-        return {"since": since, "hours": round(sum(secs.values()) / 3600.0, 1),
+        return {"since": since, "hours": round(sum(secs.values()) / 3600.0, 1), "hoursMonth": round(msecs / 3600.0, 1),
                 "positions": [{"position": k, "hours": round(v / 3600.0, 1)} for k, v in top[:6] if v >= 180]}
 
     def _work(self, cid):
