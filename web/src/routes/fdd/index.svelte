@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "../../typescript/fdd/theme";
   import FDD from "./fdd.svelte";
   import FlightPlan from "./flight_plan.svelte";
   import Tracks from "./tracks.svelte";

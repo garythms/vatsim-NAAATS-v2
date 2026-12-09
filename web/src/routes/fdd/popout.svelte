@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "../../typescript/fdd/theme";
   import { onMount } from "svelte";
   import CpdlcPanel from "./cpdlc_panel.svelte";
   import AudioChip from "./audio_chip.svelte";
