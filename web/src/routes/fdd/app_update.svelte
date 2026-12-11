@@ -16,7 +16,7 @@
     try {
       const st = await app.status();
       if (st.sector_up_to_date === false) n.push({ id: "sector", title: "Sector pack", detail: "A newer sector pack" + (st.sector_name ? " (" + st.sector_name + ")" : "") + " is required. EuroScope must be closed." });
-      if (st.dll_found && st.up_to_date === false) n.push({ id: "plugin", title: "vNAAATS plugin", detail: "Version " + (st.latest_version ?? "newer") + " is required. EuroScope must be closed." });
+      if (st.dll_found && st.up_to_date === false) n.push({ id: "plugin", title: "vNAAATS plugin", detail: "Version " + (st.latest_version ?? "newer") + " is required" + ((st.stale_copies ?? 0) > 1 ? ", and " + st.stale_copies + " old copies of the plugin were found; all of them are replaced" : "") + ". EuroScope must be closed." });
     } catch (e) { /* cannot check: not blocked */ }
     try {
       const o = await app.oceanicStatus();

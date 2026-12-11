@@ -6,7 +6,7 @@
 export type AppStatus = {
   app_version: string; root: string | null; euroscope: string | null; vacs: string | null; afv: string | null; trackaudio: string | null;
   dll_found: boolean; dll_path: string | null; dll_sha: string | null;
-  latest_version: string | null; latest_sha: string | null; up_to_date: boolean | null;
+  dll_copies?: number; stale_copies?: number; latest_version: string | null; latest_sha: string | null; up_to_date: boolean | null;
   airlines_found: boolean; airlines_up_to_date: boolean | null; font_found?: boolean;
   cfg_exists: boolean; cfg_has_key: boolean; cfg_contact_key?: number | null; error: string | null;
   euroscope_running?: boolean; sector_name?: string | null; sector_up_to_date?: boolean | null; key_status?: string | null; key_expires?: number | null;

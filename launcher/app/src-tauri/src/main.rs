@@ -106,6 +106,8 @@ struct Status {
     dll_found: bool,
     dll_path: Option<String>,
     dll_sha: Option<String>,
+    dll_copies: usize,                  // every VatsimNAAATS.dll found (in the pack folder and named by a EuroScope profile)
+    stale_copies: usize,                // how many of them are not the current plugin
     latest_version: Option<String>,
     latest_sha: Option<String>,
     up_to_date: Option<bool>,
@@ -137,6 +139,8 @@ async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, 
         dll_found: false,
         dll_path: None,
         dll_sha: None,
+        dll_copies: 0,
+        stale_copies: 0,
         latest_version: None,
         latest_sha: None,
         up_to_date: None,
@@ -192,8 +196,14 @@ async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, 
         Ok(v) => {
             st.latest_version = v["version"].as_str().map(String::from);
             st.latest_sha = v["sha256"].as_str().map(String::from);
-            if let (Some(a), Some(b)) = (&st.dll_sha, &st.latest_sha) {
-                st.up_to_date = Some(a.eq_ignore_ascii_case(b));
+            if let Some(b) = &st.latest_sha {
+                // every copy EuroScope could load must be the current one, not just the first one found
+                let copies = vnaaats_core::all_plugin_copies(Path::new(&root), 6);
+                st.dll_copies = copies.len();
+                st.stale_copies = copies.iter().filter(|c| std::fs::read(c).map(|bytes| !vnaaats_core::sha256_hex(&bytes).eq_ignore_ascii_case(b)).unwrap_or(true)).count();
+                if st.dll_found {
+                    st.up_to_date = Some(st.stale_copies == 0);
+                }
             }
             if let Some(want) = v["airlinesSha256"].as_str() {
                 st.airlines_up_to_date = Some(airlines_local.as_deref().map(|h| h.eq_ignore_ascii_case(want)).unwrap_or(false));
@@ -243,14 +253,27 @@ async fn update_plugin(window: WebviewWindow, app: tauri::AppHandle) -> Result<S
         }
     }
     let sha = info["sha256"].as_str().ok_or("the server did not say which plugin is the latest")?.to_string();
-    let current = std::fs::read(&dll).ok().map(|b| vnaaats_core::sha256_hex(&b));
-    if current.as_deref().map(|h| !h.eq_ignore_ascii_case(&sha)).unwrap_or(true) {
+    // Every copy EuroScope could load is replaced, wherever it is (a hand install can leave a second copy that EuroScope loads instead).
+    let mut copies = vnaaats_core::all_plugin_copies(Path::new(&root), 6);
+    if !copies.contains(&dll) { copies.push(dll.clone()); }
+    let stale: Vec<PathBuf> = copies.iter().filter(|c| std::fs::read(c).ok().map(|b| !vnaaats_core::sha256_hex(&b).eq_ignore_ascii_case(&sha)).unwrap_or(true)).cloned().collect();
+    if !stale.is_empty() {
         if euroscope_running(&load(&app)) {
             return Err("close EuroScope first - it has the plugin open - then update again".into());
         }
         let bytes = http_get("/plugin/VatsimNAAATS.dll", 20 * 1024 * 1024)?;
-        vnaaats_core::replace_dll(&dll, &bytes, &sha)?;
-        done.push(format!("plugin {}", info["version"].as_str().unwrap_or("")));
+        for c in &stale { vnaaats_core::replace_dll(c, &bytes, &sha)?; }
+        done.push(format!("plugin {}{}", info["version"].as_str().unwrap_or(""), if stale.len() > 1 { format!(" (replaced {} copies)", stale.len()) } else { String::new() }));
+    }
+    // the other copies get the same companions as the main one: airline list and font, and the config if they have none
+    for c in copies.iter().filter(|c| **c != dll) {
+        let Some(d2) = c.parent() else { continue };
+        for f in ["ICAO_Airlines.txt", "vNAAATS.ttf"] {
+            let _ = std::fs::copy(dir.join(f), d2.join(f));
+        }
+        if !d2.join("vnaaats.cfg").exists() && dir.join("vnaaats.cfg").is_file() {
+            let _ = std::fs::copy(dir.join("vnaaats.cfg"), d2.join("vnaaats.cfg"));
+        }
     }
     Ok(if done.is_empty() { "already up to date".to_string() } else { done.join(" and ") })
 }
