@@ -28,7 +28,7 @@ This is version 2, revived from Andrew Ogden's original vNAAATS with his permiss
 - How-to videos and training: https://vnaaats.com/training and https://vnaaats.com/videos
 - Manual: https://vnaaats.com/manual
 
-**Updating the plugin by hand:** close EuroScope and replace **only** `VatsimNAAATS.dll` (keep your `vnaaats.cfg`). The FDD for Windows app does this for you.
+**Installing and updating:** only through the FDD for Windows app. Installing the plugin by hand is not supported.
 
 ## Releases
 - `VatsimNAAATS.dll` is the plugin; `VatsimNAAATS-plugin.zip` holds the plugin, readme, example config and radar screen file.

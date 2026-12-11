@@ -3,31 +3,11 @@
   import * as site from "../typescript/site";
 
   const repo = "garythms/vatsim-NAAATS-v2";
-  let version: string = "";
-  let published: string = "";
-  let zipUrl: string = "https://github.com/" + repo + "/releases/tag/latest-build";
-  let direct: boolean = false;
-  let dllUrl: string = "";
-  let note: string = "";
   const installer = "/get/fdd-windows";
 
-  onMount(async () => {
+  onMount(() => {
     site.setTitle("Download FDD for Windows");
     document.body.style.opacity = "100%";
-    try {
-      const v = await fetch("https://raw.githubusercontent.com/" + repo + "/server-and-squawk/pluginversion.txt");
-      if (v.ok) version = (await v.text()).trim();
-    } catch (e) { /* the page still works without it */ }
-    try {
-      const r = await fetch("https://api.github.com/repos/" + repo + "/releases/tags/latest-build");
-      if (r.ok) {
-        const rel = await r.json();
-        const a = (rel.assets ?? []).find((x: any) => x.name.endsWith(".zip"));
-        const d = (rel.assets ?? []).find((x: any) => x.name.endsWith(".dll"));
-        if (d) dllUrl = d.browser_download_url;
-        if (a) { zipUrl = a.browser_download_url; direct = true; published = new Date(a.updated_at).toUTCString(); }
-      }
-    } catch (e) { note = "Could not check GitHub just now; the button opens the download page instead."; }
   });
 </script>
 
@@ -83,32 +63,14 @@
 
     <div class="mb-6 p-4 border-2 border-blue-10 bg-blue-3">
       <div class="text-lg font-bold">Gander Oceanic sector package (AeroNav)</div>
-      <p class="opacity-90 my-2">The official sector files, kept up to date each AIRAC by AeroNav. Install it first, then install FDD for Windows (or the plugin by hand, below) and follow the <a href="/guide" class="underline">install guide</a>.</p>
+      <p class="opacity-90 my-2">The official sector files, kept up to date each AIRAC by AeroNav. Install it first, then install FDD for Windows and follow the <a href="/guide" class="underline">install guide</a>.</p>
       <a href="https://files.aero-nav.com/EXCXO" rel="external" class="inline-block px-5 py-2 font-bold bg-blue-10 text-black">Open files.aero-nav.com/EXCXO</a>
     </div>
 
-    <!-- 3. Without the app -->
+    <!-- 3. No hand install -->
     <div class="p-5 mb-6 border-2 border-blue-10 bg-blue-3">
-      <div class="text-lg font-bold">Plugin only: install it by hand</div>
-      <p class="text-sm opacity-90 my-2">You can install the EuroScope plugin yourself. The display itself needs FDD for Windows: using it in a web browser is no longer supported.</p>
-      <details>
-        <summary class="cursor-pointer underline text-sm">Show the plugin downloads{version ? " (version " + version + ")" : ""}</summary>
-        <div class="mt-3">
-          {#if published}<div class="text-sm opacity-80 mb-2">Built {published}</div>{/if}
-          <a href={zipUrl} class="inline-block px-5 py-2 mr-2 mb-2 font-bold bg-blue-10 text-black">{direct ? "Download the plugin pack (zip)" : "Open the download page"}</a>
-          {#if dllUrl}<a href={dllUrl} class="inline-block px-5 py-2 mb-2 border-2 border-blue-10">VatsimNAAATS.dll only</a>{/if}
-          {#if note}<div class="text-sm text-yellow-300 mt-1">{note}</div>{/if}
-          <div class="text-sm opacity-80 mb-3">The pack holds the DLL, the screen file <b>vNAAATS.asr</b>, the airline list, the font, an example config and a README.</div>
-          <div class="text-sm"><b>Also needed in the same folder as the DLL (all in the pack):</b></div>
-          <div class="mt-2">
-            <a href="/ICAO_Airlines.txt" rel="external" download class="inline-block px-4 py-1 mr-2 mb-2 border-2 border-blue-10">ICAO_Airlines.txt</a>
-            <a href="/vNAAATS.ttf" rel="external" download class="inline-block px-4 py-1 mr-2 mb-2 border-2 border-blue-10">vNAAATS.ttf</a>
-            <a href="/vnaaats.example.cfg" rel="external" download class="inline-block px-4 py-1 mb-2 border-2 border-blue-10">vnaaats.example.cfg</a>
-          </div>
-          <div class="text-sm opacity-80">ICAO_Airlines.txt shows the selected aircraft's radio callsign (e.g. BAW227 (Speedbird)) at the bottom centre of the radar. <b>vNAAATS.ttf</b> is the font the radar screen uses; without it the letters look wrong. The example config is for new installs only: rename it to <b>vnaaats.cfg</b>; FDD for Windows fills in the plugin's access. Never copy it over an existing vnaaats.cfg.</div>
-          <div class="text-sm mt-3"><b>Updating by hand:</b> close EuroScope and replace <b>only VatsimNAAATS.dll</b>. <b>Keep your existing vnaaats.cfg</b>. Make sure it is the DLL EuroScope actually loads (Other SET &gt; Plug-ins shows its folder). If it will not load, install the Microsoft Visual C++ 2015-2022 Redistributable (x86).</div>
-        </div>
-      </details>
+      <div class="text-lg font-bold">FDD for Windows is the only way to install</div>
+      <p class="text-sm opacity-90 my-2">The plugin, airline list, font and sector pack are installed and updated for you by FDD for Windows, and it will not let you use vNAAATS on an old version. Copying files in by hand is not supported, because it puts a different copy of the plugin where EuroScope does not load it. If you already installed by hand, install FDD for Windows above and let it update everything.</p>
     </div>
 
     <div class="p-5 mb-6 border-2 border-blue-10 bg-blue-3">
