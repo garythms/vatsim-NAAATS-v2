@@ -137,6 +137,23 @@ def min_plugin_version(latest=None):
     return v if v and all(c.isdigit() or c == "." for c in v) else "none"
 
 
+def _vtuple(v):
+    try:
+        return tuple(int(x) for x in str(v).strip().split("."))
+    except ValueError:
+        return ()
+
+
+def plugin_running_report(info, required, now, fresh=120):
+    """What the server knows about the plugin a controller's EuroScope is running (taken from the version it sends with its log posts).
+    seen=False when nothing has reported within `fresh` seconds. outdated is True only when a version was reported and is older than `required`."""
+    info = info or {}
+    seen = bool(info.get("v")) and now - info.get("last", 0) <= fresh
+    v = str(info.get("v", "")) if seen else ""
+    outdated = bool(seen and required and required != "none" and _vtuple(v) and _vtuple(v) < _vtuple(required))
+    return {"seen": seen, "version": v, "ageSeconds": int(now - info["last"]) if info.get("last") else None, "required": required, "outdated": outdated}
+
+
 NATTRAK_PLUGIN_URL = os.environ.get("VNAAATS_NATTRAK_PLUGIN_URL", "https://nattrak.vatsim.net/api/plugins")
 SESSION_COOKIE = "vnaaats_session"
 SESSION_SECONDS = 12 * 3600
@@ -2978,6 +2995,14 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._send(401, {"error": "log in first"})
                     st = queue.status(to_int(q.get("id"), 0))
                     return self._send(200, st) if st else self._send(404, {"error": "unknown command"})
+                if p == "/plugin/running":                     # which plugin version this controller's EuroScope is running (from its log posts)
+                    sess = self._session()
+                    if not sess:
+                        return self._send(401, {"error": "log in first"})
+                    pos = re.sub(r"[^A-Z0-9_\-]", "", (sess["position"] or "").upper())[:16]
+                    with logs.lock:
+                        info = dict(logs.info.get(pos) or {})
+                    return self._send(200, dict(plugin_running_report(info, min_plugin_version(lambda: plugin_files.latest()[0]), time.time()), position=pos))
                 if p == "/pluginminversion":                   # the oldest plugin allowed to run, or "none" (public; the plugin fails open if this is unreachable)
                     return self._send(200, min_plugin_version(lambda: plugin_files.latest()[0]), "text/plain")
                 if p == "/pluginversion":                      # the latest plugin version as plain text, for the plugin's start-up check (public)
