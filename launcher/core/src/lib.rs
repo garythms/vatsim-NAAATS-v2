@@ -119,6 +119,13 @@ pub fn parse_loaded_dll_paths(output: &str) -> Vec<PathBuf> {
 /// True when there is a sector file (.sct) with its extension file (.ese, same name) somewhere under `root`.
 /// The extension file holds the controller ids (GC, SC ...), so a pack with the .sct but no .ese is not really installed.
 pub fn has_sector_pair(root: &Path, max_depth: usize) -> bool {
+    // When the chosen folder is the pack's own EXCXO folder, the pack puts the .sct, .ese and .prf in its parent folder (see pack_dest),
+    // so look there too (only directly in it: the parent can be a big folder).
+    if root.file_name().map(|n| n.to_string_lossy().eq_ignore_ascii_case("EXCXO")).unwrap_or(false) {
+        if let Some(parent) = root.parent() {
+            if has_sector_pair(parent, 0) { return true; }
+        }
+    }
     let mut level = vec![root.to_path_buf()];
     for _ in 0..=max_depth {
         let mut next = Vec::new();
@@ -1081,5 +1088,21 @@ mod tests {
         assert_eq!(got.len(), if cfg!(windows) { 1 } else { 0 });      // a Windows path is only "absolute" on Windows
         assert!(parse_loaded_dll_paths("VatsimNAAATS.dll").is_empty());
         assert!(parse_loaded_dll_paths("").is_empty());
+    }
+
+    #[test]
+    fn sector_pair_is_found_in_the_parent_of_an_excxo_root() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("EXCXO");
+        fs::create_dir_all(root.join("Plugins")).unwrap();
+        assert!(!has_sector_pair(&root, 6));
+        fs::write(d.path().join("Pack.sct"), b"x").unwrap();
+        fs::write(d.path().join("Pack.ese"), b"x").unwrap();
+        assert!(has_sector_pair(&root, 6));                              // the pack unpacked beside EXCXO, as pack_dest does
+        assert!(has_sector_pair(d.path(), 6));                           // and a root one level up still works
+        let other = tempfile::tempdir().unwrap();
+        fs::create_dir_all(other.path().join("Elsewhere")).unwrap();
+        fs::write(other.path().join("A.sct"), b"x").unwrap();           // a .sct without .ese beside a differently named root does not count
+        assert!(!has_sector_pair(&other.path().join("Elsewhere"), 6));
     }
 }
