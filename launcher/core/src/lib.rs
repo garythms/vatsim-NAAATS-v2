@@ -41,6 +41,33 @@ pub fn find_plugin_dll(root: &Path, max_depth: usize) -> Option<PathBuf> {
     None
 }
 
+/// True when there is a sector file (.sct) with its extension file (.ese, same name) somewhere under `root`.
+/// The extension file holds the controller ids (GC, SC ...), so a pack with the .sct but no .ese is not really installed.
+pub fn has_sector_pair(root: &Path, max_depth: usize) -> bool {
+    let mut level = vec![root.to_path_buf()];
+    for _ in 0..=max_depth {
+        let mut next = Vec::new();
+        for dir in &level {
+            let Ok(rd) = fs::read_dir(dir) else { continue };
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    next.push(p);
+                } else if p.extension().map(|x| x.to_string_lossy().eq_ignore_ascii_case("sct")).unwrap_or(false)
+                    && (p.with_extension("ese").is_file() || p.with_extension("ESE").is_file())
+                {
+                    return true;
+                }
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        level = next;
+    }
+    false
+}
+
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct CfgInfo {
     pub exists: bool,
@@ -944,5 +971,14 @@ mod tests {
         assert!(text.contains("\r\n"));
         assert!(set_cfg_contact_key(d.path(), 0).is_err());
         assert!(set_cfg_contact_key(d.path(), 255).is_err());
+    }
+
+    #[test]
+    fn sector_pair_needs_the_ese() {
+        let t = tempfile::tempdir().unwrap();
+        fs::write(t.path().join("pack_1.sct"), "a").unwrap();
+        assert!(!has_sector_pair(t.path(), 3));
+        fs::write(t.path().join("pack_1.ese"), "b").unwrap();
+        assert!(has_sector_pair(t.path(), 3));
     }
 }
