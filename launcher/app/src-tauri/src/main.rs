@@ -158,7 +158,8 @@ async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, 
             st.sector_name = Some(name);
             // "up to date" also needs the pack's files to be there: a deleted folder must not look installed
             let files_there = vnaaats_core::find_plugin_dll(Path::new(saved.root.as_deref().unwrap_or("")), 6).is_some()
-                && !vnaaats_core::find_vnaaats_profiles(Path::new(saved.root.as_deref().unwrap_or(""))).is_empty();
+                && !vnaaats_core::find_vnaaats_profiles(Path::new(saved.root.as_deref().unwrap_or(""))).is_empty()
+                && vnaaats_core::has_sector_pair(Path::new(saved.root.as_deref().unwrap_or("")), 6);
             st.sector_up_to_date = Some(saved.sector_id.as_deref() == Some(id.as_str()) && files_there);
         }
     }
@@ -264,7 +265,8 @@ async fn update_sector(window: WebviewWindow, app: tauri::AppHandle) -> Result<S
         return Err("close EuroScope first, then update the sector pack again".into());
     }
     let (url, name, id) = sector_latest()?;
-    let files_there = vnaaats_core::find_plugin_dll(Path::new(&root), 6).is_some() && !vnaaats_core::find_vnaaats_profiles(Path::new(&root)).is_empty();
+    let files_there = vnaaats_core::find_plugin_dll(Path::new(&root), 6).is_some() && !vnaaats_core::find_vnaaats_profiles(Path::new(&root)).is_empty()
+        && vnaaats_core::has_sector_pair(Path::new(&root), 6);     // a sector file without its .ese is not installed (no controller ids)
     if saved.sector_id.as_deref() == Some(id.as_str()) && files_there {
         return Ok("sector pack already up to date".to_string());
     }
