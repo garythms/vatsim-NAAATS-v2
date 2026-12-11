@@ -97,7 +97,7 @@
         return;
       }
       if (s.state === "failed") { note = "✖ " + s.msg; return; }
-      if (s.state === "waiting") note = "Waiting - is your EuroScope running with the vNAAATS plugin and signed in as " + $session.position + "?";
+      if (s.state === "waiting") note = await m.noAnswerReason($session.position);
     }
     note = "No answer from EuroScope yet.";
   }

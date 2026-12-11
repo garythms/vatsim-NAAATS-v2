@@ -102,6 +102,20 @@ pub fn prf_plugin_paths(text: &str, prf_dir: Option<&Path>) -> Vec<PathBuf> {
     out
 }
 
+/// The VatsimNAAATS.dll paths in the output of the module query the app runs against the open EuroScope (one path per line).
+/// Anything that is not an absolute path to that DLL (error text, blank lines) is ignored.
+pub fn parse_loaded_dll_paths(output: &str) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    for l in output.lines() {
+        let t = l.trim();
+        let p = PathBuf::from(t);
+        if p.is_absolute() && t.to_ascii_lowercase().ends_with(&DLL_NAME.to_ascii_lowercase()) && !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
 /// True when there is a sector file (.sct) with its extension file (.ese, same name) somewhere under `root`.
 /// The extension file holds the controller ids (GC, SC ...), so a pack with the .sct but no .ese is not really installed.
 pub fn has_sector_pair(root: &Path, max_depth: usize) -> bool {
@@ -1058,5 +1072,14 @@ mod tests {
         assert_eq!(got.len(), 2);                                     // the one in the pack and the one the profile points at
         assert!(got.iter().any(|p| p.starts_with(&other)));
         assert_eq!(prf_plugin_paths("Plugins\tPlugin1\tVatsimNAAATS.dll\n", Some(Path::new("C:/x"))), vec![Path::new("C:/x").join("VatsimNAAATS.dll")]);
+    }
+
+    #[test]
+    fn reads_the_loaded_dll_path_from_the_module_query() {
+        let out = "\r\nC:\\Users\\g\\Documents\\Old\\VatsimNAAATS.dll\r\nGet-Process : something failed\r\n";
+        let got = parse_loaded_dll_paths(out);
+        assert_eq!(got.len(), if cfg!(windows) { 1 } else { 0 });      // a Windows path is only "absolute" on Windows
+        assert!(parse_loaded_dll_paths("VatsimNAAATS.dll").is_empty());
+        assert!(parse_loaded_dll_paths("").is_empty());
     }
 }

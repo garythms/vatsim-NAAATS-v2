@@ -108,6 +108,22 @@ export async function circleInEs(callsign: string): Promise<void> {
   } catch (e) { /* the circle is a nicety: never break a click */ }
 }
 
+// Which plugin version this controller's EuroScope is running, as far as the server can tell (null when it cannot be asked).
+export async function pluginRunning(): Promise<{ seen: boolean; version: string; required: string; outdated: boolean } | null> {
+  try {
+    const r = await fetch(apiBase + "/plugin/running", { credentials: "same-origin" });
+    return r.ok ? await r.json() : null;
+  } catch (e) { return null; }
+}
+
+// The words for "EuroScope did not answer", saying why when the server knows.
+export async function noAnswerReason(position: string): Promise<string> {
+  const p = await pluginRunning();
+  if (p && p.outdated) return "Your EuroScope is running vNAAATS plugin " + p.version + ", and " + p.required + " is required. Close EuroScope and press Update now in FDD for Windows: it replaces every old copy.";
+  if (p && !p.seen) return "No vNAAATS plugin has reported in as " + position + ". Is EuroScope open with the plugin loaded? An old or missing plugin looks like this: open FDD for Windows and press Update now.";
+  return "Waiting - is your EuroScope running with the vNAAATS plugin and signed in as " + position + "?";
+}
+
 // Wait for EuroScope's answer. state: ok | failed | waiting | pending | delivered
 export async function commandState(id: number): Promise<{ state: string; msg: string }> {
   try {
