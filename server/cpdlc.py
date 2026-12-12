@@ -917,7 +917,7 @@ class CpdlcHub:
             self.kicked.pop(token, None)
             cur = self.running.get(station)
             if cur and cur["token"] != token:
-                return None, "%s is already in use by another controller" % station
+                return None, "%s is already in use by another controller. If that is you, log off CPDLC on your other device first (only one device can use CPDLC at a time, so use it on your tablet or your PC, not both)" % station
         client = self.make_client(code, station)
         try:                                       # check the code with a harmless ping before going live
             answer = client.request("SERVER", "ping", station)

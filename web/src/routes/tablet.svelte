@@ -25,6 +25,7 @@
 
     <h2 class="text-2xl font-bold mb-2">Good to know</h2>
     <ul class="list-disc ml-6 mb-6 space-y-2 opacity-90">
+      <li><b>CPDLC:</b> only one device can be connected to CPDLC at a time. If you will use the Flight Data Display on a tablet or iPad, press <b>Not now</b> when FDD for Windows asks "Connect to CPDLC now?" on your PC, then connect to CPDLC from the tablet. If CPDLC says another controller is using it and that is you, log off CPDLC on the other device first.</li>
       <li>The link works <b>once</b> and lasts <b>five minutes</b>. If it expires, or you sign out, make a new one.</li>
       <li>EuroScope and the plugin stay on your Windows computer. Buttons that type into EuroScope still go through your plugin, so EuroScope must stay open there.</li>
       <li>On an iPad, choose Share, then Add to Home Screen, for a full-screen icon.</li>
