@@ -18,7 +18,7 @@
     ["tracks", "10. Tracks panel"],
     ["conc", "11. Position reports (Concorde and voice reports)"],
     ["es", "12. What you see in EuroScope"],
-    ["cfg", "13. Settings in vnaaats.cfg"],
+    ["cfg", "13. Plugin settings"],
     ["flow", "14. A typical shift, step by step"],
     ["help", "15. Problems and questions"],
   ];
@@ -160,7 +160,7 @@
       <li><b>Position reports</b> - Concorde, or any flight with <b>Voice reports</b> switched on. See section 11.</li>
       <li><b>Supervisor</b> (red) - write a message to the supervisors, or press <b>No Contact</b> for the standard text, then <b>Copy .wallop</b> and paste it in EuroScope.</li>
     </ul>
-    <p class="mb-6 opacity-90">Track, untrack, transfer, SELCAL and contact me need you to be signed in with a position and EuroScope connected. <b>Send</b> buttons need <b>autotype=1</b> in vnaaats.cfg (section 13); without it use the <b>Copy</b> buttons and paste the command into EuroScope's command line (click in it, Ctrl+V, Enter). EuroScope's contact-me and SELCAL commands work on the <i>selected</i> aircraft and take no callsign, so the plugin selects the aircraft for you before it types them.</p>
+    <p class="mb-6 opacity-90">Track, untrack, transfer, SELCAL and contact me need you to be signed in with a position and EuroScope connected. <b>Send</b> buttons need <b>Auto-type into EuroScope</b> switched on in <b>Settings</b> (section 13, on by default); without it use the <b>Copy</b> buttons and paste the command into EuroScope's command line (click in it, Ctrl+V, Enter). EuroScope's contact-me and SELCAL commands work on the <i>selected</i> aircraft and take no callsign, so the plugin selects the aircraft for you before it types them.</p>
 
     <h2 id="panel" class="text-2xl font-bold mb-2">7. The flight plan panel</h2>
     <p class="mb-3 opacity-90">Shows the flight you last clicked. The title shows its callsign (in brackets if it is on CPDLC). Boxes you can type in can be changed when you are signed in; the change is saved on the server, every other controller sees it within seconds, and your EuroScope flight plan window updates by itself.</p>
@@ -277,16 +277,15 @@
       <li><b>Flight plan window:</b> the track, level, Mach and SELCAL boxes are the same data as the FDD. The Datalink box shows <i>CPDLC ON</i> or <i>CPDLC OFF</i>. The SELCAL box accepts four letters such as ASCM or AS-CM; clear it to go back to the code in the remarks. The <b>FDD</b> button in the menu bar opens the display.</li>
       <li><b>Clear / Unclear</b> - tracking an aircraft no longer changes its transponder code. Pilots who log on to CPDLC are sent a message to squawk <b>2000</b> within 10 minutes of entering the OCA.</li>
       <li><b>Handoff</b> - when you hand an aircraft that is on CPDLC to another controller (Co-ordination / Active Authorities > Transfer), the pilot is sent the contact message and logged off after WILCO/ROGER, as with the FDD Transfer.</li>
-      <li><b>Updates:</b> a pop-up appears when a newer plugin is available and opens the download page. Replace <b>only the DLL</b> and keep your vnaaats.cfg.</li>
+      <li><b>Updates:</b> a pop-up appears when a newer plugin is available and opens the download page. Update with <b>FDD for Windows</b> only: it replaces every old copy for you.</li>
     </ul>
     <p class="mb-6 opacity-90">Anything you change in EuroScope shows on the FDD within seconds, and anything you change on the FDD appears in EuroScope in the same way.</p>
 
-    <h2 id="cfg" class="text-2xl font-bold mb-2">13. Settings in vnaaats.cfg</h2>
-    <p class="mb-3 opacity-90">A text file next to VatsimNAAATS.dll. Open it in Notepad, save, then restart EuroScope.</p>
+    <h2 id="cfg" class="text-2xl font-bold mb-2">13. Plugin settings</h2>
+    <p class="mb-3 opacity-90">FDD for Windows looks after the plugin's setup. You never edit a file. The options are in <b>Settings</b> in the display.</p>
     <ul class="list-disc ml-6 space-y-2 mb-6">
-      <li><b>server=https://vnaaats.com</b> - the server (keep the https).</li>
-      <li><b>key=...</b> - filled in for you by FDD for Windows when you sign in with VATSIM. Do not edit it or share it.</li>
-      <li><b>autotype=1</b> - lets the FDD <b>Send</b> buttons type into EuroScope for you. The plugin brings EuroScope to the front, clears the command line and types one command at a time. With <b>autotype=0</b>, or if Windows refuses, the command is copied for you to paste instead and the menu tells you so.</li>
+      <li><b>Auto-type into EuroScope</b> - on by default. It lets the FDD <b>Send</b> buttons type into EuroScope for you. The plugin brings EuroScope to the front, clears the command line and types one command at a time. If it is off, or if Windows refuses, the command is copied for you to paste instead and the menu tells you so.</li>
+      <li><b>Contact Me</b>, <b>circle</b>, <b>retrack</b> and the other choices are described next to each switch in Settings.</li>
     </ul>
 
     <h2 id="flow" class="text-2xl font-bold mb-2">14. A typical shift, step by step</h2>
@@ -307,7 +306,7 @@
       <li><b>The display looks old or a new feature is missing:</b> close FDD for Windows and open it again, and accept any <b>Update required</b> box. The header shows the display and server versions.</li>
       <li><b>"No data on remote":</b> the server is not answering. Try again in a minute and tell the Gander Oceanic team if it stays.</li>
       <li><b>Track, transfer, SELCAL or contact me does nothing:</b> check you are signed in with a position, EuroScope is connected as that position, and the plugin is loaded. The result (or the reason) is shown at the bottom of the aircraft menu.</li>
-      <li><b>Send buttons only copy:</b> <b>autotype=1</b> is missing from vnaaats.cfg or Windows refused to let the plugin type. Use the Copy buttons.</li>
+      <li><b>Send buttons only copy:</b> <b>Auto-type into EuroScope</b> is off in <b>Settings</b>, EuroScope was not the front window, or Windows refused to let the plugin type. Use the Copy buttons.</li>
       <li><b>A flight is missing:</b> it may be outside the time window (see <b>Show</b>), hidden by you (see <b>Hidden</b>), or filtered. Use <b>Add callsign</b> to bring it in.</li>
       <li><b>No sound:</b> click once anywhere on the display (sound only starts after a click) and check <b>Audio</b> is ON in the natTrak box.</li>
       <li><b>Changes not saving:</b> you have not chosen a position, or your access needs renewing (close and reopen FDD for Windows and sign in with VATSIM again).</li>

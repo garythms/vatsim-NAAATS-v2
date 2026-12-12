@@ -63,7 +63,7 @@
     <ol class="list-decimal ml-6 space-y-1 mb-3">
       <li><b>Your EXCXO-vNAAATS folder</b> - choose the folder from step 1.</li>
       <li><b>The vNAAATS plugin</b> - the app looks for <b>VatsimNAAATS.dll</b> in EXCXO-vNAAATS\Plugins\vNAAATS. If it is missing or old, press <b>Update now</b> with EuroScope closed. It also installs the airline list and the vNAAATS font next to the DLL.</li>
-      <li><b>Sign in with VATSIM</b> - press the button and log in to VATSIM. The app sets up the plugin's access in <b>vnaaats.cfg</b> for you.</li>
+      <li><b>Sign in with VATSIM</b> - press the button and log in to VATSIM. The app sets up the plugin's access for you.</li>
       <li><b>EuroScope</b> - point the app at <b>EuroScope.exe</b>. Leave "Open EuroScope for me when I choose my position" ticked.</li>
       <li><b>VACS</b> and <b>Audio client</b> (both optional) - point the app at the program. Each has a tick to open it for you after you choose your position.</li>
     </ol>
@@ -102,7 +102,7 @@
     <p class="mb-6 opacity-90">Check it works: open <b>vNAAATS.log</b> (next to the DLL); its first line shows the version. Nothing is shown on the display until you are connected to VATSIM on an oceanic position.</p>
 
     <h2 class="text-2xl font-bold mb-2">Let the display type commands for you (autotype)</h2>
-    <p class="mb-6 opacity-90">The example config has <b>autotype=1</b> switched on. The Send buttons for SELCAL, contact me and RCL REQ in the display then type the command into EuroScope for you, and your EuroScope can send the <b>automatic RCL REQ reminders</b> (see the manual). If you would rather copy and paste, turn it off in <b>Settings</b> in the display (the automatic reminders then come from another controller's EuroScope).</p>
+    <p class="mb-6 opacity-90">Auto-typing is switched on for you by FDD for Windows. The Send buttons for SELCAL, contact me and RCL REQ in the display then type the command into EuroScope for you, and your EuroScope can send the <b>automatic RCL REQ reminders</b> (see the manual). If you would rather copy and paste, turn it off in <b>Settings</b> in the display (the automatic reminders then come from another controller's EuroScope).</p>
 
     <h2 class="text-2xl font-bold mb-2">If something goes wrong</h2>
     <ul class="list-disc ml-6 space-y-2 mb-6">
@@ -116,7 +116,7 @@
       <li><b>The app says the plugin or font is missing or old:</b> close EuroScope and press <b>Update now</b> in the setup. If it cannot write the file, check EuroScope really is closed and that the folder is not read-only.</li>
       <li><b>The radar screen shows wrong letters:</b> <b>vNAAATS.ttf</b> is missing from the plugin folder. The app's <b>Update now</b> installs it.</li>
       <li><b>EuroScope, VACS or the audio client did not open by itself:</b> a small notice at the bottom of the display says why. Check the program is chosen in <b>Settings &gt; App setup</b>.</li>
-      <li><b>EuroScope closes when it starts:</b> check <b>server=https://vnaaats.com</b> (with https) in <b>vnaaats.cfg</b>. Install the Microsoft Visual C++ 2015-2022 Redistributable (x86) if the plugin will not load at all.</li>
+      <li><b>EuroScope closes when it starts:</b> open FDD for Windows and press <b>Update now</b>, which puts the plugin right again. Install the Microsoft Visual C++ 2015-2022 Redistributable (x86) if the plugin will not load at all.</li>
       <li><b>Wrong version in the log:</b> EuroScope is loading a different copy of the DLL. Other SET &gt; Plug-ins shows which folder it is using.</li>
       <li><b>The map is wrong or not oceanic:</b> you have another sector file loaded. Use the Gander package from AeroNav.</li>
       <li><b>No flights appear or changes do not save:</b> your access needs renewing. Close and reopen FDD for Windows and press <b>Sign in with VATSIM</b>; the app sets it up again by itself.</li>
