@@ -2919,16 +2919,16 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     full = alt
                 else:
                     return False
-            with open(full, "rb") as f:
-                body = f.read()
             ext = os.path.splitext(full)[1].lower()
             if ext in (".mp4", ".pdf", ".zip"):                               # media: phones ask for byte ranges before they will play a video
-                return self._send_media(body, MIME[ext])
+                return self._send_media(full, MIME[ext])                      # streamed from disk, never read whole into memory
+            with open(full, "rb") as f:
+                body = f.read()
             self._send(200, body, MIME.get(ext, "application/octet-stream"))
             return True
 
-        def _send_media(self, body, ctype):
-            size = len(body)
+        def _send_media(self, full, ctype):
+            size = os.path.getsize(full)
             m = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", "").strip())
             start, end, code = 0, size - 1, 200
             if m and (m.group(1) or m.group(2)):
@@ -2944,16 +2944,26 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     self.end_headers()
                     return True
                 code = 206
-            part = body[start:end + 1]
             self.send_response(code)
             self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(part)))
+            self.send_header("Content-Length", str(end - start + 1))
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Cache-Control", "public, max-age=3600")
             if code == 206:
                 self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
             self.end_headers()
-            self.wfile.write(part)
+            try:
+                with open(full, "rb") as f:
+                    f.seek(start)
+                    left = end - start + 1
+                    while left > 0:
+                        chunk = f.read(min(65536, left))               # 64 KB at a time: a 40 MB video costs 64 KB of memory, however many people watch
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        left -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):            # the viewer skipped ahead or closed the tab: normal for video
+                pass
             return True
 
         def do_GET(self):
