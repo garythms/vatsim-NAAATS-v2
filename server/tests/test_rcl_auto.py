@@ -383,3 +383,10 @@ class WarningTests(Base):
 
     def test_acknowledging_rejects_a_bad_callsign(self):
         self.assertFalse(self.rcl.ack("", "x"))
+
+    def test_acknowledge_all_clears_every_warning_with_one_history_line(self):
+        self.late_flight()
+        self.rcl.tick()
+        self.assertEqual(self.rcl.ack_all("CZQO_CTR (Test)"), 1)
+        self.assertEqual(self.rcl.status()["voice"], [])
+        self.assertEqual(self.rcl.ack_all("CZQO_CTR (Test)"), 0)
