@@ -263,10 +263,11 @@
     <div class="w-[28rem] max-w-full bg-blue-3 border-2 border-blue-10 text-white font-regular p-4">
       <div class="text-xl font-bold mb-2">Connect to CPDLC now?</div>
       <div class="text-sm mb-2">You have a saved Hoppie code, so the FDD can sign you in to CPDLC{$cpdlcStatus.stationForPosition ? " as " + $cpdlcStatus.stationForPosition : ""}. Do you want to connect now?</div>
-      <div class="text-sm mb-3 p-2 border border-yellow-300 text-yellow-300">Please note: if another user is already logged in to CPDLC, they will need to log off first.</div>
+      <div class="text-sm mb-2 p-2 border border-yellow-300 text-yellow-300">Please note: if another user is already logged in to CPDLC, they will need to log off first.</div>
+      <div class="text-sm mb-3 p-2 border border-blue-10"><b>Using a tablet or iPad?</b> Only one device can be connected to CPDLC at a time. If you intend to use the FDD on a tablet or iPad, press <b>Not now</b> here and connect to CPDLC from your tablet, not from this PC.</div>
       {#if askErr}<div class="mb-2 text-sm text-yellow-300">{askErr}</div>{/if}
       <button class="w-full mb-2 py-2 font-bold bg-blue-10 text-black disabled:opacity-50" disabled={logonBusy} on:click={connectYes}>{logonBusy ? "Connecting..." : "Yes, connect to CPDLC"}</button>
-      <button class="w-full py-1 text-sm border border-blue-6 bg-blue-4" on:click={() => (askConnect = false)}>Not now</button>
+      <button class="w-full py-1 text-sm border border-blue-6 bg-blue-4" on:click={() => (askConnect = false)}>Not now (I will connect on my tablet)</button>
     </div>
   </div>
 {/if}
