@@ -2745,26 +2745,17 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._send(403, {"error": "choose a controlling position first"})
                     if not rcl:
                         return self._send(404, {"error": "automatic RCL REQ is not available on this server"})
-                    act = str(body.get("action", ""))
-                    if act:                                              # the answer to "send the reminders now?"
+                    if str(body.get("action", "")) == "ack":              # a controller acknowledges the "under 30 minutes, no RCL" warning for one flight
+                        if not rcl.ack(body.get("callsign"), "%s (%s)" % (sess["position"], sess["name"])):
+                            return self._send(400, {"error": "bad callsign"})
+                        log.info("Auto RCL REQ: %s acknowledged the warning for %s", sess["position"], str(body.get("callsign", ""))[:8])
+                        return self._send(200, rcl.status())
+                    if str(body.get("action", "")) == "stop":           # the Stop button while reminders are being typed
                         who = rcl.sender()
                         if not who or sess["position"].upper() != who:
-                            return self._send(403, {"error": "only %s can answer: their EuroScope types the messages" % (who or "the oceanic controller who is online")})
-                        if act == "send":
-                            rcl.send_now()
-                        elif act == "later":
-                            rcl.later()
-                        elif act == "skip":
-                            rcl.skip()
-                        elif act == "stop":
-                            rcl.stop()
-                        else:
-                            return self._send(400, {"error": "unknown action"})
-                        log.info("Auto RCL REQ: %s answered %s", sess["position"], act)
-                        return self._send(200, rcl.status())
-                    if "confirm" in body:
-                        rcl.set_confirm(bool(body["confirm"]))
-                        log.info("Auto RCL REQ ask-first switched %s by %s", "ON" if rcl.confirm else "OFF", sess["position"])
+                            return self._send(403, {"error": "only %s can stop it: their EuroScope types the messages" % (who or "the oceanic controller who is online")})
+                        rcl.stop()
+                        log.info("Auto RCL REQ: %s stopped sending", sess["position"])
                         return self._send(200, rcl.status())
                     rcl.set_enabled(bool(body.get("on", True)))
                     log.info("Auto RCL REQ switched %s by %s", "ON" if rcl.enabled else "OFF", sess["position"])

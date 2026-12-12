@@ -28,7 +28,6 @@ class Base(unittest.TestCase):
         self.t = [datetime(2026, 10, 23, 12, 0, tzinfo=timezone.utc).timestamp()]
         self.dist = [None]
         self.rcl = r.RclAuto(self.store, self.q, self.net, self.nat, lambda route, pos: self.dist[0], ("CZQO", "EGGX"), now=lambda: self.t[0], start=False)
-        self.rcl.confirm = False                                    # these tests are about the automatic path; the confirm path has its own tests below
         self.rec = {"callsign": "BAW1", "route": "A B", "routeEtas": "1300 1330", "trackedBy": ""}
         self.net.flights = [self.rec]
         self.net.pos["BAW1"] = (51.0, -8.0)
@@ -246,96 +245,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class ConfirmTests(Base):
-    """Same fixtures, with the controller asked first."""
-    def setUp(self):
-        Base.setUp(self)
-        self.rcl.confirm = True
-
-    def test_nothing_is_typed_until_released(self):
-        self.poll()
-        self.assertIsNone(self.rcl.tick())
-        self.assertEqual(self.q.pending_for("CZQO_CTR"), [])
-        st = self.rcl.status()
-        self.assertEqual([w["callsign"] for w in st["waiting"]], ["BAW1"])
-        self.assertEqual(st["waiting"][0]["minutes"], 60)
-        self.assertEqual(st["waiting"][0]["fix"], "A")
-        self.assertEqual(st["waiting"][0]["time"], "1300")
-
-    def test_prompt_is_paced_and_needs_a_sender(self):
-        self.assertFalse(self.rcl.status()["prompt"])                   # nobody online
-        self.poll()
-        self.rcl.tick()
-        self.assertTrue(self.rcl.status()["prompt"])
-        self.rcl.later()
-        self.assertFalse(self.rcl.status()["prompt"])                   # asked again in 5 minutes
-        self.t[0] += r.PROMPT_EVERY_SECONDS + 1
-        self.poll()
-        self.rcl.tick()
-        self.assertTrue(self.rcl.status()["prompt"])
-
-    def test_first_prompt_waits_for_the_start_delay(self):
-        self.poll(settled=False)                                        # session just started
-        self.rcl.tick()
-        self.assertFalse(self.rcl.status()["prompt"])
-        self.assertEqual(self.rcl.status()["waiting"], [])
-
-    def test_send_now_types_released_flights_one_at_a_time(self):
-        self.rec2 = {"callsign": "DLH2", "route": "A B", "routeEtas": "1235 1300", "trackedBy": ""}
-        self.net.flights.append(self.rec2)
-        self.net.pos["DLH2"] = (51.0, -9.0)
-        self.net.pilots["DLH2"] = {"groundspeed": 450}
-        self.poll()
-        self.rcl.tick()
-        self.rcl.send_now()
-        self.assertFalse(self.rcl.status()["prompt"])
-        self.assertEqual(self.rcl.status()["batch"]["total"], 2)
-        self.assertEqual(self.rcl.tick(), "BAW1")
-        self.assertIsNone(self.rcl.tick())                              # one in flight at a time per tick... the second waits for the next tick
-        # the plugin reports the first as done
-        c = self.q.done(1, True, "ok")
-        self.rcl.done(c, True)
-        self.assertEqual(self.rcl.tick(), "DLH2")
-        c = self.q.done(2, True, "ok")
-        self.rcl.done(c, True)
-        b = self.rcl.status()["batch"]
-        self.assertEqual((b["total"], b["done"], b["failed"]), (2, 2, []))
-
-    def test_skip_never_reminds(self):
-        self.poll()
-        self.rcl.tick()
-        self.rcl.skip()
-        self.assertEqual(self.rcl.status()["waiting"], [])
-        self.t[0] += 3600
-        self.poll()
-        self.assertIsNone(self.rcl.tick())
-        self.assertEqual(self.rcl.status()["waiting"], [])
-
-    def test_flight_that_stops_being_due_is_dropped_before_typing(self):
-        self.poll()
-        self.rcl.tick()
-        self.rcl.send_now()
-        self.rec["routeEtas"] = "1215 1300"                             # now only 15 minutes to entry: natTrak would refuse
-        self.assertIsNone(self.rcl.tick())
-        self.assertEqual(self.q.pending_for("CZQO_CTR"), [])
-
-    def test_failure_is_listed_in_the_batch(self):
-        self.poll()
-        self.rcl.tick()
-        self.rcl.send_now()
-        self.assertEqual(self.rcl.tick(), "BAW1")
-        c = self.q.done(1, False, "interrupted")
-        self.rcl.done(c, False, "interrupted")
-        self.assertEqual(self.rcl.status()["batch"]["failed"], ["BAW1"])
-
-    def test_confirm_setting_is_remembered(self):
-        self.rcl.set_confirm(False)
-        again = r.RclAuto(self.store, self.q, self.net, self.nat, lambda route, pos: None, ("CZQO",), now=lambda: self.t[0], start=False)
-        self.assertFalse(again.confirm)
-        self.rcl.set_confirm(True)
-        again = r.RclAuto(self.store, self.q, self.net, self.nat, lambda route, pos: None, ("CZQO",), now=lambda: self.t[0], start=False)
-        self.assertTrue(again.confirm)
-
+class EntryInfoTests(Base):
     def test_entry_info(self):
         self.assertEqual(r.entry_info("A B C", "1230 1300 1330", 12 * 60), (30, "A", "1230"))
         self.assertEqual(r.entry_info("A B C", "-- 1300 1330", 12 * 60), (60, "B", "1300"))
@@ -344,14 +254,9 @@ class ConfirmTests(Base):
 
 class StuckTests(Base):
     """The 'Sending reminder' box must never stay up once nothing is being typed."""
-    def setUp(self):
-        Base.setUp(self)
-        self.rcl.confirm = True
-
     def release(self):
         self.poll()
-        self.rcl.tick()
-        self.rcl.send_now()
+        self.assertEqual(self.rcl.tick(), "BAW1")
         self.assertGreater(self.rcl.status()["sending"], 0)
 
     def test_switching_off_clears_sending(self):
@@ -362,19 +267,11 @@ class StuckTests(Base):
 
     def test_sender_leaving_clears_sending(self):
         self.release()
-        self.t[0] += r.POLLER_FRESH_SECONDS + 5                         # plugin stopped polling
-        self.assertEqual(self.rcl.status()["sending"], 0)
-
-    def test_stalled_batch_is_abandoned(self):
-        self.release()
-        self.t[0] += r.STALL_SECONDS + 1
-        self.poll()
+        self.t[0] += r.INFLIGHT_SECONDS + 1                             # plugin stopped polling: the command never came back
         self.assertEqual(self.rcl.status()["sending"], 0)
 
     def test_unanswered_command_expires_and_is_marked_failed(self):
         self.release()
-        self.poll()
-        self.assertEqual(self.rcl.tick(), "BAW1")
         self.assertEqual(self.rcl.status()["inflight"], 1)
         self.t[0] += r.INFLIGHT_SECONDS + 1
         self.poll()
@@ -384,8 +281,6 @@ class StuckTests(Base):
 
     def test_stop_cancels_an_uncollected_command(self):
         self.release()
-        self.poll()
-        self.rcl.tick()
         self.rcl.stop()
         self.assertEqual(self.q.pending_for("CZQO_CTR"), [])           # never handed to the plugin
         self.assertEqual(self.rcl.status()["sending"], 0)
@@ -416,3 +311,75 @@ class QuickFollowTests(Base):
         cmd = got[0] if got else {"callsign": "BAW1"}
         self.rcl.done(cmd, True)
         self.assertTrue(self.rcl.wake.is_set())                       # the next one need not wait for the 10 s tick
+
+
+class TenMinuteScanTests(Base):
+    def test_a_flight_that_becomes_due_waits_for_the_next_scan(self):
+        self.poll()
+        self.net.flights = []                                           # nothing due at the first scan
+        self.assertIsNone(self.rcl.tick())
+        self.net.flights = [self.rec]
+        self.t[0] += 60
+        self.poll()
+        self.assertIsNone(self.rcl.tick())                              # only one minute later: not scanned yet
+        self.t[0] += r.SCAN_SECONDS
+        self.poll()
+        self.assertEqual(self.rcl.tick(), "BAW1")                       # the next scan finds it
+
+    def test_the_scan_collects_a_batch_and_sends_one_per_tick(self):
+        rec2 = {"callsign": "BAW2", "route": "A B", "routeEtas": "1300 1330", "trackedBy": ""}
+        self.net.flights = [self.rec, rec2]
+        self.net.pos["BAW2"] = (51.0, -8.0)
+        self.net.pilots["BAW2"] = {"groundspeed": 450}
+        self.poll()
+        first = self.rcl.tick()
+        self.assertEqual(self.rcl.status()["batch"]["total"], 2)
+        c = self.q.pending_for("CZQO_CTR")
+        self.q.done(c[0]["id"], True, "")
+        self.rcl.done(c[0], True, "")
+        second = self.rcl.tick()
+        self.assertEqual({first, second}, {"BAW1", "BAW2"})
+
+    def test_status_has_no_ask_first(self):
+        st = self.rcl.status()
+        for k in ("confirm", "waiting", "prompt"):
+            self.assertNotIn(k, st)
+
+
+class WarningTests(Base):
+    """A flight under 30 minutes from oceanic entry with no request is listed so the controller can act by voice."""
+    def late_flight(self):
+        self.rec["routeEtas"] = "1215 1230"                             # 15 minutes from now (12:00)
+
+    def test_warning_lists_the_flight_with_its_minutes(self):
+        self.late_flight()
+        self.poll()
+        self.rcl.tick()
+        self.assertEqual(self.rcl.status()["voice"], [{"callsign": "BAW1", "minutes": 15}])
+        self.assertIsNone(self.rcl.tick())                              # too late for the reminder: nothing is typed
+
+    def test_warning_works_with_auto_rcl_off_and_no_sender(self):
+        self.late_flight()
+        self.rcl.set_enabled(False)
+        self.rcl.tick()
+        self.assertEqual([v["callsign"] for v in self.rcl.status()["voice"]], ["BAW1"])
+
+    def test_warning_clears_once_the_flight_has_asked_on_nattrak(self):
+        self.late_flight()
+        self.rcl.tick()
+        self.nat.d = {"BAW1": {}}
+        self.rcl.tick()
+        self.assertEqual(self.rcl.status()["voice"], [])
+
+    def test_acknowledging_clears_the_warning_for_everyone(self):
+        self.late_flight()
+        self.rcl.tick()
+        self.assertTrue(self.rcl.ack("baw1", "CZQO_CTR (Test)"))
+        self.assertEqual(self.rcl.status()["voice"], [])
+        self.t[0] += 30
+        self.rcl.tick()
+        self.assertEqual(self.rcl.status()["voice"], [])                # stays acknowledged
+        self.assertIn("acknowledged", [h["kind"] for h in self.rcl.history()])
+
+    def test_acknowledging_rejects_a_bad_callsign(self):
+        self.assertFalse(self.rcl.ack("", "x"))
