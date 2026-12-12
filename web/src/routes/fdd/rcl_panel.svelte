@@ -2,7 +2,7 @@
   import { showFlightPlan } from "../../typescript/fdd/selectac";
   import { fly } from "svelte/transition";
   import * as sess from "../../typescript/fdd/session";
-  const { session, rclAuto, rclPanelOpen } = sess;
+  const { session, rclAuto, rclPanelOpen, rclWarnLive } = sess;
 
   let msg: string = "";
   let busy: boolean = false;
@@ -12,7 +12,7 @@
   $: sending = $rclAuto.sending > 0 || $rclAuto.inflight > 0;             // typing in progress on the sender's EuroScope
   $: finished = !sending && b.total > 0 && (b.done + b.failed.length) >= b.total;
   $: signedIn = ($session.position ?? "") !== "" && ($session.position ?? "").toUpperCase() !== "OBSERVER";   // acknowledging needs a position, so only show the warning to a controller who has one
-  $: warn = signedIn ? ($rclAuto.voice ?? []) : [];                                          // under 30 minutes from oceanic entry, no RCL: needs an acknowledgement
+  $: warn = signedIn && $rclWarnLive ? ($rclAuto.voice ?? []) : [];       // not for 5 minutes after signing in                                          // under 30 minutes from oceanic entry, no RCL: needs an acknowledgement
   let hidden: boolean = false;                                           // Close always works, even while "sending"
   $: if (!(sending && amSender)) hidden = false;
   $: show = ((sending && amSender) && !hidden) || $rclPanelOpen;
@@ -29,7 +29,7 @@
 </script>
 
 <div class="fixed left-1/2 -translate-x-1/2 top-14 z-50 w-full max-w-lg flex flex-col gap-2 pointer-events-none font-web text-white">
-  {#if warn.length > 0}
+  {#if warn.length > 0 && $rclPanelOpen}                                   <!-- only when the controller clicks the flashing button -->
     <div transition:fly={{ y: -16, duration: 200 }} class="pointer-events-auto bg-blue-2 border-2 border-red-400 shadow-lg" role="alert" aria-label="No RCL under 30 minutes from oceanic entry">
       <div class="px-3 py-1 bg-red-700 font-bold flex items-center gap-2">
         <span>No RCL, under 30 min from oceanic entry ({warn.length})</span>

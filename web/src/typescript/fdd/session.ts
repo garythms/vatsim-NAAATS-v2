@@ -1,7 +1,7 @@
 /*
  *  Who is using the FDD, which position they are working, and sending edits to the server.
  */
-import { writable } from "svelte/store";
+import { get, writable } from "svelte/store";
 import * as dataHandler from "./data";
 import * as app from "./app";
 
@@ -234,4 +234,30 @@ export async function setRclAuto(on: boolean): Promise<string> {
   const r = await post("/rcl/auto", { on });
   if (r.ok) { rclAuto.update((old) => ({ ...old, ...r.data })); return ""; }
   return r.data.error ?? "could not change the setting";
+}
+
+
+// The "no RCL" warning waits 5 minutes after a controller signs in on a position, so the flights that were already close when they
+// arrived (everything is "new" at that moment) do not flash straight away. The time is kept for the browser tab, so a reload keeps it.
+export const rclWarnLive = writable<boolean>(false);
+const RCL_WARN_DELAY_MS = 5 * 60 * 1000;
+function warnSince(pos: string): number {
+  const key = "vnaaats.warnSince." + pos;
+  try {
+    const old = Number(sessionStorage.getItem(key));
+    if (old > 0) return old;
+    const now = Date.now();
+    sessionStorage.setItem(key, String(now));
+    return now;
+  } catch { return warnMemory[pos] ?? (warnMemory[pos] = Date.now()); }
+}
+const warnMemory: Record<string, number> = {};
+if (typeof window !== "undefined") {
+  const tick = () => {
+    const pos = (get(session).position ?? "").toUpperCase();
+    if (pos === "" || pos === "OBSERVER") { rclWarnLive.set(false); return; }
+    rclWarnLive.set(Date.now() - warnSince(pos) >= RCL_WARN_DELAY_MS);
+  };
+  setInterval(tick, 5000);
+  tick();
 }
