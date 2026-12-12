@@ -662,6 +662,29 @@ const RETIRED_OPTIONS: &[&str] = &["squawk"];
 /// every value the controller already has (key, server, switches, settingsstamp ...) is kept, options the file does not have are
 /// left out (the plugin's own defaults apply, so behaviour does not change), and lines the template does not know are kept at the end.
 /// Returns true when the file was rewritten. A file that is not there is left alone (the key step creates it).
+/// Make sure the options the app wants on are in the plugin's config: each (name, value) is added when the file has no active line for
+/// that name. A value the controller chose in Settings (even "0") is never changed. Returns true when the file was changed.
+pub fn ensure_cfg_defaults(dir: &Path, defaults: &[(&str, &str)]) -> Result<bool, String> {
+    let path = dir.join(CFG_NAME);
+    let Ok(old) = fs::read_to_string(&path) else { return Ok(false) };
+    let has = |name: &str| old.lines().any(|l| {
+        let t = l.trim();
+        !t.starts_with('#') && t.split_once('=').map(|(k, _)| k.trim().eq_ignore_ascii_case(name)).unwrap_or(false)
+    });
+    let missing: Vec<&(&str, &str)> = defaults.iter().filter(|(k, _)| !has(k)).collect();
+    if missing.is_empty() {
+        return Ok(false);
+    }
+    let eol = if old.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut text = old.clone();
+    if !text.is_empty() && !text.ends_with('\n') { text.push_str(eol); }
+    for (k, v) in missing { text.push_str(&format!("{}={}{}", k, v, eol)); }
+    let tmp = dir.join("vnaaats.cfg.tmp");
+    fs::write(&tmp, text).map_err(|e| format!("could not write vnaaats.cfg: {}", e))?;
+    fs::rename(&tmp, &path).map_err(|e| format!("could not save vnaaats.cfg: {}", e))?;
+    Ok(true)
+}
+
 pub fn refresh_cfg(dir: &Path, template: &str) -> Result<bool, String> {
     let path = dir.join(CFG_NAME);
     let Ok(old) = fs::read_to_string(&path) else { return Ok(false) };
@@ -1104,5 +1127,19 @@ mod tests {
         fs::create_dir_all(other.path().join("Elsewhere")).unwrap();
         fs::write(other.path().join("A.sct"), b"x").unwrap();           // a .sct without .ese beside a differently named root does not count
         assert!(!has_sector_pair(&other.path().join("Elsewhere"), 6));
+    }
+
+    #[test]
+    fn missing_defaults_are_added_and_chosen_values_kept() {
+        let d = tempfile::tempdir().unwrap();
+        fs::write(d.path().join(CFG_NAME), "# autotype=1 is only a comment here\r\nserver=https://vnaaats.com\r\nkey=1.abc").unwrap();
+        assert_eq!(ensure_cfg_defaults(d.path(), &[("autotype", "1")]), Ok(true));
+        let t = fs::read_to_string(d.path().join(CFG_NAME)).unwrap();
+        assert!(t.contains("key=1.abc\r\nautotype=1\r\n"));
+        assert_eq!(ensure_cfg_defaults(d.path(), &[("autotype", "1")]), Ok(false));      // already there: no change
+        fs::write(d.path().join(CFG_NAME), "autotype=0\nkey=1.abc\n").unwrap();
+        assert_eq!(ensure_cfg_defaults(d.path(), &[("autotype", "1")]), Ok(false));      // the controller's own choice stays
+        assert!(fs::read_to_string(d.path().join(CFG_NAME)).unwrap().contains("autotype=0"));
+        assert_eq!(ensure_cfg_defaults(&d.path().join("nothing"), &[("autotype", "1")]), Ok(false));
     }
 }

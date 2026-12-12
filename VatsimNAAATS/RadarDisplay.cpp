@@ -795,7 +795,7 @@ void CRadarDisplay::RunRemoteCommands()
 				CDataHandler::ReportRemoteResult(cmd.Id, true, "Handoff to " + cmd.Target + " started");
 			}
 			else if (cmd.Type == "selcal" || cmd.Type == "contactme" || cmd.Type == "natmsg") {
-				if (!CDataHandler::AutoType) { CDataHandler::ReportRemoteResult(cmd.Id, false, "auto-typing is off (add autotype=1 to vnaaats.cfg) - use Copy and paste instead"); continue; }
+				if (!CDataHandler::AutoType) { CDataHandler::ReportRemoteResult(cmd.Id, false, "auto-typing is off (turn on Auto-type into EuroScope in Settings) - use Copy and paste instead"); continue; }
 				if (!(cmd.Text.rfind(".selcal ", 0) == 0 || cmd.Text == ".contactme" || cmd.Text.rfind(".contactme ", 0) == 0 || cmd.Text.rfind(".msg ", 0) == 0)) { CDataHandler::ReportRemoteResult(cmd.Id, false, "refused: not an allowed command"); continue; }
 				// .selcal and .contactme act on the selected aircraft (they take no callsign), so select it first
 				if (cmd.Type == "selcal" || cmd.Type == "contactme") plugin->SetASELAircraft(es);

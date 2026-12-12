@@ -9,7 +9,7 @@ The Gander Oceanic (CZQO) EuroScope plugin and live web Flight Data Display, rev
 - **Sign-in and data protection:** the display is covered until you sign in with a position; there is no view-only mode. Certified oceanic controllers get a personal key and password from https://ganderoceanic.ca/my/vnaaats.
 
 ## Update
-Close EuroScope and replace **only** `VatsimNAAATS.dll` (keep your `vnaaats.cfg`). First time? https://vnaaats.com/guide
+Update with FDD for Windows only (press Update now). First time? https://vnaaats.com/guide
 
 ## Files
 - `VatsimNAAATS.dll` - the plugin

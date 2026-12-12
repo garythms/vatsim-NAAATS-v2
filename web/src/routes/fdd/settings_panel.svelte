@@ -119,14 +119,14 @@
   <div transition:fade={{ duration: 180 }} class="fixed inset-0 z-40 flex items-center justify-center bg-black bg-opacity-60" on:click|self={() => settingsOpen.set(false)}>
     <div transition:fly={{ y: 24, duration: 220 }} class="w-full max-w-xl max-h-full overflow-y-auto bg-blue-2 border-2 border-blue-10 text-white font-web">
       <div class="flex flex-row justify-between items-center px-3 py-1 bg-blue-3 font-bold">
-        <span>Plugin settings (vnaaats.cfg)</span>
+        <span>Plugin settings</span>
         {#if app.inApp()}<button class="ml-auto mr-2 px-3 py-0.5 text-sm font-bold border-2 border-blue-10 bg-blue-4 hover:bg-blue-10 hover:text-black" title="Open the FDD for Windows setup again (folder, access, EuroScope, VACS, audio client)" on:click={() => { settingsOpen.set(false); app.setupOpen.set(true); }}>App setup...</button>{/if}
         <button class="{app.inApp() ? '' : 'ml-auto'} mr-2 px-3 py-0.5 text-sm font-bold border-2 border-blue-10 bg-blue-4 hover:bg-blue-10 hover:text-black" title="What changed in the latest release" on:click={() => { settingsOpen.set(false); whatsNewOpen.set(true); }}>What's new</button>
         <button class="px-3 py-0.5 text-sm font-bold border-2 border-blue-10 bg-blue-4 hover:bg-blue-10 hover:text-black" on:click={() => settingsOpen.set(false)}>Close</button>
       </div>
       <div class="m-3 p-2 border-2 border-yellow-300 text-yellow-300 text-sm">
         <b>EuroScope must be closed and opened again for any change to take effect.</b>
-        Your EuroScope saves the new choices into vnaaats.cfg within about 2 minutes of you pressing Save (it must be running with the plugin loaded).
+        Your EuroScope saves the new choices within about 2 minutes of you pressing Save (it must be running with the plugin loaded).
       </div>
       {#if app.inApp()}
         <div class="mx-3 mb-3 p-2 border border-blue-6 bg-blue-3 text-sm">
@@ -208,7 +208,7 @@
         {/each}
         <div class="px-3 pb-3 flex flex-row items-center gap-3">
           <button class="px-4 py-1 font-bold bg-blue-10 text-black" disabled={busy} on:click={save}>{busy ? "Saving..." : "Save"}</button>
-          {#if saved}<span class="text-green-300 text-sm">Saved. Close EuroScope and open it again once your EuroScope has updated vnaaats.cfg.</span>{/if}
+          {#if saved}<span class="text-green-300 text-sm">Saved. Close EuroScope and open it again once your EuroScope has picked the change up.</span>{/if}
         </div>
       {:else if !error}
         <div class="m-3 opacity-80">Loading...</div>

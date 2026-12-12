@@ -30,7 +30,7 @@
   const { session } = sess;
   const { cpdlcStatus, cpdlcOpen, cpdlcAttention } = cp;
   const { rclPanelOpen } = sess;
-  $: rclAsk = $rclAuto.prompt && ($session.position ?? "").toUpperCase() === $rclAuto.sender;
+  $: rclWarn = ($rclAuto.voice ?? []).length;                               // flights under 30 minutes from oceanic entry with no RCL, not yet acknowledged
   $: cpdlcUnread = cp.unreadTotal($cpdlcStatus);
 
   // Initialisation of data
@@ -392,7 +392,7 @@
       {/if}
     </div>
     <div class="flex-1"></div>
-    <button class="tbtn font-bold border border-blue-6 bg-blue-3" title="Plugin options (vnaaats.cfg)" on:click={() => settingsOpen.set(true)}>Settings</button>
+    <button class="tbtn font-bold border border-blue-6 bg-blue-3" title="Plugin options" on:click={() => settingsOpen.set(true)}>Settings</button>
   </div>
   <!-- row 1b: the tools - VACS, audio, CPDLC, Auto RCL and alerts, all the same height, alerts at the right -->
   <div class="flex flex-row flex-wrap items-center gap-2 px-2 pt-1 w-full text-white font-regular text-sm select-none">
@@ -408,9 +408,9 @@
     <HandoffPanel />
     <ConflictAlarm />
     {#if $rclAuto.sender !== "" || $rclAuto.on}
-      <button class="tbtn border {rclAsk && visualOn && tickN >= 0 ? 'nt-flash text-black font-bold border-blue-6' : $rclAuto.on ? 'bg-blue-3 border-blue-6' : 'bg-blue-3 border-red-400 text-red-200'}"
-        title={($rclAuto.on ? "Automatic RCL REQ is ON: flights 30 to 90 minutes from oceanic entry (or within 200 nm if they have no times) that have not asked for clearance on natTrak are sent the reminder from " + ($rclAuto.sender || "an oceanic controller's EuroScope (none online right now)") + "." + ($rclAuto.confirm ? " The controller is asked before anything is typed." : "") : "Automatic RCL REQ is OFF.") + " Click for details and settings." + ($rclAuto.error ? " Last problem: " + $rclAuto.error : "")}
-        on:click={() => rclPanelOpen.set(!$rclPanelOpen)}><span class="inline-block w-2 h-2 rounded-full {$rclAuto.on ? 'bg-green-300' : 'bg-red-400'}"></span>Auto RCL: {$rclAuto.on ? ($rclAuto.confirm && $rclAuto.waiting.length > 0 ? $rclAuto.waiting.length + " waiting" : "ON") : "OFF"}{$rclAuto.on && $rclAuto.sender === "" ? " (no sender)" : ""}{$rclAuto.error ? " !" : ""}</button>
+      <button class="tbtn border {rclWarn > 0 && visualOn && tickN >= 0 ? 'nt-flash text-black font-bold border-blue-6' : $rclAuto.on ? 'bg-blue-3 border-blue-6' : 'bg-blue-3 border-red-400 text-red-200'}"
+        title={($rclAuto.on ? "Automatic RCL REQ is ON: flights 30 to 60 minutes from oceanic entry (or within 470 nm if they have no times) that have not asked for clearance on natTrak are sent the reminder from " + ($rclAuto.sender || "an oceanic controller's EuroScope (none online right now)") + "." : "Automatic RCL REQ is OFF.") + " Click for details and settings." + ($rclAuto.error ? " Last problem: " + $rclAuto.error : "")}
+        on:click={() => rclPanelOpen.set(!$rclPanelOpen)}><span class="inline-block w-2 h-2 rounded-full {$rclAuto.on ? 'bg-green-300' : 'bg-red-400'}"></span>Auto RCL: {$rclAuto.on ? "ON" : "OFF"}{$rclAuto.on && $rclAuto.sender === "" ? " (no sender)" : ""}{rclWarn > 0 ? " - " + rclWarn + " no RCL" : ""}{$rclAuto.error ? " !" : ""}</button>
     {/if}
     {#if concOverdueN > 0}
       <span class="px-1 font-bold {visualOn && tickN >= 0 ? 'nt-flash text-black' : 'text-yellow-300'}" title="Flights overdue a position report (Concorde, or flights switched on for voice reports)">&#9201; {concOverdueN} overdue</span>
