@@ -53,6 +53,12 @@ fn check_origin(w: &WebviewWindow) -> Result<(), String> {
 
 const SECTOR_RELEASE: &str = "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack";
 
+/// The .sct file name of a pack, from the name of its zip ("PACK.zip" holds "PACK.sct").
+fn sector_file_name(zip_name: &str) -> String {
+    let stem = zip_name.rsplit_once('.').map(|(a, _)| a).unwrap_or(zip_name);
+    format!("{}.sct", stem)
+}
+
 /// The sector pack release on GitHub: (zip download address, file name, a label that changes whenever the file is replaced).
 fn sector_latest() -> Result<(String, String, String), String> {
     let resp = ureq::get(SECTOR_RELEASE).set("User-Agent", "vnaaats-app").timeout(std::time::Duration::from_secs(30)).call().map_err(|e| format!("could not check for a sector pack: {}", e))?;
@@ -198,11 +204,12 @@ async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, 
     };
     if saved.root.is_some() {
         if let Ok((_, name, id)) = sector_latest() {
-            st.sector_name = Some(name);
+            st.sector_name = Some(name.clone());
             // "up to date" also needs the pack's files to be there: a deleted folder must not look installed
             let files_there = vnaaats_core::find_plugin_dll(Path::new(saved.root.as_deref().unwrap_or("")), 6).is_some()
                 && !vnaaats_core::find_vnaaats_profiles(Path::new(saved.root.as_deref().unwrap_or(""))).is_empty()
-                && vnaaats_core::has_sector_pair(Path::new(saved.root.as_deref().unwrap_or("")), 6);
+                && vnaaats_core::has_sector_pair(Path::new(saved.root.as_deref().unwrap_or("")), 6)
+                && vnaaats_core::profiles_off_sector(Path::new(saved.root.as_deref().unwrap_or("")), &sector_file_name(&name)).is_empty();   // a profile still on an older sector file needs the update too
             st.sector_up_to_date = Some(saved.sector_id.as_deref() == Some(id.as_str()) && files_there);
         }
     }
@@ -330,7 +337,8 @@ async fn update_sector(window: WebviewWindow, app: tauri::AppHandle) -> Result<S
     }
     let (url, name, id) = sector_latest()?;
     let files_there = vnaaats_core::find_plugin_dll(Path::new(&root), 6).is_some() && !vnaaats_core::find_vnaaats_profiles(Path::new(&root)).is_empty()
-        && vnaaats_core::has_sector_pair(Path::new(&root), 6);     // a sector file without its .ese is not installed (no controller ids)
+        && vnaaats_core::has_sector_pair(Path::new(&root), 6)     // a sector file without its .ese is not installed (no controller ids)
+        && vnaaats_core::profiles_off_sector(Path::new(&root), &sector_file_name(&name)).is_empty();
     if saved.sector_id.as_deref() == Some(id.as_str()) && files_there {
         return Ok("sector pack already up to date".to_string());
     }
