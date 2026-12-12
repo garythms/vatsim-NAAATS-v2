@@ -24,7 +24,7 @@
       <p class="opacity-90 my-2">The Flight Data Display in its own window, with a one-time setup that gets everything else ready for you. The display arrives and updates by itself. It no longer works in a web browser; for a tablet or iPad, open Tablet or iPad mode in the app's Settings.</p>
       <ul class="list-disc ml-6 space-y-1 mb-3 text-sm opacity-90">
         <li>Checks your plugin, airline list and font and updates them when you say so (you are asked first).</li>
-        <li>Sets up the plugin's access in <b>vnaaats.cfg</b> for you, so you never edit the file by hand.</li>
+        <li>Sets up the plugin's access and its options for you, so there is nothing to edit by hand.</li>
         <li>Opens <b>EuroScope</b>, <b>VACS</b> and your audio client (<b>Audio for VATSIM</b> or <b>TrackAudio</b>) for you once you choose your position.</li>
         <li>Remembers your sign-in if you ask it to (kept in the Windows Credential Manager).</li>
         <li>The setup happens once. After that the app opens straight to the display.</li>

@@ -77,7 +77,7 @@ def main():
     text = notes_for(readme, ver)
     if text:
         msg += "\n" + text + "\n"
-    msg += "\nUpdating? Close EuroScope and replace only VatsimNAAATS.dll (keep your vnaaats.cfg): https://vnaaats.com/download\nFirst time? https://vnaaats.com/guide"
+    msg += "\nUpdating? Open FDD for Windows and press Update now (do not copy files in by hand): https://vnaaats.com/download\nFirst time? https://vnaaats.com/guide"
     req = urllib.request.Request(hook, data=json.dumps({"content": msg[:1900], "allowed_mentions": {"parse": []}}).encode(),
                                  headers={"Content-Type": "application/json", "User-Agent": "vnaaats-plugin-notice"})
     try:

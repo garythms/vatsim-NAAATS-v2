@@ -392,7 +392,7 @@
       {/if}
     </div>
     <div class="flex-1"></div>
-    <button class="tbtn font-bold border border-blue-6 bg-blue-3" title="Plugin options (vnaaats.cfg)" on:click={() => settingsOpen.set(true)}>Settings</button>
+    <button class="tbtn font-bold border border-blue-6 bg-blue-3" title="Plugin options" on:click={() => settingsOpen.set(true)}>Settings</button>
   </div>
   <!-- row 1b: the tools - VACS, audio, CPDLC, Auto RCL and alerts, all the same height, alerts at the right -->
   <div class="flex flex-row flex-wrap items-center gap-2 px-2 pt-1 w-full text-white font-regular text-sm select-none">

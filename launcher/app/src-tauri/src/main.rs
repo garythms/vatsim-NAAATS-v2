@@ -367,8 +367,11 @@ async fn refresh_cfg(window: WebviewWindow, app: tauri::AppHandle) -> Result<boo
     check_origin(&window)?;
     let Some(root) = load(&app).root else { return Ok(false) };
     let Some(dll) = vnaaats_core::find_plugin_dll(Path::new(&root), 6) else { return Ok(false) };
+    let dir = dll.parent().ok_or("bad folder")?;
+    // The options the app keeps on for everyone (a choice made in Settings is left alone). Done first, so it also happens offline.
+    let added = vnaaats_core::ensure_cfg_defaults(dir, &[("autotype", "1")])?;
     let tpl = http_get("/vnaaats.example.cfg", 20000)?;
-    vnaaats_core::refresh_cfg(dll.parent().ok_or("bad folder")?, &String::from_utf8_lossy(&tpl))
+    Ok(vnaaats_core::refresh_cfg(dir, &String::from_utf8_lossy(&tpl))? || added)
 }
 
 #[tauri::command]
