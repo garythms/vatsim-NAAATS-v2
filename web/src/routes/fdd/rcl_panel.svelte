@@ -21,8 +21,7 @@
     return (w.time ? "entry " + w.time + "Z" : "entry") + (w.fix ? " at " + w.fix : "") + ", in " + w.minutes + " min";
   }
   const KIND: Record<string, [string, string]> = {
-    "telex": ["Telex sent", "text-blue-200"], "telex-failed": ["Telex failed", "text-yellow-300"], "answered": ["Pilot answered", "text-green-300"],
-    "no-reply": ["No telex reply", "text-yellow-300"], "message": ["Message queued", "text-blue-200"], "sent": ["Message sent", "text-green-300"], "failed": ["Failed", "text-red-300"],
+    "answered": ["Pilot answered", "text-green-300"], "message": ["Message queued", "text-blue-200"], "sent": ["Message sent", "text-green-300"], "failed": ["Failed", "text-red-300"],
   };
   function hhmm(ts: number): string { const d = new Date(ts * 1000); return String(d.getUTCHours()).padStart(2, "0") + String(d.getUTCMinutes()).padStart(2, "0") + "Z"; }
   async function answer(a: "send" | "later" | "skip" | "stop"): Promise<void> {
@@ -76,7 +75,7 @@
           <button class="px-3 py-1 font-bold border border-blue-6 {$rclAuto.on ? 'bg-blue-3' : 'bg-red-700'}" disabled={!sess.canEdit($session)} on:click={toggleOn}>Auto RCL: {$rclAuto.on ? "ON" : "OFF"}</button>
           <label class="flex items-center gap-2"><input type="checkbox" checked={$rclAuto.confirm} disabled={!sess.canEdit($session)} on:change={toggleConfirm} /> Ask me before sending (recommended)</label>
         </div>
-        <div class="mt-2 text-xs opacity-70">Flights 30 to 90 minutes from oceanic entry that have not asked for clearance on natTrak get the reminder. A Gander position (CZQO or CZQX) is reminded about eastbound flights only, and a Shanwick position (EGGX) about westbound flights and Tango routes (both directions); flights already inside or through oceanic airspace, coming up from Santa Maria, or leaving Keflavik are left out. With "ask first" off they are sent automatically, and EuroScope may come to the front without warning.</div>
+        <div class="mt-2 text-xs opacity-70">Flights 30 to 60 minutes from oceanic entry that have not asked for clearance on natTrak get the reminder. A Gander position (CZQO or CZQX) is reminded about eastbound flights only, and a Shanwick position (EGGX) about westbound flights and Tango routes (both directions); flights already inside or through oceanic airspace, coming up from Santa Maria, or leaving Keflavik are left out. With "ask first" off they are sent automatically, and EuroScope may come to the front without warning.</div>
         {#if ($rclAuto.voice ?? []).length > 0}
           <div class="mt-3 p-2 border border-yellow-300 text-yellow-300"><b>By voice (under 30 min to entry, no RCL):</b> {($rclAuto.voice ?? []).join(", ")}</div>
         {/if}

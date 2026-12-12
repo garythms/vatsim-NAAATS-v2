@@ -195,7 +195,7 @@
     <h3 class="text-lg font-bold mt-4 mb-1">Automatic RCL REQ reminder</h3>
     <p class="mb-3 opacity-90">Switched <b>on by default</b>. The server watches every flight and, when one has <b>not</b> asked for clearance on natTrak, sends it the same RCL REQ message as the aircraft menu button, without anyone clicking. A flight is sent the reminder when:</p>
     <ul class="list-disc ml-6 space-y-1 mb-3">
-      <li>its oceanic entry estimate is between <b>30 and 90 minutes</b> away (or, if it has no times, it is within <b>200 nm</b> of a fix on its route and still more than 30 minutes of flying from it). A request has to be in at least 30 minutes before the entry point (after that the pilot must use voice, and the flight is listed under "By voice" in the RCL panel), and a flight that has already passed its entry point (or been through oceanic airspace) does not need one, so neither is sent a reminder;</li>
+      <li>its oceanic entry estimate is between <b>30 and 60 minutes</b> away (or, if it has no times, it is within <b>470 nm</b> of a fix on its route and still more than 30 minutes of flying from it). A request has to be in at least 30 minutes before the entry point (after that the pilot must use voice, and the flight is listed under "By voice" in the RCL panel), and a flight that has already passed its entry point (or been through oceanic airspace) does not need one, so neither is sent a reminder;</li>
       <li>it is online and moving, has no natTrak request, is not tracked by an oceanic controller, and has not been reminded already (by hand or automatically).</li>
     </ul>
     <ul class="list-disc ml-6 space-y-1 mb-3">

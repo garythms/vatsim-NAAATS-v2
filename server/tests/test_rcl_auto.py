@@ -49,13 +49,13 @@ class RclTests(Base):
 
     def test_due_rules(self):
         self.assertTrue(self.rcl.due(self.rec))                         # 30 min to entry
-        self.rec["routeEtas"] = "1330 1400"
-        self.assertTrue(self.rcl.due(self.rec))                         # 90 min to entry: the window opens here
-        self.rec["routeEtas"] = "1340 1400"
-        self.assertFalse(self.rcl.due(self.rec))                        # 100 min away, no distance known
-        self.dist[0] = 650
-        self.assertTrue(self.rcl.due(self.rec))                         # but within 700 nm
-        self.dist[0] = 750
+        self.rec["routeEtas"] = "1300 1400"
+        self.assertTrue(self.rcl.due(self.rec))                         # 60 min to entry: the window opens here
+        self.rec["routeEtas"] = "1301 1400"
+        self.assertFalse(self.rcl.due(self.rec))                        # 61 min away, no distance known
+        self.dist[0] = 450
+        self.assertTrue(self.rcl.due(self.rec))                         # but within 470 nm
+        self.dist[0] = 520
         self.assertFalse(self.rcl.due(self.rec))
         self.rec["routeEtas"] = "1140 1300"
         self.dist[0] = 100
@@ -392,95 +392,8 @@ class StuckTests(Base):
 
 
 
-class FakeStation:
-    def __init__(self): self.online, self.sent, self.asked, self.fail, self.down = set(), [], set(), False, False
-    def ping_online(self, calls): return None if self.down else {c for c in calls if c in self.online}
-    def send_telex(self, cs, text, by=""):
-        if self.fail: raise RuntimeError("Hoppie refused the telex")
-        self.sent.append((cs, text, by))
-    def asked_rcl(self, cs): return cs in self.asked
-
-
-class TelexTests(Base):
-    def setUp(self):
-        super().setUp()
-        self.st = FakeStation()
-        self.rcl.hoppie = lambda sender: self.st
-        self._was, r.TELEX_ENABLED = r.TELEX_ENABLED, True      # the telex step is off by default; these tests are about it
-
-    def tearDown(self):
-        r.TELEX_ENABLED = self._was
-
-    def test_pilot_online_on_hoppie_gets_a_telex_and_nothing_is_typed(self):
-        self.st.online.add("BAW1")
-        self.poll()
-        self.assertIsNone(self.rcl.tick())
-        self.assertEqual([x[0] for x in self.st.sent], ["BAW1"])
-        self.assertTrue(self.st.sent[0][1].startswith("*THIS IS AN AUTOMATED MESSAGE* - Your flight plan has you entering the NAT Oceanic"))
-        self.assertTrue(self.st.sent[0][1].endswith("https://ganderoceanic.ca/"))
-        self.assertEqual(self.q.pending_for("CZQO_CTR"), [])
-        self.assertTrue(self.store.get("BAW1")["ntSent"])                    # the red star shows for a telex too
-        self.t[0] += 30
-        self.poll()
-        self.assertIsNone(self.rcl.tick())                                   # still waiting for the pilot
-        self.assertEqual(len(self.st.sent), 1)                               # and no second telex
-
-    def test_no_answer_falls_back_to_euroscope(self):
-        self.st.online.add("BAW1")
-        self.poll()
-        self.rcl.tick()
-        self.t[0] += r.TELEX_WAIT_SECONDS + 1
-        self.poll()
-        self.assertEqual(self.rcl.tick(), "BAW1")                            # typed into EuroScope after the wait, even though the star is set
-        self.assertEqual(len(self.st.sent), 1)
-        c = self.q.done(1, True, "ok")
-        self.rcl.done(c, True)
-        self.assertEqual(self.store.get("BAW1")["ntSent"]["by"], "Auto RCL REQ")
-
-    def test_pilot_that_answers_is_left_alone(self):
-        self.st.online.add("BAW1")
-        self.poll()
-        self.rcl.tick()
-        self.st.asked.add("BAW1")
-        self.t[0] += r.TELEX_WAIT_SECONDS + 1
-        self.poll()
-        self.assertIsNone(self.rcl.tick())
-        self.assertEqual(self.q.pending_for("CZQO_CTR"), [])
-
-    def test_not_on_hoppie_goes_straight_to_euroscope(self):
-        self.poll()
-        self.assertEqual(self.rcl.tick(), "BAW1")
-        self.assertEqual(self.st.sent, [])
-
-    def test_hoppie_unreachable_or_refusing_falls_back(self):
-        self.st.online.add("BAW1")
-        self.st.down = True
-        self.poll()
-        self.assertEqual(self.rcl.tick(), "BAW1")
-        self.rcl.stop()
-        self.rcl.tries.clear()
-        self.st.down, self.st.fail = False, True
-        self.poll()
-        self.assertEqual(self.rcl.tick(), "BAW1")                            # refused telex: type it
-
-    def test_no_station_signed_in_means_euroscope_as_before(self):
-        self.rcl.hoppie = lambda sender: None
-        self.poll()
-        self.assertEqual(self.rcl.tick(), "BAW1")
-
-    def test_telex_is_remembered_across_a_restart(self):
-        self.st.online.add("BAW1")
-        self.poll()
-        self.rcl.tick()
-        again = r.RclAuto(self.store, self.q, self.net, self.nat, lambda route, pos: None, ("CZQO", "EGGX"), now=lambda: self.t[0], start=False, hoppie=lambda s: self.st)
-        again.confirm = False
-        again.note_poll("CZQO_CTR")
-        again.sender_since = self.t[0] - r.START_DELAY_SECONDS - 1
-        self.assertIsNone(again.tick())
-        self.assertEqual(len(self.st.sent), 1)                               # no second telex
-
+class RetryTests(Base):
     def test_failed_typing_is_retried_in_a_minute(self):
-        self.rcl.hoppie = None
         self.poll()
         self.assertEqual(self.rcl.tick(), "BAW1")
         c = self.q.done(1, False, "Windows would not let the plugin bring EuroScope to the front")
@@ -492,17 +405,6 @@ class TelexTests(Base):
         self.t[0] += 10
         self.poll()
         self.assertEqual(self.rcl.tick(), "BAW1")
-
-
-class NoTelexByDefaultTests(Base):
-    def test_a_pilot_online_on_hoppie_still_gets_only_the_euroscope_message(self):
-        st = FakeStation()
-        st.online.add("BAW1")
-        self.rcl.hoppie = lambda sender: st
-        self.poll()
-        self.assertEqual(self.rcl.tick(), "BAW1")                     # typed in EuroScope straight away
-        self.assertEqual(st.sent, [])                                 # nothing went out as a telex
-        self.assertFalse(self.rcl.status()["telexOn"])
 
 
 class QuickFollowTests(Base):

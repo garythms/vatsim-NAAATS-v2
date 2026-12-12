@@ -29,9 +29,9 @@ import commands as commands_mod
 
 log = logging.getLogger("vnaaats")
 
-DUE_MINUTES = 90                # the request is due from 90 minutes before the oceanic entry point (VATSIM and NAT Doc 007: 90 to 30)
+DUE_MINUTES = 60                # the reminder goes out from 60 minutes before the oceanic entry point (pilots may ask from 90, but the reminder is only for those who have left it late)
 MIN_LEAD_MINUTES = 30          # closer than this the request is late: the pilot is told to use voice (natTrak itself takes none inside 20 minutes)
-DUE_NM = 700
+DUE_NM = 470                   # about 60 minutes at 470 knots: used only when a flight has no usable times
 START_DELAY_SECONDS = 300      # nothing is sent until an oceanic controller has been online this long (session start settling time)
 SENDER_GAP_RESET = 600         # no oceanic controller online for this long = a new session: the wait and the baseline start again
 TANGO_ROUTES = ("T9", "T290", "T213", "T13", "T16")   # Shanwick Tango routes (the south-east corner of the Shanwick OCA)
@@ -48,15 +48,10 @@ POLLER_FRESH_SECONDS = 15      # a plugin that asked for commands this recently 
 RETRY_SECONDS = 300            # after a reminder was typed and the plugin said it worked, no second one is tried for this long
 RETRY_FAIL_SECONDS = 60        # after a failure (EuroScope not in front, no answer) the next try comes this soon
 MAX_TRIES = 5
-TELEX_WAIT_SECONDS = 180       # a telex was sent: if the pilot has not asked for clearance by then, the EuroScope message goes as well
-TELEX_REPING_SECONDS = 120     # a flight that was not online on Hoppie is asked about again after this long
-TELEX_PER_TICK = 5
 INFLIGHT_SECONDS = 90          # the command is given this long to come back before we may queue it again
 PROMPT_EVERY_SECONDS = 300    # the FDD asks about the waiting flights at most this often
 STALL_SECONDS = 60            # released flights with nothing in flight and no progress for this long: the batch is abandoned
 BY = "AUTO"
-TELEX_ENABLED = False      # the reminder is only ever typed as a EuroScope chat message, never sent as a Hoppie telex (the setting VNAAATS_AUTO_RCL_TELEX is no longer read)
-TELEX_BY = "Auto RCL telex"      # the red star set by a telex; the EuroScope message may still follow it
 
 
 def entry_minutes_from_now(route_etas, now_utc_minute):
@@ -116,14 +111,11 @@ def oca_state(pos, eastbound):
 
 
 class RclAuto:
-    def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True, hoppie=None):
+    def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True):
         self.store, self.queue, self.network, self.natrak = store, queue, network, natrak
         self.wake = threading.Event()     # set when a reminder finishes or is released: the loop checks again at once instead of after TICK_SECONDS
-        self.hoppie = hoppie       # (sender position) -> a signed-in CPDLC station that can ping Hoppie and send a telex, or None
-        self.telex_sent = {}       # flight callsign -> time the telex went out
         self.answered_logged = set()   # flights whose "answered" line is already in the history
         self.noreply_logged = set()
-        self.telex_off = {}        # flight callsign -> time it was found not online on Hoppie
         self.distance_fn = distance_fn          # (route, (lat, lon)) -> nm to the nearest fix on the route, or None
         self.prefixes = tuple(oceanic_prefixes)
         self.now = now
@@ -151,7 +143,6 @@ class RclAuto:
             self.store.db.commit()
         with self.store.lock:
             self.store.db.execute("CREATE TABLE IF NOT EXISTS rcl_auto (callsign TEXT PRIMARY KEY, ts REAL NOT NULL)")
-            self.store.db.execute("CREATE TABLE IF NOT EXISTS rcl_telex (callsign TEXT PRIMARY KEY, ts REAL NOT NULL)")
             self.store.db.execute("CREATE TABLE IF NOT EXISTS rcl_history (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, callsign TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '')")
             self.store.db.execute("CREATE TABLE IF NOT EXISTS rcl_setting (id INTEGER PRIMARY KEY CHECK (id = 1), on_ INTEGER NOT NULL)")
             row = self.store.db.execute("SELECT on_ FROM rcl_setting WHERE id=1").fetchone()
@@ -295,7 +286,7 @@ class RclAuto:
         prompt = bool(self.enabled and self.confirm and waiting and sender and self.now() >= self.next_prompt)
         return {"on": self.enabled, "sender": sender, "inflight": n, "error": self.last_error, "startsInSeconds": wait,
                 "confirm": self.confirm, "waiting": waiting, "prompt": prompt, "sending": sending, "batch": batch,
-                "voice": list(getattr(self, "voice", [])), "telex": len(self.telex_sent), "telexOn": bool(self.hoppie) and TELEX_ENABLED, "history": self.history()}
+                "voice": list(getattr(self, "voice", [])), "history": self.history()}
 
     # --- the decision
     def already_sent(self, cs):
@@ -307,8 +298,8 @@ class RclAuto:
         point (still before it) with no request on natTrak, so it has to be dealt with by voice."""
         cs = str(rec.get("callsign", "")).upper()
         sent = rec.get("ntSent")
-        if not cs or (not late and sent and (not isinstance(sent, dict) or sent.get("by") != TELEX_BY)):
-            return False                                    # reminded already (a telex alone does not count: telex_stage decides about that)
+        if not cs or (not late and sent):
+            return False                                    # reminded already
         if self.natrak and cs in self.natrak.by_callsign():
             return False
         by = str(rec.get("trackedBy", "")).upper()
@@ -355,87 +346,6 @@ class RclAuto:
         if m is None and isinstance(gs, (int, float)) and gs > 0 and d / gs * 60 < MIN_LEAD_MINUTES:
             return False            # no times on the flight: judge the 30 minutes from the distance and speed instead
         return True
-
-    # --- telex first: no EuroScope typing at all when the pilot is on the Hoppie network
-    def telex_time(self, cs):
-        t = self.telex_sent.get(cs)
-        if t is None:
-            with self.store.lock:
-                row = self.store.db.execute("SELECT ts FROM rcl_telex WHERE callsign=?", (cs,)).fetchone()
-            if row:
-                t = self.telex_sent[cs] = row[0]
-        return t
-
-    def telex_stage(self, sender, due_list, t):
-        """Takes the flights that are due and returns the ones that still need the EuroScope message. A flight that is online on Hoppie
-        gets the reminder as a telex (no logon needed) and is left alone for TELEX_WAIT_SECONDS; if it has not asked for clearance by
-        then it comes back here and is typed as before."""
-        try:
-            st = self.hoppie(sender)
-        except Exception:
-            log.exception("auto RCL: could not get a CPDLC station")
-            st = None
-        if not st:
-            return due_list
-        rest, fresh = [], []
-        for item in due_list:
-            cs = item[0]
-            sent = self.telex_time(cs)
-            if sent is not None:
-                try:
-                    if st.asked_rcl(cs):
-                        if cs not in self.answered_logged:
-                            self.answered_logged.add(cs)
-                            self.hist(cs, "answered", "Pilot asked for clearance after the telex")
-                        continue                                    # the pilot answered by CPDLC or telex: nothing more to do
-                except Exception:
-                    pass
-                if t - sent < TELEX_WAIT_SECONDS:
-                    continue                                        # give the telex time to be read
-                if cs not in self.noreply_logged:
-                    self.noreply_logged.add(cs)
-                    self.hist(cs, "no-reply", "No reply to the telex; EuroScope message follows")
-                rest.append(item)                                   # no answer: the EuroScope message goes too
-            elif t - self.telex_off.get(cs, -1e9) < TELEX_REPING_SECONDS:
-                rest.append(item)
-            else:
-                fresh.append(item)
-        if fresh:
-            try:
-                online = st.ping_online([i[0] for i in fresh])
-            except Exception:
-                log.exception("auto RCL: Hoppie ping failed")
-                online = None
-            if online is None:
-                return rest + fresh                                 # Hoppie could not be asked: EuroScope as before
-            sent_now = 0
-            for item in fresh:
-                cs = item[0]
-                if cs in online and sent_now < TELEX_PER_TICK:
-                    try:
-                        st.send_telex(cs, commands_mod.NATMSG_AUTO, by=BY)
-                    except Exception as e:
-                        log.warning("Auto RCL telex to %s failed: %s", cs, e)
-                        self.hist(cs, "telex-failed", e)
-                        rest.append(item)
-                        continue
-                    sent_now += 1
-                    self.telex_sent[cs] = t
-                    self.hist(cs, "telex", "Reminder sent as a Hoppie telex")
-                    with self.store.lock:
-                        self.store.db.execute("INSERT OR REPLACE INTO rcl_telex VALUES (?, ?)", (cs, t))
-                        self.store.db.commit()
-                    try:
-                        self.store.mark_nt(cs, TELEX_BY, True, item[1])             # the red star on the strip
-                    except Exception:
-                        log.exception("could not mark the telex on %s", cs)
-                    log.info("Auto RCL REQ telex sent to %s (online on Hoppie); EuroScope message follows after %d s if no request", cs, TELEX_WAIT_SECONDS)
-                elif cs in online:
-                    continue                                        # more than TELEX_PER_TICK this tick: the rest next time
-                else:
-                    self.telex_off[cs] = t                          # not on Hoppie: the EuroScope message goes now
-                    rest.append(item)
-        return rest
 
     # --- the loop
     def candidates(self):
@@ -503,8 +413,6 @@ class RclAuto:
             if self.already_sent(cs) or not self.due(rec):
                 continue
             due_list.append((cs, rec, tr))
-        if self.hoppie and due_list and TELEX_ENABLED:
-            due_list = self.telex_stage(sender, due_list, t)
         if self.confirm:
             mins = {}
             for cs, rec, _ in due_list:
