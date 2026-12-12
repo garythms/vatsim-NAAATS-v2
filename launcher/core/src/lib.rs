@@ -648,7 +648,49 @@ pub fn extract_pack(zip_path: &Path, dest: &Path) -> Result<usize, String> {
         written += 1;
     }
     remove_old_sector_files(zip_path, dest);
+    repoint_all_profiles(&mut zip, dest)?;
     Ok(written)
+}
+
+/// The sector line of the pack's own profile, e.g. "Settings<TAB>sector<TAB>\\EXCXO-...sct".
+fn pack_prf_text(zip: &mut zip::ZipArchive<fs::File>) -> Option<String> {
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).ok()?;
+        let name = f.enclosed_name()?;
+        if name.components().count() == 1 && name.extension().map(|e| e.to_string_lossy().eq_ignore_ascii_case("prf")).unwrap_or(false) {
+            let mut b = Vec::new();
+            std::io::Read::read_to_end(&mut f, &mut b).ok()?;
+            return Some(String::from_utf8_lossy(&b).into_owned());
+        }
+    }
+    None
+}
+
+/// Every EuroScope profile next to the pack that loads the vNAAATS plugin must load the new sector file, whatever the profile is called.
+/// (A profile named differently from the pack's own used to be left on the old sector file, which then had no .ese: every tag read XX.)
+fn repoint_all_profiles(zip: &mut zip::ZipArchive<fs::File>, dest: &Path) -> Result<(), String> {
+    let Some(pack_text) = pack_prf_text(zip) else { return Ok(()) };
+    for prf in find_vnaaats_profiles(dest) {
+        patch_prf_sector(&prf, &pack_text)?;
+        patch_prf_discord(&prf)?;
+    }
+    Ok(())
+}
+
+/// The vNAAATS profiles that do not load `sector_file` (the .sct of the latest pack), or whose sector file has no .ese beside it.
+pub fn profiles_off_sector(root: &Path, sector_file: &str) -> Vec<PathBuf> {
+    let want = sector_file.to_ascii_lowercase();
+    find_vnaaats_profiles(root)
+        .into_iter()
+        .filter(|prf| {
+            let Ok(b) = fs::read(prf) else { return false };
+            let text = String::from_utf8_lossy(&b).into_owned();
+            let Some(line) = text.lines().find(|l| l.starts_with("Settings\tsector\t")) else { return false };
+            let value = line.splitn(3, '\t').nth(2).unwrap_or("").trim().replace('/', "\\");
+            let base = value.rsplit('\\').next().unwrap_or("").to_ascii_lowercase();
+            base != want
+        })
+        .collect()
 }
 
 pub fn is_exe(path: &Path) -> bool {
@@ -1141,5 +1183,31 @@ mod tests {
         assert_eq!(ensure_cfg_defaults(d.path(), &[("autotype", "1")]), Ok(false));      // the controller's own choice stays
         assert!(fs::read_to_string(d.path().join(CFG_NAME)).unwrap().contains("autotype=0"));
         assert_eq!(ensure_cfg_defaults(&d.path().join("nothing"), &[("autotype", "1")]), Ok(false));
+    }
+
+    #[test]
+    fn every_vnaaats_profile_is_pointed_at_the_new_sector_file() {
+        let t = tempfile::tempdir().unwrap();
+        let dest = t.path().join("sector");
+        fs::create_dir_all(&dest).unwrap();
+        let dll = "Plugins\tPlugin1\t\\EXCXO\\Plugins\\vNAAATS V2\\VatsimNAAATS.dll\r\n";
+        // a profile that is not named like the pack's own, still on an old sector file with no .ese
+        fs::write(dest.join("OCA vNAAATS.prf"), format!("Settings\tname\tmine\r\nSettings\tsector\t\\old_Install_1.sct\r\n{}", dll)).unwrap();
+        fs::write(dest.join("topsky.prf"), "Settings\tsector\t\\old_Install_1.sct\r\nPlugins\tPlugin1\tTopSky.dll\r\n").unwrap();
+        let z = make_zip(t.path(), &[("pack_2.sct", "b"), ("pack_2.ese", "b"), ("OCA pack.prf", "Settings\tsector\t\\pack_2.sct\r\n"), ("EXCXO/Settings/General.txt", "g")]);
+        extract_pack(&z, &dest).unwrap();
+        let mine = fs::read_to_string(dest.join("OCA vNAAATS.prf")).unwrap();
+        assert!(mine.contains("Settings\tsector\t\\pack_2.sct") && mine.contains("Settings\tname\tmine"), "{}", mine);
+        assert!(fs::read_to_string(dest.join("topsky.prf")).unwrap().contains("old_Install_1.sct"));     // not a vNAAATS profile: left alone
+    }
+
+    #[test]
+    fn profiles_off_the_latest_sector_file_are_found() {
+        let t = tempfile::tempdir().unwrap();
+        let dll = "Plugins\tPlugin1\t\\EXCXO\\Plugins\\vNAAATS V2\\VatsimNAAATS.dll\r\n";
+        fs::write(t.path().join("a.prf"), format!("Settings\tsector\t\\pack_2.sct\r\n{}", dll)).unwrap();
+        fs::write(t.path().join("b.prf"), format!("Settings\tsector\t\\Install_1.sct\r\n{}", dll)).unwrap();
+        let off = profiles_off_sector(t.path(), "pack_2.sct");
+        assert_eq!(off, vec![t.path().join("b.prf")]);
     }
 }
