@@ -30,7 +30,7 @@
   const { session } = sess;
   const { cpdlcStatus, cpdlcOpen, cpdlcAttention } = cp;
   const { rclPanelOpen } = sess;
-  $: rclWarn = ($rclAuto.voice ?? []).length;                               // flights under 30 minutes from oceanic entry with no RCL, not yet acknowledged
+  $: rclWarn = ($session.position ?? "") !== "" && ($session.position ?? "").toUpperCase() !== "OBSERVER" ? ($rclAuto.voice ?? []).length : 0;                               // flights under 30 minutes from oceanic entry with no RCL, not yet acknowledged
   $: cpdlcUnread = cp.unreadTotal($cpdlcStatus);
 
   // Initialisation of data

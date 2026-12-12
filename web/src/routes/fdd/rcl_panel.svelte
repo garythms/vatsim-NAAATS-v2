@@ -11,7 +11,8 @@
   $: b = $rclAuto.batch;
   $: sending = $rclAuto.sending > 0 || $rclAuto.inflight > 0;             // typing in progress on the sender's EuroScope
   $: finished = !sending && b.total > 0 && (b.done + b.failed.length) >= b.total;
-  $: warn = $rclAuto.voice ?? [];                                          // under 30 minutes from oceanic entry, no RCL: needs an acknowledgement
+  $: signedIn = ($session.position ?? "") !== "" && ($session.position ?? "").toUpperCase() !== "OBSERVER";   // acknowledging needs a position, so only show the warning to a controller who has one
+  $: warn = signedIn ? ($rclAuto.voice ?? []) : [];                                          // under 30 minutes from oceanic entry, no RCL: needs an acknowledgement
   let hidden: boolean = false;                                           // Close always works, even while "sending"
   $: if (!(sending && amSender)) hidden = false;
   $: show = ((sending && amSender) && !hidden) || $rclPanelOpen;
