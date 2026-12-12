@@ -2750,6 +2750,10 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                             return self._send(400, {"error": "bad callsign"})
                         log.info("Auto RCL REQ: %s acknowledged the warning for %s", sess["position"], str(body.get("callsign", ""))[:8])
                         return self._send(200, rcl.status())
+                    if str(body.get("action", "")) == "ackall":           # acknowledge everything in the warning list at once
+                        n = rcl.ack_all("%s (%s)" % (sess["position"], sess["name"]))
+                        log.info("Auto RCL REQ: %s acknowledged %d warnings", sess["position"], n)
+                        return self._send(200, rcl.status())
                     if str(body.get("action", "")) == "stop":           # the Stop button while reminders are being typed
                         who = rcl.sender()
                         if not who or sess["position"].upper() != who:

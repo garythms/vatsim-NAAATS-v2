@@ -172,6 +172,19 @@ class RclAuto:
         self.voice = [v for v in self.voice if v["callsign"] != cs]
         return True
 
+    def ack_all(self, by):
+        """Acknowledge every flight currently listed in the warning (one history line for the lot)."""
+        names = [v["callsign"] for v in self.voice]
+        if not names:
+            return 0
+        with self.store.lock:
+            for cs in names:
+                self.store.db.execute("INSERT OR REPLACE INTO rcl_ack VALUES (?, ?, ?)", (cs, self.now(), str(by or "")[:30]))
+            self.store.db.commit()
+        self.hist(names[0], "acknowledged", "warning acknowledged by %s (%d flights: %s)" % (by, len(names), ", ".join(names)[:300]))
+        self.voice = []
+        return len(names)
+
     def history(self, limit=60):
         with self.store.lock:
             rows = self.store.db.execute("SELECT ts, callsign, kind, detail FROM rcl_history ORDER BY id DESC LIMIT ?", (limit,)).fetchall()

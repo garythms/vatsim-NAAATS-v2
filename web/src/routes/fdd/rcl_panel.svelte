@@ -30,19 +30,20 @@
 <div class="fixed left-1/2 -translate-x-1/2 top-14 z-50 w-full max-w-lg flex flex-col gap-2 pointer-events-none font-web text-white">
   {#if warn.length > 0}
     <div transition:fly={{ y: -16, duration: 200 }} class="pointer-events-auto bg-blue-2 border-2 border-red-400 shadow-lg" role="alert" aria-label="No RCL under 30 minutes from oceanic entry">
-      <div class="px-3 py-1 bg-red-700 font-bold">Under 30 minutes from oceanic entry - no RCL</div>
-      <ul class="px-3 py-2 text-sm">
+      <div class="px-3 py-1 bg-red-700 font-bold flex items-center gap-2">
+        <span>No RCL, under 30 min from oceanic entry ({warn.length})</span>
+        {#if warn.length > 1}<button class="ml-auto px-2 text-sm font-bold bg-blue-10 text-black" on:click={() => ack(null)}>Acknowledge all</button>{/if}
+      </div>
+      <ul class="px-3 py-1 text-sm max-h-[45vh] overflow-y-auto">
         {#each warn as w (w.callsign)}
-          <li class="py-1 border-b border-blue-6 last:border-b-0">
-            <div class="flex items-center gap-2">
-              <button class="font-bold underline" title="Show the flight plan" on:click={() => showFlightPlan(w.callsign)}>{w.callsign}</button>
-              <span>is {w.minutes === null ? "close to" : "less than " + (w.minutes + 1) + " min from"} oceanic entry. No RCL has been processed for this aircraft.</span>
-              <button class="ml-auto px-3 py-0.5 font-bold bg-blue-10 text-black shrink-0" on:click={() => ack(w.callsign)}>Acknowledge</button>
-            </div>
+          <li class="flex items-center gap-2 py-0.5 border-b border-blue-6 last:border-b-0">
+            <button class="font-bold underline w-20 text-left shrink-0" title="Show the flight plan" on:click={() => showFlightPlan(w.callsign)}>{w.callsign}</button>
+            <span class="grow">{w.minutes === null ? "close to entry" : "less than " + (w.minutes + 1) + " min from entry"}</span>
+            <button class="px-2 py-0 font-bold bg-blue-10 text-black shrink-0" on:click={() => ack(w.callsign)}>Acknowledge</button>
           </li>
         {/each}
       </ul>
-      <div class="px-3 pb-2 text-xs opacity-80">Ask domestic to get the pilot's attention, or if domestic is not online send Contact Me from the aircraft menu. Acknowledge when you have dealt with it, or someone else has.</div>
+      <div class="px-3 py-1 text-xs opacity-80">No RCL has been processed for these aircraft. Ask domestic to get the pilot's attention, or if domestic is not online send Contact Me from the aircraft menu, then Acknowledge.</div>
       {#if msg}<div class="px-3 pb-2 text-yellow-300">{msg}</div>{/if}
     </div>
   {/if}

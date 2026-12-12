@@ -224,8 +224,8 @@ export async function rclAnswer(action: "stop"): Promise<string> {
 }
 
 // Acknowledge the "under 30 minutes, no RCL" warning for one flight (clears it for every controller)
-export async function rclAck(callsign: string): Promise<string> {
-  const r = await post("/rcl/auto", { action: "ack", callsign });
+export async function rclAck(callsign: string | null): Promise<string> {
+  const r = await post("/rcl/auto", callsign ? { action: "ack", callsign } : { action: "ackall" });
   if (r.ok) { rclAuto.update((old) => ({ ...old, ...r.data })); return ""; }
   return r.data.error ?? "could not acknowledge";
 }
