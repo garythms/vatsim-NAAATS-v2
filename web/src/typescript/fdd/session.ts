@@ -198,18 +198,15 @@ export async function removeFlight(callsign: string): Promise<string> {
 }
 
 // ---- automatic RCL REQ reminder (switch on the server, shown in the controls bar)
-export type RclWaiting = { callsign: string; minutes: number | null; fix: string; time: string };
 export type RclAuto = {
   on: boolean; sender: string; inflight: number; error: string;
-  confirm: boolean;                       // ask the sending controller before anything is typed
-  voice?: string[];                       // under 30 minutes from entry with no request: handle by voice
-  waiting: RclWaiting[];                  // due, waiting for the controller's answer
-  prompt: boolean;                        // time to ask (at most every 5 minutes)
-  sending: number;                        // released and not yet typed
+  voice?: { callsign: string; minutes: number | null }[];   // under 30 minutes from entry with no request: the warning, until a controller acknowledges it
+  nextCheckSeconds?: number | null;       // until the next 10-minute check
+  sending: number;                        // collected and not yet typed
   batch: { total: number; done: number; failed: string[] };
   history?: { ts: number; callsign: string; kind: string; detail: string }[];   // newest first
 };
-export const rclAuto = writable<RclAuto>({ on: false, sender: "", inflight: 0, error: "", confirm: true, waiting: [], prompt: false, sending: 0, batch: { total: 0, done: 0, failed: [] }, history: [] });
+export const rclAuto = writable<RclAuto>({ on: false, sender: "", inflight: 0, error: "", sending: 0, batch: { total: 0, done: 0, failed: [] }, history: [], voice: [] });
 export const rclPanelOpen = writable<boolean>(false);
 
 export async function refreshRclAuto(): Promise<void> {
@@ -219,17 +216,18 @@ export async function refreshRclAuto(): Promise<void> {
   } catch (e) { /* keep the last answer */ }
 }
 
-export async function setRclConfirm(confirm: boolean): Promise<string> {
-  const r = await post("/rcl/auto", { confirm });
-  if (r.ok) { rclAuto.update((old) => ({ ...old, ...r.data })); return ""; }
-  return r.data.error ?? "could not change the setting";
-}
-
-// The answer to "send the reminders now?": send | later | skip
-export async function rclAnswer(action: "send" | "later" | "skip" | "stop"): Promise<string> {
+// Stop typing the reminders that are queued
+export async function rclAnswer(action: "stop"): Promise<string> {
   const r = await post("/rcl/auto", { action });
   if (r.ok) { rclAuto.update((old) => ({ ...old, ...r.data })); return ""; }
-  return r.data.error ?? "could not send the answer";
+  return r.data.error ?? "could not stop it";
+}
+
+// Acknowledge the "under 30 minutes, no RCL" warning for one flight (clears it for every controller)
+export async function rclAck(callsign: string): Promise<string> {
+  const r = await post("/rcl/auto", { action: "ack", callsign });
+  if (r.ok) { rclAuto.update((old) => ({ ...old, ...r.data })); return ""; }
+  return r.data.error ?? "could not acknowledge";
 }
 
 export async function setRclAuto(on: boolean): Promise<string> {

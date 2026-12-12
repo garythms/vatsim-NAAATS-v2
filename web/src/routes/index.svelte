@@ -29,7 +29,7 @@ const features: { href: string; title: string; text: string; icon: string; exter
     { href: "/guide", title: "VACS Call Alerts", text: "A headphones button that flashes when VACS is calling you.", icon: "M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H4zM17 15h3v5h-3z" },
     { href: "/manual", title: "Dedicated Network & API", text: "Our own server keeps every controller on the same data.", icon: "M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01" },
     { href: "/training", title: "Oceanic Training", text: "Trainee video, how-to videos and a checklist for your first session.", icon: "M8 5v14l11-7z" },
-    { href: "/manual", title: "Dedicated CPDLC Interaction", text: "Message pilots from the FDD. Auto RCL reminders ask first.", icon: "M4 4h16v12H9l-5 4z" },
+    { href: "/manual", title: "Dedicated CPDLC Interaction", text: "Message pilots from the FDD. Auto RCL reminders go out by themselves.", icon: "M4 4h16v12H9l-5 4z" },
     { href: "/manual#nattrak", title: "natTrak and CPDLC Oceanic Requests for Clearances (RCLs)", text: "Requests from natTrak and CPDLC show on the strip with an RCL REQ badge, and the cleared status is on the aircraft menu.", icon: "M9 4h6l1 2h3v14H5V6h3zM9 13l2 2 4-4" },
     { href: "/manual#topbar", title: "TrackAudio", text: "A green box on the strip shows who is transmitting and fades after 5 seconds. Two aircraft can show at once.", icon: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4" },
 ];
