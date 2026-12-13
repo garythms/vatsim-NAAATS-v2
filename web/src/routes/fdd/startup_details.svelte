@@ -27,7 +27,20 @@
       if (r.ok) { us = await r.json(); usState = "ok"; }
       else { us = null; usState = r.status === 401 ? "signin" : "error"; }
     } catch (e) { us = null; usState = "error"; }
+    if (us) gander(((pf?.certificate ?? "") || $session.cid || "").replace(/\D/g, ""));
   }
+  // The hours from the Gander Oceanic website's own record (public page). This computer asks for it, not the server: the website's bot
+  // protection turns servers away. Anything that goes wrong leaves the numbers the server already gave.
+  async function gander(c: string): Promise<void> {
+    if (!c) return;
+    try {
+      const r = await fetch("https://ganderoceanic.ca/api/vnaaats/hours/" + c, { headers: { Accept: "application/json" } });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (us && d && typeof d.hours === "number") us = { ...us, year: { since: String(d.since || ""), hours: d.hours, hoursAll: d.hoursAll, hoursMonth: d.hoursMonth, positions: d.positions ?? [] } as any, hoursMonth: typeof d.hoursMonth === "number" ? d.hoursMonth : us.hoursMonth };
+    } catch (e) { /* blocked or offline: keep what the server gave */ }
+  }
+  const { session } = sess;
   const hrs = (h: number) => (h < 10 ? h.toFixed(1) : Math.round(h).toString()) + " h";
   const num = (n: number) => n.toLocaleString("en-GB");
   $: shown = us ? (us.year ? us.year.positions : us.positions).slice(0, 4) : [];
