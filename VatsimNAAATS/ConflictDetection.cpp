@@ -928,13 +928,17 @@ CSepStatus CConflictDetection::DetectStatus(CRadarScreen* screen, CAircraftStatu
 			// Use reduced minima
 			if (status.TrackStatus == CTrackStatus::SAME || status.TrackStatus == CTrackStatus::RECIPROCAL || status.TrackStatus == CTrackStatus::CROSSING) {
 				// (crossing ADS-B pairs also use 15 NM; this was wrongly measured in minutes)
-				if (status.DistanceAsNM <= SEPLON_REDUCEDWARN && status.DistanceAsNM >= SEPLON_REDUCED) { // Same tracks
+				// Longitudinal minimum using CPDLC (ATS surveillance): 14 NM when the tracks are less than 45 degrees apart, otherwise 17 NM
+				// (the table gives 17 NM for less than 90 degrees; wider angles use the same 17 NM)
+				const double minNM = hdgDiff < 45 ? SEPLON_REDUCED_UNDER45 : SEPLON_REDUCED;
+				const double warnNM = minNM + SEPLON_REDUCED_WARNMARGIN;
+				if (status.DistanceAsNM <= warnNM && status.DistanceAsNM >= minNM) { // Same tracks
 				// Distance not met, so check altitude
 					if (!verticallySeparated) {
 						conflictStatus = CConflictStatus::WARNING;
 					}
 				}
-				else if (status.DistanceAsNM < SEPLON_REDUCED) {
+				else if (status.DistanceAsNM < minNM) {
 					// Distance not met, so check altitude
 					if (!verticallySeparated) {
 						conflictStatus = CConflictStatus::CRITICAL;

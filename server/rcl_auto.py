@@ -51,6 +51,8 @@ RETRY_FAIL_SECONDS = 60        # after a failure (EuroScope not in front, no ans
 MAX_TRIES = 5
 INFLIGHT_SECONDS = 90          # the command is given this long to come back before we may queue it again
 SCAN_SECONDS = 600             # the flights that are due are collected this often, then sent one after another
+WARN_SECONDS = 10              # the sender is told this long before a batch starts typing, and can postpone it
+POSTPONE_SECONDS = 300         # one press of "postpone" moves the next check this far
 STALL_SECONDS = 60            # released flights with nothing in flight and no progress for this long: the batch is abandoned
 BY = "AUTO"
 
@@ -132,6 +134,7 @@ class RclAuto:
         self.baseline = set()      # flights already in/at the oceanic area when the session settled: never reminded
         self.scan_due = set()      # flights collected by the last scan that are still to be typed, one per tick
         self.next_scan = 0.0       # the next scan happens from this time
+        self.preview = 0           # flights that the next scan would send, kept up to date in the last WARN_SECONDS before it
         self.voice = []            # [{"callsign", "minutes"}]: under MIN_LEAD_MINUTES from oceanic entry with no request
         self.batch = {"total": 0, "done": 0, "failed": []}
         self.activity = 0.0        # last time a batch started, a reminder was queued, or the plugin reported back
@@ -212,6 +215,13 @@ class RclAuto:
                 log.exception("could not cancel RCL command %s", cid)
         log.info("Auto RCL: sending stopped (%d in flight cancelled)", len(cids))
 
+    def postpone(self):
+        """The sender pressed "postpone" on the "starting in 10 seconds" pop-up: the next check moves 5 minutes later."""
+        with self.lock:
+            self.next_scan = max(self.next_scan, self.now()) + POSTPONE_SECONDS
+            self.preview = 0
+        log.info("Auto RCL: next check postponed %d minutes", POSTPONE_SECONDS // 60)
+
     def housekeeping(self):
         """Runs every tick and before every status, whatever the settings: nothing may stay 'sending' for ever."""
         t = self.now()
@@ -281,7 +291,8 @@ class RclAuto:
         sender = self.sender() or ""
         return {"on": self.enabled, "sender": sender, "inflight": n, "error": self.last_error, "startsInSeconds": wait,
                 "sending": sending, "batch": batch, "nextCheckSeconds": max(0, int(self.next_scan - self.now())) if self.enabled and sender else None,
-                "voice": list(self.voice), "history": self.history()}
+                "startingInSeconds": (max(0, int(self.next_scan - self.now())) if (self.enabled and sender and self.preview > 0 and self.next_scan - self.now() <= WARN_SECONDS and not sending) else None),
+                "startingCount": self.preview, "voice": list(self.voice), "history": self.history()}
 
     # --- the decision
     def already_sent(self, cs):
@@ -413,8 +424,7 @@ class RclAuto:
             rcs = str(rec.get("callsign", "")).upper()
             if rcs and rcs not in recs:
                 recs[rcs] = rec
-        if t >= self.next_scan:                                     # the 10-minute check: collect everything that is due now
-            self.next_scan = t + SCAN_SECONDS
+        def collect():
             found = set()
             for cs, rec in recs.items():
                 if cs in hidden or not re.fullmatch(r"[A-Z0-9]{2,8}", cs):
@@ -422,6 +432,15 @@ class RclAuto:
                 if self.already_sent(cs) or not self.due(rec):
                     continue
                 found.add(cs)
+            return found
+        if t < self.next_scan and self.next_scan - t <= WARN_SECONDS + TICK_SECONDS:
+            self.preview = len(collect())                           # the sender's "starting in 10 seconds" pop-up shows only when there is something to send
+        elif t < self.next_scan:
+            self.preview = 0
+        if t >= self.next_scan:                                     # the 10-minute check: collect everything that is due now
+            self.next_scan = t + SCAN_SECONDS
+            self.preview = 0
+            found = collect()
             with self.lock:
                 self.scan_due |= found
             if found:
@@ -504,5 +523,9 @@ class RclAuto:
                     self.purge()
             except Exception:
                 log.exception("auto RCL check failed")
-            self.wake.wait(TICK_SECONDS)
+            wait = TICK_SECONDS
+            to_scan = self.next_scan - self.now()
+            if 0 < to_scan < wait:
+                wait = to_scan + 0.2                                  # wake up when the check is due, so the pop-up countdown is true
+            self.wake.wait(wait)
             self.wake.clear()

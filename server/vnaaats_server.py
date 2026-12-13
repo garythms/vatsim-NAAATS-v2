@@ -2754,6 +2754,13 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         n = rcl.ack_all("%s (%s)" % (sess["position"], sess["name"]))
                         log.info("Auto RCL REQ: %s acknowledged %d warnings", sess["position"], n)
                         return self._send(200, rcl.status())
+                    if str(body.get("action", "")) == "postpone":       # "postpone 5 minutes" on the countdown pop-up
+                        who = rcl.sender()
+                        if not who or sess["position"].upper() != who:
+                            return self._send(403, {"error": "only %s can postpone it: their EuroScope types the messages" % (who or "the oceanic controller who is online")})
+                        rcl.postpone()
+                        log.info("Auto RCL REQ: %s postponed the next check", sess["position"])
+                        return self._send(200, rcl.status())
                     if str(body.get("action", "")) == "stop":           # the Stop button while reminders are being typed
                         who = rcl.sender()
                         if not who or sess["position"].upper() != who:
