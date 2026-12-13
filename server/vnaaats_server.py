@@ -2061,8 +2061,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
     relief_lock = threading.Lock()
     usage_hits = {}                                     # ip -> times of recent number lookups by CID
     year_hours = usage_mod.YearHours(os.environ.get("VNAAATS_HISTORY_URL", "https://api.vatsim.net/v2/members/{cid}/atc"),
-                                     gander_url=os.environ.get("VNAAATS_GANDER_HOURS_URL", "https://ganderoceanic.ca/api/vnaaats/hours/{cid}"),
-                                     gander_secret=os.environ.get("VNAAATS_GANDER_HOURS_SECRET", ""))
+                                     gander_url=os.environ.get("VNAAATS_GANDER_HOURS_URL", "https://ganderoceanic.ca/api/vnaaats/hours/{cid}"))     # public page of the Gander website; "off" = VATSIM's history only
     if auth:
         auth.on_usage = usage.add_time
     plugin_files = pluginfiles_mod.PluginFiles(os.environ.get("VNAAATS_REPO", "garythms/vatsim-NAAATS-v2"))

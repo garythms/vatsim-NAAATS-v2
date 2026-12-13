@@ -99,11 +99,11 @@ class YearHours:
     """A controller's oceanic hours since 1 January, per position, read from VATSIM's own record of every controlling session
     (https://api.vatsim.net/v2/members/{cid}/atc), so it covers time spent without FDD too. The history can be long, so it is read in
     the background (started at sign-in) and kept for a few hours; until it is ready the answer is None."""
-    def __init__(self, url, now=time.time, opener=None, sleep=time.sleep, gander_url="", gander_secret="", gander_opener=None):
+    def __init__(self, url, now=time.time, opener=None, sleep=time.sleep, gander_url="", gander_opener=None):
         self.url, self.now, self.sleep = (url or "").rstrip("/"), now, sleep
         self.opener = opener or self._get
         # The Gander Oceanic website keeps its own record of every oceanic session (all time). It is asked first; VATSIM's history is the fallback.
-        self.gander_url, self.gander_secret = (gander_url or "").strip(), (gander_secret or "").strip()
+        self.gander_url = (gander_url or "").strip()
         self.gander_opener = gander_opener or self._get_gander
         self.cache, self.running, self.lock = {}, set(), threading.Lock()
         self.gate = threading.Lock()                            # one controller's history is read at a time: VATSIM answers 429 (too many requests) when several are read together
@@ -114,17 +114,17 @@ class YearHours:
         with urllib.request.urlopen(req, timeout=25) as r:
             return json.loads(r.read().decode("utf-8"))
 
-    def _get_gander(self, url, secret):
-        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "vNAAATS", "X-VNAAATS-Secret": secret})
+    def _get_gander(self, url):
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "vNAAATS"})
         with urllib.request.urlopen(req, timeout=15) as r:
             return json.loads(r.read().decode("utf-8"))
 
     def _from_gander(self, cid):
         """The figures from the Gander website, or None when it is not set up or cannot be reached."""
-        if not self.gander_url or not self.gander_secret:
+        if not self.gander_url or self.gander_url.lower() == "off":
             return None
         try:
-            d = self.gander_opener(self.gander_url.replace("{cid}", cid), self.gander_secret)
+            d = self.gander_opener(self.gander_url.replace("{cid}", cid))
             if not isinstance(d, dict) or "hours" not in d:
                 return None
             return {"since": str(d.get("since") or ""), "hours": float(d["hours"]), "hoursMonth": float(d.get("hoursMonth") or 0),
@@ -219,7 +219,7 @@ class YearHours:
         """Start reading this controller's history unless it is fresh or already being read."""
         cid = str(cid or "")
         vatsim_off = not self.url or self.url.lower() == "off"
-        if not cid.isdigit() or (vatsim_off and not (self.gander_url and self.gander_secret)):
+        if not cid.isdigit() or (vatsim_off and (not self.gander_url or self.gander_url.lower() == "off")):
             return None
         with self.lock:
             hit = self.cache.get(cid)
