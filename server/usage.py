@@ -99,9 +99,12 @@ class YearHours:
     """A controller's oceanic hours since 1 January, per position, read from VATSIM's own record of every controlling session
     (https://api.vatsim.net/v2/members/{cid}/atc), so it covers time spent without FDD too. The history can be long, so it is read in
     the background (started at sign-in) and kept for a few hours; until it is ready the answer is None."""
-    def __init__(self, url, now=time.time, opener=None, sleep=time.sleep):
+    def __init__(self, url, now=time.time, opener=None, sleep=time.sleep, gander_url="", gander_secret="", gander_opener=None):
         self.url, self.now, self.sleep = (url or "").rstrip("/"), now, sleep
         self.opener = opener or self._get
+        # The Gander Oceanic website keeps its own record of every oceanic session (all time). It is asked first; VATSIM's history is the fallback.
+        self.gander_url, self.gander_secret = (gander_url or "").strip(), (gander_secret or "").strip()
+        self.gander_opener = gander_opener or self._get_gander
         self.cache, self.running, self.lock = {}, set(), threading.Lock()
         self.gate = threading.Lock()                            # one controller's history is read at a time: VATSIM answers 429 (too many requests) when several are read together
 
@@ -110,6 +113,27 @@ class YearHours:
         req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "vNAAATS"})
         with urllib.request.urlopen(req, timeout=25) as r:
             return json.loads(r.read().decode("utf-8"))
+
+    def _get_gander(self, url, secret):
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "vNAAATS", "X-VNAAATS-Secret": secret})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read().decode("utf-8"))
+
+    def _from_gander(self, cid):
+        """The figures from the Gander website, or None when it is not set up or cannot be reached."""
+        if not self.gander_url or not self.gander_secret:
+            return None
+        try:
+            d = self.gander_opener(self.gander_url.replace("{cid}", cid), self.gander_secret)
+            if not isinstance(d, dict) or "hours" not in d:
+                return None
+            return {"since": str(d.get("since") or ""), "hours": float(d["hours"]), "hoursMonth": float(d.get("hoursMonth") or 0),
+                    "hoursAll": float(d.get("hoursAll") or d["hours"]),
+                    "positions": [{"position": str(p.get("position", "")), "hours": float(p.get("hours", 0))} for p in (d.get("positions") or [])][:6],
+                    "source": "gander"}
+        except Exception as e:
+            logging.getLogger("vnaaats").warning("Gander hours for %s not read (using VATSIM's history instead): %s", cid, e)
+            return None
 
     def _page(self, url):
         """One page of history. VATSIM answers 429 when asked too fast and sometimes times out: wait (as long as it asks, within reason) and try again."""
@@ -175,8 +199,12 @@ class YearHours:
     def _work(self, cid):
         data, keep = None, 600                                  # a failure is retried after ten minutes
         try:
-            with self.gate:
-                data, keep = self._load(cid), 6 * 3600
+            data = self._from_gander(cid)                       # quick, and covers all time
+            if data is not None:
+                keep = 6 * 3600
+            elif self.url and self.url.lower() != "off":
+                with self.gate:
+                    data, keep = self._load(cid), 6 * 3600
         except Exception as e:
             logging.getLogger("vnaaats").warning("year hours for %s not read: %s", cid, e)
             with self.lock:
@@ -190,7 +218,8 @@ class YearHours:
     def warm(self, cid, wait=False):
         """Start reading this controller's history unless it is fresh or already being read."""
         cid = str(cid or "")
-        if not self.url or self.url.lower() == "off" or not cid.isdigit():
+        vatsim_off = not self.url or self.url.lower() == "off"
+        if not cid.isdigit() or (vatsim_off and not (self.gander_url and self.gander_secret)):
             return None
         with self.lock:
             hit = self.cache.get(cid)
