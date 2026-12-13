@@ -103,6 +103,7 @@ class YearHours:
         self.url, self.now, self.sleep = (url or "").rstrip("/"), now, sleep
         self.opener = opener or self._get
         self.cache, self.running, self.lock = {}, set(), threading.Lock()
+        self.gate = threading.Lock()                            # one controller's history is read at a time: VATSIM answers 429 (too many requests) when several are read together
 
     @staticmethod
     def _get(url):
@@ -112,19 +113,19 @@ class YearHours:
 
     def _page(self, url):
         """One page of history. VATSIM answers 429 when asked too fast and sometimes times out: wait (as long as it asks, within reason) and try again."""
-        for attempt in range(4):
+        for attempt in range(6):
             try:
                 return self.opener(url)
             except urllib.error.HTTPError as e:
-                if e.code != 429 or attempt == 3:
+                if e.code != 429 or attempt == 5:
                     raise
                 try:
                     wait = float((e.headers or {}).get("Retry-After") or 0)
                 except (TypeError, ValueError):
                     wait = 0.0
-                self.sleep(min(max(wait, 2.0 * (attempt + 1)), 30.0))
+                self.sleep(min(max(wait, 5.0 * (attempt + 1)), 60.0))
             except (TimeoutError, socket.timeout, urllib.error.URLError):
-                if attempt == 3:
+                if attempt == 5:
                     raise
                 self.sleep(2.0 * (attempt + 1))
 
@@ -135,7 +136,7 @@ class YearHours:
         secs, offset, count, pages, msecs, allsecs = {}, 0, None, 0, 0.0, 0.0
         while pages < 60 and (count is None or offset < count):
             if pages:
-                self.sleep(0.4)                                 # go gently: a long history is many pages
+                self.sleep(1.0)                                 # go gently: a long history is many pages
             d = self._page("%s?limit=100&offset=%d" % (self.url.replace("{cid}", cid), offset))
             items = d.get("items") or d.get("results") or []      # VATSIM has used both names for the list
             count = int(d.get("count", len(items)))
@@ -174,9 +175,14 @@ class YearHours:
     def _work(self, cid):
         data, keep = None, 600                                  # a failure is retried after ten minutes
         try:
-            data, keep = self._load(cid), 6 * 3600
+            with self.gate:
+                data, keep = self._load(cid), 6 * 3600
         except Exception as e:
             logging.getLogger("vnaaats").warning("year hours for %s not read: %s", cid, e)
+            with self.lock:
+                old = self.cache.get(cid)
+            if old and old[1]:
+                data = old[1]                                   # keep the last good figures rather than showing nothing
         with self.lock:
             self.cache[cid] = (self.now() + keep, data)
             self.running.discard(cid)

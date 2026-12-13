@@ -96,6 +96,20 @@ class YearHoursTest(unittest.TestCase):
         self.assertIsNone(usage_mod.YearHours("off", opener=bad).warm("1800001", wait=True))
         self.assertIsNone(usage_mod.YearHours("https://x.test/{cid}", opener=bad).warm("abc", wait=True))
 
+    def test_a_later_failure_keeps_the_last_good_figures(self):
+        import urllib.error
+        t = [1_790_000_000.0]
+        state = {"fail": False}
+        def op(url):
+            if state["fail"]:
+                raise urllib.error.HTTPError(url, 429, "Too Many Requests", {}, None)
+            return {"items": [{"callsign": "NAT_FSS", "start": "2026-04-01T09:00:00", "end": "2026-04-01T10:00:00"}], "count": 1}
+        y = usage_mod.YearHours("https://x.test/{cid}", now=lambda: t[0], opener=op, sleep=lambda s: None)
+        self.assertEqual(y.warm("1800001", wait=True)["hours"], 1.0)
+        state["fail"] = True
+        t[0] += 7 * 3600                                                 # the cached copy has expired
+        self.assertEqual(y.warm("1800001", wait=True)["hours"], 1.0)     # VATSIM says 429 for ever: the old figures stay
+
 
 class AuthTimeTest(unittest.TestCase):
     def test_touch_counts_time_only_on_a_position(self):
