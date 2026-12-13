@@ -47,7 +47,8 @@ class ClxTests(unittest.TestCase):
             self.assertLessEqual(len(m), 240)
             st.send("KLM695", m, "NE", None, by="x")
         st.rcl_mark_sent(r["id"], "CZQO_CTR (Gary)", "clx")
-        self.assertEqual(st.rcl_get(r["id"])["sent"]["kind"], "clx")
+        self.assertIsNone(st.rcl_get(r["id"]))                         # answered: it leaves the list ...
+        self.assertEqual(st.rcl_history()[0]["kind"], "clx")            # ... and is in the history
 
 
 if __name__ == "__main__":

@@ -635,6 +635,7 @@ void CDataHandler::QueueNetworkItem(const json& j) {
 	netFP.Cpdlc = j.value("cpdlc", false); // older servers do not send it
 	netFP.CpdlcRelease = j.value("cpdlcRelease", false);
 	netFP.NtSent = j.value("ntSent", false);
+	netFP.ReqLevel = j.value("reqLevel", 0); // older servers do not send it
 	netFP.ContactMeAt = j.value("cmAt", 0.0); // older servers do not send it
 	netFP.VoiceMode = j.value("voiceMode", string("")); // older servers do not send it
 	netFP.VoiceReports = j.value("voiceReports", false);
@@ -910,6 +911,7 @@ void CDataHandler::ApplyPendingNetwork(CRadarScreen* screen) {
 				if (valuesChanged) { fp->WindowRefresh = true; CLogger::Log(CLogType::NORM, "Web/server change applied to " + callsign + " (level, speed, track or SELCAL).", "CDataHandler::ApplyPendingNetwork"); }
 				fp->CpdlcConnected = netFP.Cpdlc;
 				fp->NtSent = netFP.NtSent;
+				fp->ReqLevel = netFP.ReqLevel;
 				fp->ContactMeAt = netFP.ContactMeAt;
 				fp->VoiceMode = netFP.VoiceMode;
 				fp->VoiceReports = netFP.VoiceReports;

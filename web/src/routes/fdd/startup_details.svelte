@@ -15,7 +15,7 @@
   // The controller's own oceanic numbers (counted by the server against their CID once they have signed in with VATSIM).
   type Usage = { hoursMonth: number; hoursTotal: number; aircraftMonth: number; aircraftTotal: number; telexesMonth: number; telexesTotal: number;
     clearancesMonth: number; clearancesTotal: number; positions: { position: string; hours: number }[]; busiestTrack: { track: string; aircraft: number } | null;
-    last: { at: number; position: string } | null; year: { since: string; hours: number; positions: { position: string; hours: number }[] } | null; live: { aircraft: number; controllers: number } };
+    last: { at: number; position: string } | null; year: { since: string; hours: number; hoursAll?: number; positions: { position: string; hours: number }[] } | null; live: { aircraft: number; controllers: number } };
   let us: Usage | null = null;
   let usState: "loading" | "ok" | "signin" | "error" = "loading";
   async function loadUsage(): Promise<void> {
@@ -89,7 +89,7 @@
   {/if}
   {#if us && !missing}
     <div class="mb-3 grid grid-cols-2 gap-2 text-sm">
-      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Oceanic hours this month</div><div class="text-xl font-bold">{hrs(Math.max(us.hoursMonth, us.year ? us.year.hoursMonth || 0 : 0))}</div><div class="text-xs opacity-75">{us.year ? hrs(us.year.hours) + " so far in " + us.year.since.slice(0, 4) : hrs(us.hoursTotal) + " in total"}</div></div>
+      <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Oceanic hours this month</div><div class="text-xl font-bold">{hrs(Math.max(us.hoursMonth, us.year ? us.year.hoursMonth || 0 : 0))}</div><div class="text-xs opacity-75">{us.year ? hrs(us.year.hours) + " so far in " + us.year.since.slice(0, 4) + (us.year.hoursAll != null ? " \u00b7 " + hrs(us.year.hoursAll) + " all time" : "") : hrs(us.hoursTotal) + " with FDD (VATSIM history not read)"}</div></div>
       <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Aircraft handled</div><div class="text-xl font-bold">{num(us.aircraftMonth)}</div><div class="text-xs opacity-75">{num(us.aircraftTotal)} in total</div></div>
       <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Telexes sent</div><div class="text-xl font-bold">{num(us.telexesMonth)}</div><div class="text-xs opacity-75">{num(us.telexesTotal)} in total</div></div>
       <div class="p-2 border border-blue-6 bg-blue-4"><div class="text-xs opacity-75">Clearances issued</div><div class="text-xl font-bold">{num(us.clearancesMonth)}</div><div class="text-xs opacity-75">{num(us.clearancesTotal)} in total</div></div>

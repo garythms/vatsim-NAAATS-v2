@@ -8,6 +8,8 @@ import * as dataHandler from "./data";
 
 const apiBase: string = (import.meta as any).env?.VITE_API_BASE ?? "";
 
+export type RclHistoryItem = { id: number; ts: number; callsign: string; text: string; doneTs: number; by: string; kind: string; state: string };
+
 export type RclRequest = {
   id: number;
   ts: number;
@@ -41,6 +43,7 @@ export type CpdlcStatus = {
   error?: string;
   rclSend?: boolean;               // the server has the send buttons switched on
   rclRequests?: RclRequest[];      // oceanic clearance requests that arrived by CPDLC and are still open
+  rclHistory?: RclHistoryItem[];   // answered or dismissed in the last 24 hours, newest first
 };
 
 export type CpdlcMessage = {
@@ -231,6 +234,11 @@ export async function forceLogout(callsign: string, understand: string): Promise
 }
 
 // Log one pilot off CPDLC from your station (stuck or unwanted connection). Returns an error message, or "" on success.
+// "Prepare in natTrak" was pressed: the server tells the pilot "RCL BEING PROCESSED. STAND BY" (once per request)
+export async function rclPrepared(id: number): Promise<void> {
+  await post("/cpdlc/rcl-prepare", { id });
+}
+
 export async function dismissRcl(id: number): Promise<string> {
   const r = await post("/cpdlc/rcl-dismiss", { id });
   refreshCpdlc();
@@ -275,13 +283,13 @@ export const templates: { label: string; text: string; ra: string }[] = [
 
 
 // Messages that would go to the pilot for a clearance request: kind "clx" (reclearance), "processed" (no change) or "refused" (contact the station on voice). Nothing is sent.
-export async function rclPreview(id: number, kind: "clx" | "processed" | "refused"): Promise<{ messages: string[]; error: string; telex?: boolean }> {
+export async function rclPreview(id: number, kind: "clx" | "processed" | "refused" | "custom"): Promise<{ messages: string[]; error: string; telex?: boolean }> {
   const r = await post("/cpdlc/rcl-preview", { id, kind });
   return r.ok ? { messages: r.data.messages ?? [], error: "", telex: !!r.data.telex } : { messages: [], error: r.data.error ?? "could not prepare the message" };
 }
 
 // Send the (possibly edited) messages. Returns an error message, or "" on success.
-export async function rclSend(id: number, kind: "clx" | "processed" | "refused", messages: string[]): Promise<string> {
+export async function rclSend(id: number, kind: "clx" | "processed" | "refused" | "custom", messages: string[]): Promise<string> {
   const r = await post("/cpdlc/rcl-send", { id, kind, messages });
   refreshCpdlc();
   return r.ok ? "" : (r.data.error ?? "could not send");
