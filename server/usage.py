@@ -132,7 +132,7 @@ class YearHours:
         year = datetime.fromtimestamp(self.now(), timezone.utc).year
         since = "%d-01-01" % year
         month = datetime.fromtimestamp(self.now(), timezone.utc).strftime("%Y-%m")
-        secs, offset, count, pages, msecs = {}, 0, None, 0, 0.0
+        secs, offset, count, pages, msecs, allsecs = {}, 0, None, 0, 0.0, 0.0
         while pages < 60 and (count is None or offset < count):
             if pages:
                 self.sleep(0.4)                                 # go gently: a long history is many pages
@@ -143,7 +143,7 @@ class YearHours:
                 c = it.get("connection_id") if isinstance(it.get("connection_id"), dict) else it   # VATSIM nests the session under connection_id
                 pos = position_of(c.get("callsign") or it.get("callsign"))
                 st, en = str(c.get("start") or it.get("start") or ""), str(c.get("end") or it.get("end") or "")
-                if not pos or st[:10] < since:
+                if not pos:
                     continue
                 try:
                     if it.get("minutes_on_callsign") not in (None, ""):      # VATSIM's own figure for the session, when it gives one
@@ -156,6 +156,9 @@ class YearHours:
                 except (ValueError, TypeError):
                     continue
                 sec = max(0.0, sec)
+                allsecs += sec                                   # every oceanic session VATSIM has on record, whatever the year
+                if st[:10] < since:
+                    continue
                 secs[pos] = secs.get(pos, 0) + sec
                 if st[:7] == month:
                     msecs += sec
@@ -165,6 +168,7 @@ class YearHours:
                 break
         top = sorted(secs.items(), key=lambda kv: -kv[1])
         return {"since": since, "hours": round(sum(secs.values()) / 3600.0, 1), "hoursMonth": round(msecs / 3600.0, 1),
+                "hoursAll": round(allsecs / 3600.0, 1),
                 "positions": [{"position": k, "hours": round(v / 3600.0, 1)} for k, v in top[:6] if v >= 180]}
 
     def _work(self, cid):

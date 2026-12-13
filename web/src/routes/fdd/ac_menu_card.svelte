@@ -13,6 +13,7 @@
   export let callsign: string;
   const dispatch = createEventDispatcher();
   const { cpdlcStatus } = cp;
+  const circleNote = m.circleNote;
 
   let tab: string = "track";
   let hopOnline: boolean = false;
@@ -247,6 +248,8 @@
             <span class="px-2 py-0.5 {BTN} {voice ? 'text-green-300' : ''}" title="For a flight that reports its position by voice (for example one that is not ADS equipped): type its times in and get an overdue alert" on:click={toggleVoice}>Voice reports: {voice ? "ON" : "off"}</span>
           {/if}
           {#if voiceMsg}<span class="text-xs text-yellow-300">{voiceMsg}</span>{/if}
+          <span class="px-2 py-0.5 {BTN}" title="Circles this aircraft in white in your EuroScope for 3 seconds" on:click={() => m.circleInEs(callsign, true)}>Highlight in EuroScope</span>
+          {#if $circleNote}<span class="text-xs text-yellow-300">{$circleNote}</span>{/if}
           <span class="ml-auto" />
           <span class="px-2 py-0.5 border-2 border-red-500 bg-red-700 font-bold hover:cursor-pointer {tab === 'sup' ? 'bg-red-900' : ''}" on:click={() => pickTab("sup")}>Supervisor</span>
         </div>

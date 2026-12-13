@@ -92,11 +92,11 @@ function noteCircle(text: string): void {
   if (circleNoteTimer) clearTimeout(circleNoteTimer);
   if (text) circleNoteTimer = setTimeout(() => circleNote.set(""), 10000);
 }
-export async function circleInEs(callsign: string): Promise<void> {
-  if (!circleOn || !callsign) return;
+export async function circleInEs(callsign: string, force: boolean = false): Promise<void> {
+  if ((!circleOn && !force) || !callsign) return;               // force: the Highlight button in the aircraft window works even when clicking an aircraft does not circle it
   try {
     const id = await queueCommand({ type: "highlight", callsign });
-    if (typeof id === "string") { noteCircle("Circle: " + id); return; }
+    if (typeof id === "string") { noteCircle("Highlight: " + id); return; }
     // wait up to 8 seconds for EuroScope to answer
     for (let i = 0; i < 8; i++) {
       await new Promise((r) => setTimeout(r, 1000));

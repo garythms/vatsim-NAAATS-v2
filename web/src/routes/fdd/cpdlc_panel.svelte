@@ -128,11 +128,11 @@
   $: if ($cpdlcOpen && shown) { messages = []; totalMsgs = 0; replyTo = null; lvlVerb = null; lvlPick = 0; spdVerb = null; spdPick = 0; refresh(); }
 
   // --- clearance requests: prepare in natTrak, then send the answer to the pilot (always previewed, never automatic)
-  let dlg: { r: cp.RclRequest; kind: "clx" | "processed" | "refused"; msgs: string[]; err: string; busy: boolean; telex?: boolean } | null = null;
+  let dlg: { r: cp.RclRequest; kind: "clx" | "processed" | "refused" | "custom"; msgs: string[]; err: string; busy: boolean; telex?: boolean } | null = null;
   let fillFor: number = 0;
   let fillNote: string = "";
   let copied: string = "";
-  async function openPreview(r: cp.RclRequest, kind: "clx" | "processed" | "refused"): Promise<void> {
+  async function openPreview(r: cp.RclRequest, kind: "clx" | "processed" | "refused" | "custom"): Promise<void> {
     dlg = { r, kind, msgs: [], err: "", busy: true };
     const p = await cp.rclPreview(r.id, kind);
     if (dlg) { dlg.msgs = p.messages; dlg.err = p.error; dlg.telex = p.telex; dlg.busy = false; dlg = dlg; }
@@ -144,6 +144,7 @@
     if (err && dlg) { dlg.err = err; dlg.busy = false; dlg = dlg; } else dlg = null;
   }
   async function prepare(r: cp.RclRequest): Promise<void> {
+    cp.rclPrepared(r.id);                                // the pilot is told "RCL BEING PROCESSED. STAND BY" (once)
     const res = await app.openNatTrak(cp.natTrakFields(r));
     fillFor = r.id;
     fillNote = res === "filled" ? "natTrak is open in its own window with the fields filled in. Check them and press Create there." : "natTrak is open in your browser. Copy these values into the form, then press Create.";
@@ -277,14 +278,14 @@
   {#if dlg}
     <div class="absolute inset-0 z-30 flex items-center justify-center p-4" style="background: rgba(0,0,0,0.6);">
       <div class="w-full max-w-xl bg-blue-1 border-2 border-blue-10 shadow-5xl">
-        <div class="px-3 py-2 bg-blue-3 font-bold select-none flex flex-row justify-between"><span>{dlg.kind === "clx" ? "Send reclearance" : dlg.kind === "refused" ? "RCL refused" : "RCL processed"} to {dlg.r.callsign}</span><button on:click={() => (dlg = null)} title="Cancel">&#10005;</button></div>
+        <div class="px-3 py-2 bg-blue-3 font-bold select-none flex flex-row justify-between"><span>{dlg.kind === "clx" ? "Send reclearance" : dlg.kind === "refused" ? "RCL refused" : dlg.kind === "custom" ? "Message" : "RCL processed"} to {dlg.r.callsign}</span><button on:click={() => (dlg = null)} title="Cancel">&#10005;</button></div>
         <div class="p-3 text-sm">
           {#if dlg.busy && dlg.msgs.length === 0}
             <div class="opacity-70">Preparing...</div>
           {:else}
             <div class="text-xs opacity-80 mb-2">Check the text and change it if needed. Nothing is sent until you press Send. Clear a box to leave that message out.</div>
             {#each dlg.msgs as _m, i}
-              <textarea class="w-full mb-2 px-2 py-1 text-xs font-mono text-black bg-white" rows={i === 0 && dlg.kind === "clx" ? 4 : 2} maxlength="240" bind:value={dlg.msgs[i]}></textarea>
+              <textarea class="w-full mb-2 px-2 py-1 text-xs font-mono text-black bg-white" placeholder={dlg.kind === "custom" ? "Type your message, for example: SEND MISSING MAX FL" : ""} rows={i === 0 && dlg.kind === "clx" ? 4 : 2} maxlength="240" bind:value={dlg.msgs[i]}></textarea>
             {/each}
             {#if dlg.telex}<div class="mb-2 text-xs text-yellow-300">{dlg.r.callsign} is not logged on to CPDLC, so this will be sent to them as a plain telex.</div>{/if}
             {#if dlg.err}<div class="mb-2 text-yellow-300">{dlg.err}</div>{/if}
@@ -413,6 +414,7 @@
                 {#if $cpdlcStatus.rclSend}
                 <button class="px-2 py-0.5 text-xs font-bold {r.natTrak || r.ntDown ? 'bg-blue-10 text-black' : 'border border-blue-6 opacity-40'}" disabled={!(r.natTrak || r.ntDown)} title="Tell the pilot: RCL processed, fly the flight plan route" on:click={() => openPreview(r, "processed")}>RCL processed</button>
                 <button class="px-2 py-0.5 text-xs font-bold {r.natTrak || r.ntDown ? 'bg-blue-10 text-black' : 'border border-blue-6 opacity-40'}" disabled={!(r.natTrak || r.ntDown)} title="Send the pilot their reclearance" on:click={() => openPreview(r, "clx")}>Send reclearance</button>
+                <button class="px-2 py-0.5 text-xs font-bold border border-blue-6 hover:bg-blue-4" title="Send the pilot your own message, for example to ask for something missing from the request. The request stays in the list." on:click={() => openPreview(r, "custom")}>Send message</button>
                 <button class="px-2 py-0.5 text-xs font-bold border border-red-300 text-red-300 hover:bg-red-700 hover:text-white" title="Refuse the request: tell the pilot to contact the station on voice" on:click={() => openPreview(r, "refused")}>Refused</button>
                 {/if}
                 {#if r.sent}<span class="px-1.5 text-xs border border-blue-10 text-blue-10" title="Sent to the pilot">&#10003; {sentText(r)}</span>{/if}
@@ -435,6 +437,22 @@
             </div>
           {/each}
         </div>
+      {/if}
+      {#if canUse && $cpdlcStatus.active && ($cpdlcStatus.rclHistory ?? []).length > 0}
+        <!-- answered and dismissed clearance requests of the last 24 hours -->
+        <details class="border-b border-blue-4 bg-blue-1">
+          <summary class="px-3 py-1 text-xs font-bold tracking-widest text-blue-10 cursor-pointer select-none">CLEARANCE REQUEST HISTORY ({($cpdlcStatus.rclHistory ?? []).length})</summary>
+          <ul class="max-h-48 overflow-y-auto text-xs">
+            {#each $cpdlcStatus.rclHistory ?? [] as h (h.id)}
+              <li class="px-3 py-1 border-t border-blue-4 flex flex-row items-baseline gap-2" title={h.text}>
+                <span class="opacity-70 w-12 shrink-0">{hhmm(h.doneTs)}</span>
+                <button class="font-bold underline w-20 shrink-0 text-left" title="Show this aircraft's messages" on:click={() => pick(h.callsign)}>{h.callsign}</button>
+                <span class="{h.kind === 'refused' || h.kind === 'dismissed' ? 'text-red-300' : 'text-green-300'}">{h.kind === "clx" ? "Reclearance sent" : h.kind === "processed" ? "RCL processed" : h.kind === "refused" ? "Refused" : h.kind === "dismissed" ? "Dismissed" : "Answered"}</span>
+                <span class="opacity-70 truncate">{h.by ? "by " + h.by.replace(/^.*\((.*)\)$/, "$1") : ""}</span>
+              </li>
+            {/each}
+          </ul>
+        </details>
       {/if}
       <div class="flex-1 min-h-0 flex flex-col sm:flex-row">
         <!-- connected aircraft: up to 10 rows before the scroll bar; flashing when something new has come in -->

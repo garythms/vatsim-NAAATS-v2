@@ -63,7 +63,7 @@ class StationTests(unittest.TestCase):
         self.assertEqual([r["callsign"] for r in reqs], ["BAW2606"])
         rep = [x for x in hop.sent if x["type"] == "telex"]
         self.assertEqual(rep[0]["to"], "BAW2606")
-        self.assertIn("RCL RECEIVED BY", rep[0]["packet"])
+        self.assertIn("RCL BEING PROCESSED. STAND BY", rep[0]["packet"])
 
     def test_send_telex_to_pilot_not_on_cpdlc(self):
         hop, st = make()
@@ -289,7 +289,7 @@ class AutomationTests(unittest.TestCase):
         hop.queue = [("BAW9", "/data2/2//Y/REQUEST OCEANIC CLEARANCE NAT A FL350 M84")]
         st.poll_once()
         last = self.uplinks(hop)[-1]
-        self.assertIn("RCL RECEIVED BY", last)
+        self.assertIn("RCL BEING PROCESSED. STAND BY", last)
         self.assertTrue("/2/NE/" in last)                                        # answers message 2, no reply wanted
         reqs = st.status()["rclRequests"]
         self.assertEqual([(r["callsign"], r["text"]) for r in reqs], [("BAW9", "REQUEST OCEANIC CLEARANCE NAT A FL350 M84")])
@@ -762,13 +762,12 @@ class EntryAndRclTests(unittest.TestCase):
     def uplinks(self, hop):
         return [x["packet"] for x in hop.sent if x["type"] == "cpdlc"]
 
-    def test_rcl_reply_names_the_entry_area(self):
-        for entry, want in (("CZQO", "CZQO"), ("EGGX", "EGGX"), (None, "NAT_FSS")):
-            hop, st = self.station(lambda cs, e=entry: {"entry": e})
-            self.logon(hop, st)
-            hop.queue = [("BAW123", "/data2/7//Y/REQUEST OCEANIC CLEARANCE FL350 M84")]
-            st.poll_once()
-            self.assertIn("RCL RECEIVED BY " + want, self.uplinks(hop)[-1])
+    def test_rcl_reply_is_the_stand_by_message(self):
+        hop, st = self.station(lambda cs: {"entry": "CZQO"})
+        self.logon(hop, st)
+        hop.queue = [("BAW123", "/data2/7//Y/REQUEST OCEANIC CLEARANCE FL350 M84")]
+        st.poll_once()
+        self.assertIn("RCL BEING PROCESSED. STAND BY", self.uplinks(hop)[-1])
 
     def test_entry_message_once_at_entry_with_roger(self):
         state = {"airborne": True, "skip": False, "entry": "CZQO", "inside": False}
@@ -896,3 +895,98 @@ class MachClearanceTests(unittest.TestCase):
         self.assertIsNone(mc("MAINTAIN M.84 WHEN ABLE"))
         self.assertIsNone(c.level_clearance("CHANGE SPEED TO @M.84@"))
         self.assertIsNone(c.level_clearance("MAINTAIN @M.84@"))
+
+
+class RclProcessingTests(unittest.TestCase):
+    def request(self, hop, st, cs="BAW9"):
+        hop.queue = [(cs, "/data2/1//Y/REQUEST LOGON")]
+        st.poll_once()
+        hop.queue = [(cs, "/data2/2//Y/REQUEST OCEANIC CLEARANCE NAT A FL350 M84")]
+        st.poll_once()
+        return st.rcl_requests()[0]
+
+    def uplinks(self, hop):
+        return [x["packet"] for x in hop.sent if x["type"] == "cpdlc"]
+
+    def test_stand_by_is_sent_once_on_arrival_and_not_again_on_prepare(self):
+        hop, st = make()
+        r = self.request(hop, st)
+        n = len([u for u in self.uplinks(hop) if "STAND BY" in u])
+        self.assertEqual(n, 1)
+        self.assertFalse(st.rcl_standby(r["id"]))                           # Prepare in natTrak: already told
+        self.assertEqual(len([u for u in self.uplinks(hop) if "STAND BY" in u]), n)
+
+    def test_prepare_sends_stand_by_when_it_was_not_sent_on_arrival(self):
+        hop, st = make()
+        r = self.request(hop, st)
+        with st.lock:
+            st.db.execute("UPDATE cpdlc_rcl SET standby_ts=NULL"); st.db.commit()
+        self.assertTrue(st.rcl_standby(r["id"]))
+        self.assertTrue("/NE/RCL BEING PROCESSED. STAND BY" in self.uplinks(hop)[-1])    # no reply needed
+        self.assertFalse(st.rcl_standby(r["id"]))                           # two clicks, one message
+
+    def test_answered_request_leaves_the_list_and_goes_to_history(self):
+        hop, st = make()
+        r = self.request(hop, st)
+        self.assertEqual(st.rcl_history(), [])
+        st.rcl_mark_sent(r["id"], "NAT_FSS (Gary)", "processed")
+        self.assertEqual(st.rcl_requests(), [])
+        h = st.rcl_history()
+        self.assertEqual([(x["callsign"], x["kind"], x["by"]) for x in h], [("BAW9", "processed", "NAT_FSS (Gary)")])
+        self.assertEqual(st.status()["rclHistory"][0]["callsign"], "BAW9")
+
+    def test_dismissed_request_goes_to_history_too(self):
+        hop, st = make()
+        r = self.request(hop, st)
+        st.rcl_dismiss(r["id"])
+        self.assertEqual(st.rcl_requests(), [])
+        self.assertEqual(st.rcl_history()[0]["kind"], "dismissed")
+
+    def test_pilot_roger_to_an_automated_message_does_not_flash(self):
+        hop, st = make()
+        hop.queue = [("BAW123", "/data2/5//Y/REQUEST LOGON")]
+        st.poll_once()
+        up = st.send("BAW123", "SQUAWK 2000 WITHIN 10 MINS AFTER THE OCEANIC ENTRY POINT", ra="R", by="auto")      # an automated message
+        hop.queue = [("BAW123", "/data2/6/%d/N/ROGER" % up["min"])]
+        st.poll_once()
+        self.assertEqual(st.unread(), {})
+        self.assertEqual(st.quiet(), {"BAW123": 1})
+
+    def test_roger_to_a_controllers_own_message_still_flashes(self):
+        hop, st = make()
+        hop.queue = [("BAW123", "/data2/5//Y/REQUEST LOGON")]
+        st.poll_once()
+        up = st.send("BAW123", "CLIMB TO FL360", ra="WU", by="NAT_FSS (Gary)")
+        hop.queue = [("BAW123", "/data2/6/%d/N/WILCO" % up["min"])]
+        st.poll_once()
+        self.assertEqual(st.unread(), {"BAW123": 1})
+
+
+class LevelRequestTests(unittest.TestCase):
+    def logon(self, hop, st, cs="BAW123"):
+        hop.queue = [(cs, "/data2/5//Y/REQUEST LOGON")]
+        st.poll_once()
+
+    def test_a_level_request_is_found_until_it_is_answered(self):
+        hop, st = make()
+        self.logon(hop, st)
+        self.assertEqual(st.level_request("BAW123"), 0)
+        hop.queue = [("BAW123", "/data2/6//Y/REQUEST CLIMB TO FL370")]
+        st.poll_once()
+        self.assertEqual(st.level_request("BAW123"), 370)
+        st.send("BAW123", "CLIMB TO FL370", ra="WU", mrn=6)                   # a controller answers it
+        self.assertEqual(st.level_request("BAW123"), 0)
+
+    def test_other_requests_are_not_level_requests(self):
+        hop, st = make()
+        self.logon(hop, st)
+        for text in ("REQUEST DIRECT TO MALOT", "REQUEST MACH 0.84", "REQUEST OCEANIC CLEARANCE FL350 M84", "REQUEST WEATHER DEVIATION UP TO 20NM FL350"):
+            hop.queue = [("BAW123", "/data2/7//Y/" + text)]
+            st.poll_once()
+            self.assertEqual(st.level_request("BAW123"), 0, text)
+
+    def test_a_level_request_needs_the_pilot_to_be_connected(self):
+        hop, st = make()
+        hop.queue = [("BAW9", "/data2/6//Y/REQUEST FL390")]
+        st.poll_once()
+        self.assertEqual(st.level_request("BAW9"), 0)

@@ -1980,6 +1980,10 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                 rec["track"] = tg[0]
         rec["cpdlc"] = bool(cpdlc and cpdlc.is_connected(rec.get("callsign", "")))
         rec["cpdlcRelease"] = bool(cpdlc and cpdlc.released(rec.get("callsign", "")))   # tell the plugin to release the tag (after UNICOM)
+        rl = cpdlc.level_request(rec.get("callsign", "")) if cpdlc else 0                  # an unanswered CPDLC level request: yellow on the radar tag
+        if rl and str(rec.get("assignedLevel") or "").strip() in (str(rl), "FL%d" % rl):    # already cleared to that level
+            rl = 0
+        rec["reqLevel"] = rl
         sent = rec.pop("ntSent", None)
         rec["ntSentInfo"] = sent
         rec["ntSent"] = bool(sent) and not nt_stops_reminder(rec, natrak)
@@ -2516,7 +2520,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     if cpdlc:
                         cpdlc.stop(self._token())                  # a new position means a different CPDLC station
                     return self._send(200, self._status(self._session()))
-                if p in ("/cpdlc/send", "/cpdlc/seen", "/cpdlc/logon", "/cpdlc/logoff", "/cpdlc/unicom", "/cpdlc/force-logout", "/cpdlc/disconnect", "/cpdlc/rcl-dismiss", "/cpdlc/rcl-preview", "/cpdlc/rcl-send", "/cpdlc/hoppie-check", "/cpdlc/telex"):
+                if p in ("/cpdlc/send", "/cpdlc/seen", "/cpdlc/logon", "/cpdlc/logoff", "/cpdlc/unicom", "/cpdlc/force-logout", "/cpdlc/disconnect", "/cpdlc/rcl-dismiss", "/cpdlc/rcl-prepare", "/cpdlc/rcl-preview", "/cpdlc/rcl-send", "/cpdlc/hoppie-check", "/cpdlc/telex"):
                     if not cpdlc:
                         return self._send(404, {"error": "CPDLC is not switched on"})
                     sess = self._session()
@@ -2576,12 +2580,18 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         except (TypeError, ValueError):
                             return self._send(400, {"error": "bad request id"})
                         return self._send(200, {"ok": ok})
+                    if p == "/cpdlc/rcl-prepare":                       # "Prepare in natTrak" was pressed: tell the pilot it is being processed (once)
+                        try:
+                            sent = st.rcl_standby(int(body.get("id", 0)), by="auto (prepare)")
+                        except (TypeError, ValueError):
+                            return self._send(400, {"error": "bad request id"})
+                        return self._send(200, {"ok": True, "sent": bool(sent)})
                     if p in ("/cpdlc/rcl-preview", "/cpdlc/rcl-send"):
                         if not cpdlc_mod.RCL_SEND:
                             return self._send(403, {"error": "sending clearances from the display is not switched on yet"})
                         kind = str(body.get("kind", ""))
-                        if kind not in ("clx", "processed", "refused"):
-                            return self._send(400, {"error": "kind must be clx, processed or refused"})
+                        if kind not in ("clx", "processed", "refused", "custom"):
+                            return self._send(400, {"error": "kind must be clx, processed, refused or custom"})
                         try:
                             req = st.rcl_get(int(body.get("id", 0)))
                         except (TypeError, ValueError):
@@ -2590,11 +2600,16 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                             return self._send(404, {"error": "that request is no longer in the list"})
                         cs = req["callsign"].upper()
                         nt = (natrak.by_callsign() if natrak else {}).get(cs)
-                        if kind != "refused" and natrak and not nt and not getattr(natrak, "error", None):          # a refusal needs no natTrak entry
+                        if kind not in ("refused", "custom") and natrak and not nt and not getattr(natrak, "error", None):          # a refusal or a question needs no natTrak entry
                             return self._send(409, {"error": "%s is not on natTrak yet. Enter and check it there first." % cs})
                         rec = (store.get(cs) if store else None) or {}
                         rec = dict(rec, callsign=cs)
-                        msgs = [cpdlc_mod.rcl_refused_text(st.oca_name(cs))] if kind == "refused" else clx_mod.build(kind, rec, nt, sess["position"])
+                        if kind == "custom":
+                            msgs = [""]                                  # the controller types it (for example to ask for something missing from the request)
+                        elif kind == "refused":
+                            msgs = [cpdlc_mod.rcl_refused_text(st.oca_name(cs))]
+                        else:
+                            msgs = clx_mod.build(kind, rec, nt, sess["position"])
                         if p == "/cpdlc/rcl-preview":
                             return self._send(200, {"messages": msgs, "callsign": cs, "natTrak": bool(nt), "telex": not st.is_connected(cs)})
                         given = body.get("messages")
@@ -2611,12 +2626,13 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                                 if viatelex:
                                     st.send_telex(cs, m, by=by)
                                 else:
-                                    st.send(cs, m, "WU" if i == 0 and kind != "refused" else "NE", None, by=by)      # the clearance itself needs WILCO; a refusal needs no answer
+                                    st.send(cs, m, "WU" if i == 0 and kind not in ("refused", "custom") else "NE", None, by=by)      # the clearance itself needs WILCO; a refusal or a question needs no WILCO (the pilot answers in their own words)
                         except (ValueError, RuntimeError) as e:
                             return self._send(400, {"error": str(e)})
-                        st.rcl_mark_sent(req["id"], by, kind)
+                        if kind != "custom":                                  # a custom message leaves the request open: the answer is still to come
+                            st.rcl_mark_sent(req["id"], by, kind)
                         usage.add_telex(sess["cid"], sess["position"], len(msgs))
-                        if kind != "refused":
+                        if kind not in ("refused", "custom"):
                             usage.add_clearance(sess["cid"], sess["position"])
                         return self._send(200, {"ok": True, "sent": len(msgs), "telex": viatelex})
                     if p == "/cpdlc/disconnect":
