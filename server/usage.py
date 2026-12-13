@@ -99,10 +99,14 @@ class YearHours:
     """A controller's oceanic hours since 1 January, per position, read from VATSIM's own record of every controlling session
     (https://api.vatsim.net/v2/members/{cid}/atc), so it covers time spent without FDD too. The history can be long, so it is read in
     the background (started at sign-in) and kept for a few hours; until it is ready the answer is None."""
-    def __init__(self, url, now=time.time, opener=None, sleep=time.sleep):
+    def __init__(self, url, now=time.time, opener=None, sleep=time.sleep, gander_url="", gander_secret="", gander_opener=None):
         self.url, self.now, self.sleep = (url or "").rstrip("/"), now, sleep
         self.opener = opener or self._get
+        # The Gander Oceanic website keeps its own record of every oceanic session (all time). It is asked first; VATSIM's history is the fallback.
+        self.gander_url, self.gander_secret = (gander_url or "").strip(), (gander_secret or "").strip()
+        self.gander_opener = gander_opener or self._get_gander
         self.cache, self.running, self.lock = {}, set(), threading.Lock()
+        self.gate = threading.Lock()                            # one controller's history is read at a time: VATSIM answers 429 (too many requests) when several are read together
 
     @staticmethod
     def _get(url):
@@ -110,21 +114,42 @@ class YearHours:
         with urllib.request.urlopen(req, timeout=25) as r:
             return json.loads(r.read().decode("utf-8"))
 
+    def _get_gander(self, url, secret):
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "vNAAATS", "X-VNAAATS-Secret": secret})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read().decode("utf-8"))
+
+    def _from_gander(self, cid):
+        """The figures from the Gander website, or None when it is not set up or cannot be reached."""
+        if not self.gander_url or not self.gander_secret:
+            return None
+        try:
+            d = self.gander_opener(self.gander_url.replace("{cid}", cid), self.gander_secret)
+            if not isinstance(d, dict) or "hours" not in d:
+                return None
+            return {"since": str(d.get("since") or ""), "hours": float(d["hours"]), "hoursMonth": float(d.get("hoursMonth") or 0),
+                    "hoursAll": float(d.get("hoursAll") or d["hours"]),
+                    "positions": [{"position": str(p.get("position", "")), "hours": float(p.get("hours", 0))} for p in (d.get("positions") or [])][:6],
+                    "source": "gander"}
+        except Exception as e:
+            logging.getLogger("vnaaats").warning("Gander hours for %s not read (using VATSIM's history instead): %s", cid, e)
+            return None
+
     def _page(self, url):
         """One page of history. VATSIM answers 429 when asked too fast and sometimes times out: wait (as long as it asks, within reason) and try again."""
-        for attempt in range(4):
+        for attempt in range(6):
             try:
                 return self.opener(url)
             except urllib.error.HTTPError as e:
-                if e.code != 429 or attempt == 3:
+                if e.code != 429 or attempt == 5:
                     raise
                 try:
                     wait = float((e.headers or {}).get("Retry-After") or 0)
                 except (TypeError, ValueError):
                     wait = 0.0
-                self.sleep(min(max(wait, 2.0 * (attempt + 1)), 30.0))
+                self.sleep(min(max(wait, 5.0 * (attempt + 1)), 60.0))
             except (TimeoutError, socket.timeout, urllib.error.URLError):
-                if attempt == 3:
+                if attempt == 5:
                     raise
                 self.sleep(2.0 * (attempt + 1))
 
@@ -132,10 +157,10 @@ class YearHours:
         year = datetime.fromtimestamp(self.now(), timezone.utc).year
         since = "%d-01-01" % year
         month = datetime.fromtimestamp(self.now(), timezone.utc).strftime("%Y-%m")
-        secs, offset, count, pages, msecs = {}, 0, None, 0, 0.0
+        secs, offset, count, pages, msecs, allsecs = {}, 0, None, 0, 0.0, 0.0
         while pages < 60 and (count is None or offset < count):
             if pages:
-                self.sleep(0.4)                                 # go gently: a long history is many pages
+                self.sleep(1.0)                                 # go gently: a long history is many pages
             d = self._page("%s?limit=100&offset=%d" % (self.url.replace("{cid}", cid), offset))
             items = d.get("items") or d.get("results") or []      # VATSIM has used both names for the list
             count = int(d.get("count", len(items)))
@@ -143,7 +168,7 @@ class YearHours:
                 c = it.get("connection_id") if isinstance(it.get("connection_id"), dict) else it   # VATSIM nests the session under connection_id
                 pos = position_of(c.get("callsign") or it.get("callsign"))
                 st, en = str(c.get("start") or it.get("start") or ""), str(c.get("end") or it.get("end") or "")
-                if not pos or st[:10] < since:
+                if not pos:
                     continue
                 try:
                     if it.get("minutes_on_callsign") not in (None, ""):      # VATSIM's own figure for the session, when it gives one
@@ -156,6 +181,9 @@ class YearHours:
                 except (ValueError, TypeError):
                     continue
                 sec = max(0.0, sec)
+                allsecs += sec                                   # every oceanic session VATSIM has on record, whatever the year
+                if st[:10] < since:
+                    continue
                 secs[pos] = secs.get(pos, 0) + sec
                 if st[:7] == month:
                     msecs += sec
@@ -165,14 +193,24 @@ class YearHours:
                 break
         top = sorted(secs.items(), key=lambda kv: -kv[1])
         return {"since": since, "hours": round(sum(secs.values()) / 3600.0, 1), "hoursMonth": round(msecs / 3600.0, 1),
+                "hoursAll": round(allsecs / 3600.0, 1),
                 "positions": [{"position": k, "hours": round(v / 3600.0, 1)} for k, v in top[:6] if v >= 180]}
 
     def _work(self, cid):
         data, keep = None, 600                                  # a failure is retried after ten minutes
         try:
-            data, keep = self._load(cid), 6 * 3600
+            data = self._from_gander(cid)                       # quick, and covers all time
+            if data is not None:
+                keep = 6 * 3600
+            elif self.url and self.url.lower() != "off":
+                with self.gate:
+                    data, keep = self._load(cid), 6 * 3600
         except Exception as e:
             logging.getLogger("vnaaats").warning("year hours for %s not read: %s", cid, e)
+            with self.lock:
+                old = self.cache.get(cid)
+            if old and old[1]:
+                data = old[1]                                   # keep the last good figures rather than showing nothing
         with self.lock:
             self.cache[cid] = (self.now() + keep, data)
             self.running.discard(cid)
@@ -180,7 +218,8 @@ class YearHours:
     def warm(self, cid, wait=False):
         """Start reading this controller's history unless it is fresh or already being read."""
         cid = str(cid or "")
-        if not self.url or self.url.lower() == "off" or not cid.isdigit():
+        vatsim_off = not self.url or self.url.lower() == "off"
+        if not cid.isdigit() or (vatsim_off and not (self.gander_url and self.gander_secret)):
             return None
         with self.lock:
             hit = self.cache.get(cid)

@@ -582,7 +582,16 @@ POINT CAcTargets::RenderTag(Graphics* g, CDC* dc, CRadarScreen* screen, CRadarTa
 		if (fp.IsValid && fp.IsCleared && clearedFl >= 10 && abs(clearedFl - actualFl) >= 2)
 			text += string(clearedFl > actualFl ? "^" : "v") + to_string(clearedFl);
 		dc->TextOutA(tagRect.left, tagRect.top + offsetY, text.c_str());
-		offsetX += max(50, (int)dc->GetTextExtent(text.c_str()).cx + 8);
+		int levelWidth = (int)dc->GetTextExtent(text.c_str()).cx;
+		// A level the pilot asked for by CPDLC and nobody has answered yet: shown in yellow after the level, e.g. "350 ?370"
+		if (fp.ReqLevel >= 10 && fp.ReqLevel != actualFl && fp.ReqLevel != clearedFl) {
+			string req = "?" + to_string(fp.ReqLevel);
+			COLORREF oldColour = dc->SetTextColor(RGB(255, 255, 0));
+			dc->TextOutA(tagRect.left + levelWidth + 4, tagRect.top + offsetY, req.c_str());
+			dc->SetTextColor(oldColour);
+			levelWidth += 4 + (int)dc->GetTextExtent(req.c_str()).cx;
+		}
+		offsetX += max(50, levelWidth + 8);
 
 		// Speed: once a controller is tracking the aircraft and a Mach number has been entered, show the assigned Mach (M84);
 		// otherwise show the ground speed in knots (N485)

@@ -84,7 +84,7 @@ class YearHoursTest(unittest.TestCase):
         y = usage_mod.YearHours("https://x.test/v2/members/{cid}/atc", now=lambda: 1_790_000_000.0, opener=op)
         r = y.warm("1800001", wait=True)
         self.assertEqual(seen[0], "https://x.test/v2/members/1800001/atc?limit=100&offset=0")
-        self.assertEqual(r, {"since": "2026-01-01", "hours": 4.5, "hoursMonth": 0.0, "positions": [{"position": "CZQX_FSS", "hours": 3.5}, {"position": "NAT_FSS", "hours": 1.0}]})
+        self.assertEqual(r, {"since": "2026-01-01", "hours": 4.5, "hoursMonth": 0.0, "hoursAll": 14.5, "positions": [{"position": "CZQX_FSS", "hours": 3.5}, {"position": "NAT_FSS", "hours": 1.0}]})
         n = len(seen)
         y.warm("1800001", wait=True)
         self.assertEqual(len(seen), n)                                   # kept for hours
@@ -95,6 +95,43 @@ class YearHoursTest(unittest.TestCase):
         self.assertIsNone(y.warm("1800001", wait=True))
         self.assertIsNone(usage_mod.YearHours("off", opener=bad).warm("1800001", wait=True))
         self.assertIsNone(usage_mod.YearHours("https://x.test/{cid}", opener=bad).warm("abc", wait=True))
+
+    def test_a_later_failure_keeps_the_last_good_figures(self):
+        import urllib.error
+        t = [1_790_000_000.0]
+        state = {"fail": False}
+        def op(url):
+            if state["fail"]:
+                raise urllib.error.HTTPError(url, 429, "Too Many Requests", {}, None)
+            return {"items": [{"callsign": "NAT_FSS", "start": "2026-04-01T09:00:00", "end": "2026-04-01T10:00:00"}], "count": 1}
+        y = usage_mod.YearHours("https://x.test/{cid}", now=lambda: t[0], opener=op, sleep=lambda s: None)
+        self.assertEqual(y.warm("1800001", wait=True)["hours"], 1.0)
+        state["fail"] = True
+        t[0] += 7 * 3600                                                 # the cached copy has expired
+        self.assertEqual(y.warm("1800001", wait=True)["hours"], 1.0)     # VATSIM says 429 for ever: the old figures stay
+
+    def test_the_gander_website_is_asked_first(self):
+        asked = []
+        def gander(url, secret):
+            asked.append((url, secret))
+            return {"cid": 1800001, "since": "2026-01-01", "hours": 120.4, "hoursMonth": 9.0, "hoursAll": 310.2, "positions": [{"position": "NAT_FSS", "hours": 90.0}]}
+        def vatsim(url): raise AssertionError("VATSIM must not be asked")
+        y = usage_mod.YearHours("https://x.test/{cid}", opener=vatsim, gander_url="https://g.test/api/vnaaats/hours/{cid}", gander_secret="s3", gander_opener=gander)
+        r = y.warm("1800001", wait=True)
+        self.assertEqual(asked, [("https://g.test/api/vnaaats/hours/1800001", "s3")])
+        self.assertEqual((r["hours"], r["hoursAll"], r["hoursMonth"]), (120.4, 310.2, 9.0))
+
+    def test_vatsim_history_is_the_fallback_when_gander_fails(self):
+        def gander(url, secret): raise OSError("down")
+        y = usage_mod.YearHours("https://x.test/{cid}", now=lambda: 1_790_000_000.0,
+                                opener=lambda u: {"items": [{"callsign": "NAT_FSS", "start": "2026-04-01T09:00:00", "end": "2026-04-01T10:00:00"}], "count": 1},
+                                gander_url="https://g.test/{cid}", gander_secret="s3", gander_opener=gander)
+        self.assertEqual(y.warm("1800001", wait=True)["hours"], 1.0)
+
+    def test_gander_is_not_asked_without_a_secret(self):
+        def gander(url, secret): raise AssertionError("no secret, no call")
+        y = usage_mod.YearHours("off", gander_url="https://g.test/{cid}", gander_secret="", gander_opener=gander)
+        self.assertIsNone(y.warm("1800001", wait=True))
 
 
 class AuthTimeTest(unittest.TestCase):

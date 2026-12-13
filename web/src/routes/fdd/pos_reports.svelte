@@ -128,6 +128,15 @@
           </svg>
           <div class="text-xs opacity-70 mt-1">Grey line: the filed route. Green: where the pilot last reported. White ring: where the system calculates the aircraft is now.</div>
         {/if}
+        {#if asel.Route && asel.Route.length > 0}
+          <!-- the oceanic flight plan as text, with the time at each fix (reported, else estimated) -->
+          <div class="mt-2 py-2 border-t border-blue-4">
+            <div class="text-xs opacity-80 mb-1">Oceanic flight plan</div>
+            <div class="font-mono text-sm break-words select-text leading-relaxed">
+              {#each asel.Route as fix, k}<span class="inline-block mr-3 whitespace-nowrap {fix.toUpperCase() === (nextFix ?? '').toUpperCase() ? 'text-yellow-300' : ''}"><b>{fix}</b>{#if asel.PosCalc[k] && asel.PosCalc[k] !== "--"} <span class="text-xs opacity-70">{asel.PosCalc[k]}</span>{/if}</span>{/each}
+            </div>
+          </div>
+        {/if}
       </div>
       <div class="px-3 py-1 text-xs">
         {#if message}<span class={messageOk ? "text-green-300" : "text-yellow-300"}>{message}</span>{/if}

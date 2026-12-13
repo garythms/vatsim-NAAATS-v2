@@ -93,6 +93,13 @@ def rcl_received_text(oca):
     return "RCL RECEIVED BY %s" % (oca or "NAT_FSS")
 
 
+RCL_STANDBY_TEXT = "RCL BEING PROCESSED. STAND BY"       # sent when a request arrives and when a controller starts preparing it; no reply is needed
+
+
+def rcl_standby_text():
+    return RCL_STANDBY_TEXT
+
+
 def rcl_refused_text(oca):
     """What the pilot is told when the controller refuses the request. oca = the area the flight enters (CZQO or EGGX)."""
     return "RCL REFUSED - CONTACT %s STATION ON VOICE" % (oca or "NAT_FSS")
@@ -344,7 +351,7 @@ class CpdlcStation:
             pass                                              # column already there
         self.db.execute("""CREATE TABLE IF NOT EXISTS cpdlc_rcl (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, station TEXT NOT NULL,
             callsign TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'open')""")
-        for col in ("sent_ts REAL", "sent_by TEXT", "sent_kind TEXT"):
+        for col in ("sent_ts REAL", "sent_by TEXT", "sent_kind TEXT", "standby_ts REAL"):
             try:
                 self.db.execute("ALTER TABLE cpdlc_rcl ADD COLUMN " + col)
             except sqlite3.OperationalError:
@@ -416,9 +423,11 @@ class CpdlcStation:
     def unread(self):
         return self._unseen(False)
 
-    # The pilot's ROGER to our automated "THIS IS AN AUTOMATED MESSAGE TO CONFIRM CPDLC CONTACT WITH ..." message: it makes a sound but never flashes
-    _INITIAL_ROGER = ("m.dir='DOWN' AND UPPER(TRIM(m.text))='ROGER' AND m.mrn IN (SELECT u.min FROM cpdlc_messages u WHERE u.station=m.station AND u.callsign=m.callsign "
-                      "AND u.dir='UP' AND u.text LIKE 'THIS IS AN AUTOMATED MESSAGE TO CONFIRM CPDLC CONTACT%')")
+    # A pilot's plain acknowledgement (ROGER, WILCO, STANDBY, AFFIRM) of one of our automated messages (the "THIS IS AN AUTOMATED MESSAGE TO CONFIRM CPDLC
+    # CONTACT WITH ..." message, RCL BEING PROCESSED, the entry-point and squawk messages ...) makes a sound but never flashes. Anything else still flashes.
+    _INITIAL_ROGER = ("m.dir='DOWN' AND TRIM(REPLACE(REPLACE(REPLACE(UPPER(m.text),'.',''),',',''),'!','')) IN ('ROGER','WILCO','STANDBY','STAND BY','AFFIRM','ROGER THANKS','ROGER THANK YOU') "
+                      "AND m.mrn IN (SELECT u.min FROM cpdlc_messages u WHERE u.station=m.station AND u.callsign=m.callsign AND u.dir='UP' AND u.ts<=m.ts AND u.ts>=m.ts-3600 "
+                      "AND (u.by='auto' OR u.text LIKE 'THIS IS AN AUTOMATED MESSAGE%'))")
 
     def quiet(self):
         """Unread initial ROGERs per connected aircraft: counted for the sound, not for the flashing."""
@@ -450,7 +459,7 @@ class CpdlcStation:
             unread = self.unread()
             conn = [{"callsign": c, "since": v["since"], "unread": unread.get(c, 0)} for c, v in sorted(self.connected.items())]
             return {"enabled": True, "station": self.client.station, "autoAccept": self.auto_accept, "connected": conn,
-                    "unread": unread, "quiet": self.quiet(), "lastPoll": self.last_poll, "error": self.error, "rclRequests": self.rcl_requests(), "rclSend": RCL_SEND}
+                    "unread": unread, "quiet": self.quiet(), "lastPoll": self.last_poll, "error": self.error, "rclRequests": self.rcl_requests(), "rclHistory": self.rcl_history(), "rclSend": RCL_SEND}
 
     # --- oceanic clearance requests received by CPDLC (to be entered on natTrak by a controller)
     def rcl_requests(self):
@@ -467,10 +476,49 @@ class CpdlcStation:
         return None
 
     def rcl_mark_sent(self, rid, by, kind):
+        """The request has been answered (RCL processed, reclearance or refusal): it leaves the list and goes to the history."""
         with self.lock:
-            self.db.execute("UPDATE cpdlc_rcl SET sent_ts=?, sent_by=?, sent_kind=? WHERE id=? AND station=?",
+            self.db.execute("UPDATE cpdlc_rcl SET sent_ts=?, sent_by=?, sent_kind=?, state='done' WHERE id=? AND station=?",
                             (self.now(), by, kind, int(rid), self.client.station))
             self.db.commit()
+
+    RCL_HISTORY_SECONDS = 24 * 3600
+
+    def rcl_history(self, limit=60):
+        """Requests that were answered or dismissed in the last 24 hours, newest first."""
+        with self.lock:
+            rows = self.db.execute("SELECT id, ts, callsign, text, sent_ts, sent_by, sent_kind, state FROM cpdlc_rcl WHERE station=? AND state IN ('done','dismissed') "
+                                   "AND COALESCE(sent_ts, ts) > ? ORDER BY COALESCE(sent_ts, ts) DESC LIMIT ?",
+                                   (self.client.station, self.now() - self.RCL_HISTORY_SECONDS, limit)).fetchall()
+        return [{"id": r[0], "ts": r[1], "callsign": r[2], "text": readable(r[3]), "doneTs": r[4] or r[1], "by": r[5] or "",
+                 "kind": r[6] or ("dismissed" if r[7] == "dismissed" else ""), "state": r[7]} for r in rows]
+
+    def rcl_standby(self, rid, by="auto"):
+        """Tell the pilot "RCL BEING PROCESSED. STAND BY" once for this request (CPDLC if they are logged on, otherwise a telex). Returns True if it was sent now."""
+        with self.lock:
+            row = self.db.execute("SELECT callsign, standby_ts FROM cpdlc_rcl WHERE id=? AND station=? AND state='open'", (int(rid), self.client.station)).fetchone()
+            if not row or row[1]:
+                return False
+            self.db.execute("UPDATE cpdlc_rcl SET standby_ts=? WHERE id=?", (self.now(), int(rid)))      # claimed first, so two clicks send one message
+            self.db.commit()
+        cs = row[0].upper()
+        try:
+            if self.is_connected(cs):
+                mn = self._alloc_min()
+                self._send_packet(cs, mn, None, "NE", RCL_STANDBY_TEXT)
+                self._store("UP", cs, mn, None, "NE", RCL_STANDBY_TEXT, state="", by=by or "auto")
+            else:
+                answer = self.client.request(cs, "telex", RCL_STANDBY_TEXT)
+                if parse_blocks(answer)[0] != "ok":
+                    raise RuntimeError(answer.strip()[:120])
+                self._store("UP", cs, None, None, "", "TELEX: " + RCL_STANDBY_TEXT, state="", by=by or "auto")
+        except Exception as e:
+            log.warning("RCL stand-by message to %s failed: %s", cs, e)
+            with self.lock:
+                self.db.execute("UPDATE cpdlc_rcl SET standby_ts=NULL WHERE id=?", (int(rid),))
+                self.db.commit()
+            return False
+        return True
 
     def rcl_dismiss(self, rid):
         with self.lock:
@@ -537,7 +585,13 @@ class CpdlcStation:
                 self.db.execute("INSERT INTO cpdlc_rcl (ts, station, callsign, text) VALUES (?,?,?,?)", (now, self.client.station, cs, pkt["text"]))
             self.db.commit()
         self._store("DOWN", sender, pkt["min"], pkt["mrn"], pkt["ra"], pkt["text"], state="", seen=0)
-        self._auto_reply(sender, rcl_received_text(self.oca_name(sender)), pkt["min"], "NE")
+        with self.lock:
+            rid = self.db.execute("SELECT id, standby_ts FROM cpdlc_rcl WHERE station=? AND callsign=? AND state='open' ORDER BY id DESC LIMIT 1", (self.client.station, cs)).fetchone()
+        if rid and not rid[1]:                                            # one stand-by message per request (a repeat request inside 30 minutes updates the first)
+            self._auto_reply(sender, RCL_STANDBY_TEXT, pkt["min"], "NE")
+            with self.lock:
+                self.db.execute("UPDATE cpdlc_rcl SET standby_ts=? WHERE id=?", (self.now(), rid[0]))
+                self.db.commit()
 
     # --- sending
     def _alloc_min(self):
@@ -652,10 +706,16 @@ class CpdlcStation:
                     self.db.execute("INSERT INTO cpdlc_rcl (ts, station, callsign, text) VALUES (?,?,?,?)", (now, self.client.station, cs, text))
                 self.db.commit()
             self._store("DOWN", sender, None, None, "", "TELEX: " + text, state="", seen=0)
-            try:
-                self.client.request(sender, "telex", rcl_received_text(self.oca_name(sender)))
-            except Exception as e:
-                log.warning("telex reply to %s failed: %s", sender, e)
+            with self.lock:
+                rid = self.db.execute("SELECT id, standby_ts FROM cpdlc_rcl WHERE station=? AND callsign=? AND state='open' ORDER BY id DESC LIMIT 1", (self.client.station, cs)).fetchone()
+            if rid and not rid[1]:
+                try:
+                    self.client.request(sender, "telex", RCL_STANDBY_TEXT)
+                    with self.lock:
+                        self.db.execute("UPDATE cpdlc_rcl SET standby_ts=? WHERE id=?", (self.now(), rid[0]))
+                        self.db.commit()
+                except Exception as e:
+                    log.warning("telex reply to %s failed: %s", sender, e)
             return
         self._store("DOWN", sender, None, None, "", "TELEX: " + text, state="", seen=0)
 
@@ -789,6 +849,30 @@ class CpdlcStation:
         if head != "ok":
             return None
         return {c for c in re.findall(r"[A-Z0-9]{2,8}", " ".join(raw).upper()) if c in calls}
+
+    # A level request from the pilot ("REQUEST CLIMB TO FL360", "REQUEST FL380 ..."). Shown in yellow on the radar tag until a controller answers it.
+    LEVEL_REQ_EXCLUDE = re.compile(r"OCEANIC|CLEARANCE|LOGON|LOGOFF|MACH|SPEED|HEADING|DIRECT|ROUTE|WEATHER|DEVIAT|OFFSET")
+    LEVEL_REQ_FL = re.compile(r"\bFL ?(\d{2,3})\b")
+    LEVEL_REQ_SECONDS = 3600
+
+    def level_request(self, callsign):
+        """The flight level (hundreds of feet, e.g. 360) the pilot asked for and nobody has answered yet, or 0."""
+        cs = (callsign or "").upper()
+        with self.lock:
+            conn = self.connected.get(cs)
+            if not conn:
+                return 0
+            floor = max(self.now() - self.LEVEL_REQ_SECONDS, conn["since"] - 120)
+            rows = self.db.execute("SELECT text FROM cpdlc_messages WHERE station=? AND callsign=? AND dir='DOWN' AND state='OPEN' AND ts>=? ORDER BY id DESC LIMIT 8",
+                                   (self.client.station, cs, floor)).fetchall()
+        for (text,) in rows:
+            t = (text or "").upper()
+            if not t.startswith("REQUEST") or self.LEVEL_REQ_EXCLUDE.search(t):
+                continue
+            m = self.LEVEL_REQ_FL.search(t)
+            if m and 10 <= int(m.group(1)) <= 600:
+                return int(m.group(1))
+        return 0
 
     def asked_rcl(self, callsign):
         """True if this aircraft has an open oceanic clearance request here (by CPDLC or telex)."""
@@ -1008,6 +1092,10 @@ class CpdlcHub:
         with self.lock:
             self.release_times[callsign.upper()] = self.now()
 
+    def level_request(self, callsign):
+        st = self.station_with((callsign or "").upper())
+        return st.level_request(callsign) if st else 0
+
     def released(self, callsign):
         with self.lock:
             ts = self.release_times.get((callsign or "").upper())
@@ -1027,4 +1115,4 @@ class CpdlcHub:
             was_kicked = self.kicked.get(token) if token else None
         return {"enabled": True, "active": False, "station": station or "", "stationForPosition": station or "", "inUse": taken,
                 "lockedSeconds": self.lockout_seconds(station), "kickedFrom": was_kicked or "",
-                "connected": [{"callsign": c, "since": 0, "unread": 0} for c in others], "unread": {}, "lastPoll": None, "error": "", "rclRequests": []}
+                "connected": [{"callsign": c, "since": 0, "unread": 0} for c in others], "unread": {}, "lastPoll": None, "error": "", "rclRequests": [], "rclHistory": []}
