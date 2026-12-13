@@ -1,0 +1,9 @@
+[Unit]
+Description=vNAAATS server automatic update (checks GitHub for a new release)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/vnaaats/deploy/autoupdate.py
+TimeoutStartSec=20min
