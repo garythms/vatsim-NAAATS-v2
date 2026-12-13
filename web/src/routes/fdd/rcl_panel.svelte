@@ -1,6 +1,7 @@
 <script lang="ts">
   import { showFlightPlan } from "../../typescript/fdd/selectac";
   import { fly } from "svelte/transition";
+  import { onMount, onDestroy } from "svelte";
   import * as sess from "../../typescript/fdd/session";
   const { session, rclAuto, rclPanelOpen, rclWarnLive } = sess;
 
@@ -13,6 +14,17 @@
   $: finished = !sending && b.total > 0 && (b.done + b.failed.length) >= b.total;
   $: signedIn = ($session.position ?? "") !== "" && ($session.position ?? "").toUpperCase() !== "OBSERVER";   // acknowledging needs a position, so only show the warning to a controller who has one
   $: warn = signedIn && $rclWarnLive ? ($rclAuto.voice ?? []) : [];       // not for 5 minutes after signing in                                          // under 30 minutes from oceanic entry, no RCL: needs an acknowledgement
+  // "Auto RCL will start sending messages in N seconds": only the controller whose EuroScope types them sees it, and can postpone it 5 minutes
+  let fetchedAt: number = Date.now();
+  let nowMs: number = Date.now();
+  $: { $rclAuto; fetchedAt = Date.now(); }
+  $: left = $rclAuto.startingInSeconds == null ? null : Math.max(0, Math.ceil($rclAuto.startingInSeconds - (nowMs - fetchedAt) / 1000));
+  $: soon = $rclAuto.nextCheckSeconds == null ? false : $rclAuto.nextCheckSeconds - (nowMs - fetchedAt) / 1000 <= 25;
+  let tick: ReturnType<typeof setInterval>;
+  onMount(() => { tick = setInterval(() => { nowMs = Date.now(); if (amSender && soon && nowMs - fetchedAt >= 1500) sess.refreshRclAuto(); }, 500); });
+  onDestroy(() => clearInterval(tick));
+  async function postpone(): Promise<void> { busy = true; msg = await sess.rclAnswer("postpone"); busy = false; }
+  $: countdown = amSender && $rclAuto.on && left !== null && !sending;
   let hidden: boolean = false;                                           // Close always works, even while "sending"
   $: if (!(sending && amSender)) hidden = false;
   $: show = ((sending && amSender) && !hidden) || $rclPanelOpen;
@@ -46,6 +58,18 @@
       </ul>
       <div class="px-3 py-1 text-xs opacity-80">No RCL has been processed for these aircraft. Ask domestic to get the pilot's attention, or if domestic is not online send Contact Me from the aircraft menu, then Acknowledge.</div>
       {#if msg}<div class="px-3 pb-2 text-yellow-300">{msg}</div>{/if}
+    </div>
+  {/if}
+
+  {#if countdown}
+    <div transition:fly={{ y: -16, duration: 200 }} class="pointer-events-auto bg-blue-2 border-2 border-yellow-300 shadow-lg" role="alertdialog" aria-label="Auto RCL is about to start">
+      <div class="px-3 py-1 bg-yellow-600 text-black font-bold">Auto RCL</div>
+      <div class="p-3 text-sm">
+        <div class="text-base font-bold text-yellow-300">Auto RCL will start sending messages in {left} second{left === 1 ? "" : "s"}</div>
+        <div class="mt-1">{$rclAuto.startingCount ?? 0} reminder{($rclAuto.startingCount ?? 0) === 1 ? "" : "s"} will be typed from your EuroScope. It comes to the front for a moment, so please do not change windows.</div>
+        <button class="mt-2 px-3 py-1 font-bold bg-blue-10 text-black" disabled={busy} on:click={postpone}>Postpone for 5 minutes</button>
+        {#if msg}<div class="mt-2 text-yellow-300">{msg}</div>{/if}
+      </div>
     </div>
   {/if}
 

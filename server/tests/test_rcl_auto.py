@@ -390,3 +390,45 @@ class WarningTests(Base):
         self.assertEqual(self.rcl.ack_all("CZQO_CTR (Test)"), 1)
         self.assertEqual(self.rcl.status()["voice"], [])
         self.assertEqual(self.rcl.ack_all("CZQO_CTR (Test)"), 0)
+
+
+class CountdownTests(Base):
+    def first_scan_done(self):
+        self.net.flights = []
+        self.poll()
+        self.rcl.tick()                                                 # the first scan found nothing; the next one is SCAN_SECONDS away
+        self.net.flights = [self.rec]
+
+    def test_no_countdown_until_ten_seconds_before_the_scan(self):
+        self.first_scan_done()
+        self.t[0] += r.SCAN_SECONDS - 120
+        self.poll(); self.rcl.tick()
+        self.assertIsNone(self.rcl.status()["startingInSeconds"])
+
+    def test_countdown_shows_in_the_last_ten_seconds_when_something_will_be_sent(self):
+        self.first_scan_done()
+        self.t[0] += r.SCAN_SECONDS - 8
+        self.poll(); self.assertIsNone(self.rcl.tick())
+        st = self.rcl.status()
+        self.assertEqual(st["startingCount"], 1)
+        self.assertTrue(0 <= st["startingInSeconds"] <= r.WARN_SECONDS)
+
+    def test_no_countdown_when_nothing_is_due(self):
+        self.first_scan_done()
+        self.net.flights = []
+        self.t[0] += r.SCAN_SECONDS - 8
+        self.poll(); self.rcl.tick()
+        self.assertIsNone(self.rcl.status()["startingInSeconds"])
+
+    def test_postpone_moves_the_check_five_minutes(self):
+        self.first_scan_done()
+        self.t[0] += r.SCAN_SECONDS - 8
+        self.poll(); self.rcl.tick()
+        self.rcl.postpone()
+        self.assertIsNone(self.rcl.status()["startingInSeconds"])
+        self.t[0] += 20
+        self.poll(); self.assertIsNone(self.rcl.tick())                 # the old check time has passed, nothing is typed
+        self.t[0] += r.POSTPONE_SECONDS - 40
+        self.poll(); self.assertIsNone(self.rcl.tick())
+        self.t[0] += 60
+        self.poll(); self.assertEqual(self.rcl.tick(), "BAW1")          # about five minutes after the original time it goes ahead
