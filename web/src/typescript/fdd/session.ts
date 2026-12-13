@@ -202,6 +202,8 @@ export type RclAuto = {
   on: boolean; sender: string; inflight: number; error: string;
   voice?: { callsign: string; minutes: number | null }[];   // under 30 minutes from entry with no request: the warning, until a controller acknowledges it
   nextCheckSeconds?: number | null;       // until the next 10-minute check
+  startingInSeconds?: number | null;      // set in the last 10 seconds before reminders start typing (only when something will be sent)
+  startingCount?: number;                 // how many reminders that batch holds
   sending: number;                        // collected and not yet typed
   batch: { total: number; done: number; failed: string[] };
   history?: { ts: number; callsign: string; kind: string; detail: string }[];   // newest first
@@ -217,10 +219,10 @@ export async function refreshRclAuto(): Promise<void> {
 }
 
 // Stop typing the reminders that are queued
-export async function rclAnswer(action: "stop"): Promise<string> {
+export async function rclAnswer(action: "stop" | "postpone"): Promise<string> {
   const r = await post("/rcl/auto", { action });
   if (r.ok) { rclAuto.update((old) => ({ ...old, ...r.data })); return ""; }
-  return r.data.error ?? "could not stop it";
+  return r.data.error ?? (action === "postpone" ? "could not postpone it" : "could not stop it");
 }
 
 // Acknowledge the "under 30 minutes, no RCL" warning for one flight (clears it for every controller)
