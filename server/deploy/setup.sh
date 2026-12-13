@@ -61,12 +61,14 @@ fi
 
 echo "== Service"
 cp "$SRC/deploy/vnaaats.service" /etc/systemd/system/vnaaats.service
-mkdir -p "$APP/deploy" && cp "$SRC/deploy/plugin_announce.py" "$SRC/deploy/backup.py" "$SRC/deploy/reset_access.py" "$APP/deploy/"
+mkdir -p "$APP/deploy" && cp "$SRC/deploy/plugin_announce.py" "$SRC/deploy/backup.py" "$SRC/deploy/reset_access.py" "$SRC/deploy/autoupdate.py" "$APP/deploy/"
 cp "$SRC/deploy/vnaaats-backup.service" "$SRC/deploy/vnaaats-backup.timer" /etc/systemd/system/
 cp "$SRC/deploy/vnaaats-plugin-notice.service" "$SRC/deploy/vnaaats-plugin-notice.timer" /etc/systemd/system/
+cp "$SRC/deploy/vnaaats-autoupdate.service" "$SRC/deploy/vnaaats-autoupdate.timer" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now vnaaats
 systemctl enable --now vnaaats-plugin-notice.timer
+systemctl enable --now vnaaats-autoupdate.timer      # checks GitHub for a new server release every 5 minutes (off: VNAAATS_AUTOUPDATE=off in /etc/vnaaats.env)
 systemctl enable --now vnaaats-backup.timer          # nightly database copy in /var/lib/vnaaats/backups (newest 14 kept)
 systemctl restart vnaaats
 
