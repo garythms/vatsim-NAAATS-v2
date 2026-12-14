@@ -25,13 +25,36 @@
   let routeFor: string = "";
   let routeFocus: boolean = false;
   $: if (asel && !routeFocus && (asel.Callsign !== routeFor || true)) { routeFor = asel.Callsign; routeDraft = asel.Route.filter((f: string) => f !== "AIRCRAFT").join(" "); }
-  function routeProblem(text: string): string {
+  // A Tango route typed by name (T290, T9 ...) becomes its fixes (ADVAT GELPO)
+  function expandTango(text: string): string {
+    return text.trim().toUpperCase().split(/\s+/).map((f) => {
+      const t = dataHandler.currentNatTracks.get(f);
+      return t && t.Tango && t.Route.length ? t.Route.map((w) => w.name).join(" ") : f;
+    }).join(" ");
+  }
+  // The nearest fix on the current track list, for "did you mean"
+  function nearestFix(f: string): string {
+    const names = new Set<string>();
+    for (const t of dataHandler.currentNatTracks.values()) for (const w of t.Route) if (/^[A-Z]{3,5}$/.test(w.name)) names.add(w.name);
+    const dist = (a: string, b: string): number => {
+      const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+      for (let j = 1; j <= b.length; j++) d[0][j] = j;
+      for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      return d[a.length][b.length];
+    };
+    let best = "", bd = 3;
+    for (const n of names) { const x = dist(f, n); if (x < bd) { bd = x; best = n; } }
+    return best;
+  }
+  function routeProblem(raw: string): string {
+    const text = expandTango(raw);
     const fixes = text.trim().toUpperCase().split(/\s+/).filter((f) => f !== "");
     if (fixes.length === 0) return "Type the route fixes separated by spaces, e.g. 52/50 52/40";
     for (const f of fixes) {
       if (/^\d{2}(30)?\/\d{2}$/.test(f) || /^[A-Z]{3,5}$/.test(f)) continue;
       if (/\d/.test(f)) return f + " is not accepted - write latitude/longitude as two numbers / two numbers, e.g. 51/20 or 5130/20 for a half degree (not 51N20W)";
-      return f + " is not a fix name (3-5 letters, or two numbers / two numbers like 51/20)";
+      const near = nearestFix(f);
+      return f + " is not a fix name (3-5 letters, or two numbers / two numbers like 51/20)" + (near ? ". Did you mean " + near + "?" : "");
     }
     return "";
   }
@@ -41,6 +64,7 @@
     if (!asel) return;
     const bad = routeProblem(routeDraft);
     if (bad) { messageOk = false; message = bad; routeDraft = asel.Route.join(" "); return; }
+    routeDraft = expandTango(routeDraft);
     if (routeDraft.trim().toUpperCase().split(/\s+/).join(" ") === asel.Route.join(" ")) return;
     let fixes: string[] = routeDraft.trim().toUpperCase().split(/\s+/);
     if (!asel.Direction) fixes = fixes.reverse();     // the display shows westbound routes the other way round
