@@ -202,7 +202,7 @@ static bool TypeIntoEuroScopeBackground(const string& text, string& why) {
 // Type a line into EuroScope's command line: Home (focuses it), the text, Enter.
 // EuroScope is brought to the front first (the controller has just clicked in the browser). Fails if Windows will not allow that.
 static bool ClickEsFreq(HWND es, string& why);   // defined below, with the other clicks
-static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = false, bool pasteWhole = false) {
+static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = false, bool pasteWhole = false, bool escFirst = false) {
 	HWND es = NULL;
 	EnumWindows(FindEsWindow, (LPARAM)&es);
 	if (!es) return false;
@@ -238,6 +238,11 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 	if (CDataHandler::HomeFocus) {
 		key(VK_HOME); send(in);
 		Sleep(300);
+		if (!esInFront()) { why = interrupted; return false; }
+	}
+	if (escFirst) {                               // closing message: Esc after the click on the frequency, before the paste (as the controller does it by hand)
+		key(VK_ESCAPE); send(in);
+		Sleep(250);
 		if (!esInFront()) { why = interrupted; return false; }
 	}
 	key(VK_END);                                  // empty the command line: End and plenty of Backspaces (harmless on an empty line), whatever was left in it
@@ -393,7 +398,7 @@ static bool ClickEsFreq(HWND es, string& why) {
 	return true;
 }
 
-struct CTypeJob { string Text; int Id; bool Click = false; bool ClickFreq = false; bool HomeContact = false; string ChatMsg; POINT Px = { 0, 0 }; string Callsign; bool TagClick = false; };
+struct CTypeJob { string Text; int Id; bool Click = false; bool ClickFreq = false; bool CloseMsg = false; bool HomeContact = false; string ChatMsg; POINT Px = { 0, 0 }; string Callsign; bool TagClick = false; };
 static volatile LONG TypingBusy = 0;
 // homecontact=1 (the default): Contact Me without typing or clicking. Empty the command line, rest the mouse on the callsign so EuroScope opens the
 // detailed tag, then press Home: EuroScope runs .contactme on the aircraft whose detailed tag is open. The result cannot be confirmed.
@@ -458,7 +463,7 @@ static void TypeThread(void* arg) {
 				return;
 			}
 		}
-		else typedOk = job->HomeContact ? ContactByHomeKey(job, why) : CDataHandler::BackgroundType ? TypeIntoEuroScopeBackground(job->Text, why) : TypeIntoEuroScope(job->Text, why, job->ClickFreq);
+		else typedOk = job->HomeContact ? ContactByHomeKey(job, why) : (CDataHandler::BackgroundType && !job->CloseMsg) ? TypeIntoEuroScopeBackground(job->Text, why) : TypeIntoEuroScope(job->Text, why, job->ClickFreq, job->CloseMsg, job->CloseMsg);
 		if (typedOk) {
 			bool failed = false;
 			string note = string(CDataHandler::BackgroundType ? "Sent to EuroScope (background): " : "Sent to EuroScope: ") + job->Text.substr(0, 40);
@@ -663,7 +668,7 @@ void CRadarDisplay::RunRemoteCommands()
 	static clock_t lastTyped = 0;
 	vector<CDataHandler::CRemoteCommand> now;
 	for (auto& c : cmds) {
-		if (c.Type == "selcal" || c.Type == "contactme" || c.Type == "natmsg") typeBacklog.push_back(c);
+		if (c.Type == "selcal" || c.Type == "contactme" || c.Type == "natmsg" || c.Type == "closemsg") typeBacklog.push_back(c);
 		else now.push_back(c);
 	}
 	if (!typeBacklog.empty() && TypingBusy == 0 && (lastTyped == 0 || (double)(clock() - lastTyped) / (double)CLOCKS_PER_SEC >= 1.5)) {
@@ -794,14 +799,15 @@ void CRadarDisplay::RunRemoteCommands()
 				if (!es.InitiateHandoff(cmd.Target.c_str())) { CDataHandler::ReportRemoteResult(cmd.Id, false, "EuroScope would not start the handoff to " + cmd.Target); continue; }
 				CDataHandler::ReportRemoteResult(cmd.Id, true, "Handoff to " + cmd.Target + " started");
 			}
-			else if (cmd.Type == "selcal" || cmd.Type == "contactme" || cmd.Type == "natmsg") {
+			else if (cmd.Type == "selcal" || cmd.Type == "contactme" || cmd.Type == "natmsg" || cmd.Type == "closemsg") {
 				if (!CDataHandler::AutoType) { CDataHandler::ReportRemoteResult(cmd.Id, false, "auto-typing is off (turn on Auto-type into EuroScope in Settings) - use Copy and paste instead"); continue; }
-				if (!(cmd.Text.rfind(".selcal ", 0) == 0 || cmd.Text == ".contactme" || cmd.Text.rfind(".contactme ", 0) == 0 || cmd.Text.rfind(".msg ", 0) == 0)) { CDataHandler::ReportRemoteResult(cmd.Id, false, "refused: not an allowed command"); continue; }
+				if (!(cmd.Text.rfind(".selcal ", 0) == 0 || cmd.Text == ".contactme" || cmd.Text.rfind(".contactme ", 0) == 0 || cmd.Text.rfind(".msg ", 0) == 0 || (cmd.Type == "closemsg" && cmd.Text.rfind("ALL STATIONS - THIS POSITION IS NOW CLOSING", 0) == 0))) { CDataHandler::ReportRemoteResult(cmd.Id, false, "refused: not an allowed command"); continue; }
 				// .selcal and .contactme act on the selected aircraft (they take no callsign), so select it first
 				if (cmd.Type == "selcal" || cmd.Type == "contactme") plugin->SetASELAircraft(es);
 				InterlockedExchange(&TypingBusy, 1);
 				CTypeJob* job = new CTypeJob{ cmd.Text, cmd.Id };
-				job->ClickFreq = (cmd.Type == "natmsg");          // Auto RCL / RCL REQ: click 131.900 before typing
+				job->ClickFreq = (cmd.Type == "natmsg" || cmd.Type == "closemsg");          // Auto RCL / RCL REQ / closing message: click the frequency before typing
+				job->CloseMsg = (cmd.Type == "closemsg");           // closing message: Esc, then the whole text is pasted onto the frequency, then Enter
 				if (cmd.Type == "contactme" && (CDataHandler::AutoClick || CDataHandler::HomeContact)) {
 					// where the aircraft is on this radar (worked out here, on EuroScope's own thread)
 					// EuroScope waits for a click on the callsign of the tag, so click that when the tag was drawn just now
