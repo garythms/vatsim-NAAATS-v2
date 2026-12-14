@@ -211,6 +211,22 @@ export type RclAuto = {
 export const rclAuto = writable<RclAuto>({ on: false, sender: "", inflight: 0, error: "", sending: 0, batch: { total: 0, done: 0, failed: [] }, history: [], voice: [] });
 export const rclPanelOpen = writable<boolean>(false);
 
+// Closing a position with no relief: Close position > 10 second countdown > CPDLC messages and UNICOM, then the all-stations text on the frequency
+export type ClosePos = { state: string; startingInSeconds?: number; total?: number; sent?: number; failed?: string[]; typing?: string };
+export const closePos = writable<ClosePos>({ state: "idle" });
+export const closeAsk = writable<boolean>(false);
+export async function refreshClose(): Promise<void> {
+  try {
+    const r = await fetch(apiBase + "/close", { credentials: "same-origin" });
+    if (r.ok) closePos.set(await r.json());
+  } catch (e) { /* keep the last answer */ }
+}
+export async function closeAction(action: "start" | "postpone" | "cancel"): Promise<string> {
+  const r = await post("/close", { action });
+  if (r.ok) { closePos.set(r.data); return ""; }
+  return r.data.error ?? "could not do that";
+}
+
 export async function refreshRclAuto(): Promise<void> {
   try {
     const r = await fetch(apiBase + "/rcl/auto", { credentials: "same-origin" });

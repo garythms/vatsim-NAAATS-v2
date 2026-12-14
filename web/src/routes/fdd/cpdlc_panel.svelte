@@ -593,8 +593,9 @@
 </div>
 
 <style>
-  /* about ten aircraft show before the scroll bar (each row is roughly 3.1rem with its gap) */
+  /* narrow panel: about two rows before the scroll bar */
   .csidebar { max-height: 10rem; }
   .clist { max-height: 6.5rem; }
-  @media (min-width: 640px) { .csidebar { max-height: none; } .clist { max-height: 30.7rem; } }
+  /* on a wide panel the list fills the whole height and only scrolls when it is full */
+  @media (min-width: 640px) { .csidebar { max-height: none; } .clist { max-height: none; flex: 1 1 0; min-height: 0; } }
 </style>

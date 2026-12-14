@@ -101,6 +101,35 @@ export function playRclSound(test: boolean = false): void {
     if (p && p.catch) p.catch(() => dataHandler.playPing());
   } catch (e) { /* no audio */ }
 }
+// A short two-note chime, like a cabin announcement ("bing-bong"), before Auto RCL starts typing. Made with the browser's audio, so there is no file.
+let chimeCtx: AudioContext | null = null;
+export function playAutoRclChime(test: boolean = false): void {
+  if (!test && !dataHandler.soundOn) return;
+  const vol: number = sounds.gain("cpdlc");
+  if (vol <= 0) return;
+  try {
+    const AC: any = (window as any).AudioContext || (window as any).webkitAudioContext;
+    if (!AC) return;
+    chimeCtx = chimeCtx ?? new AC();
+    const ctx: AudioContext = chimeCtx!;
+    if (ctx.state === "suspended") ctx.resume();
+    const note = (freq: number, at: number, len: number): void => {
+      for (const [mult, level] of [[1, 0.5], [2, 0.14], [3, 0.05]] as [number, number][]) {
+        const o = ctx.createOscillator(); const g = ctx.createGain();
+        o.type = "sine"; o.frequency.value = freq * mult;
+        const t0 = ctx.currentTime + at;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(level * Math.min(1, vol), t0 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(t0); o.stop(t0 + len + 0.05);
+      }
+    };
+    note(987.77, 0, 0.55);      // B5, then G5: the familiar falling pair
+    note(783.99, 0.32, 0.8);
+  } catch (e) { /* no audio */ }
+}
+
 let knownRcl: Set<number> | null = null;      // null until the first answer, so requests already waiting do not ping on page load
 
 export async function loadFreetexts(): Promise<void> {
@@ -141,7 +170,7 @@ let timer: any = null;
 export function unreadTotal(s: CpdlcStatus): number {
   return Object.values(s.unread ?? {}).reduce((a: number, b: number) => a + b, 0);
 }
-// Unread initial ROGERs (the pilot's answer to the automated "CPDLC contact" message): they play the sound but never flash
+// Unread initial ROGERs (the pilot's answer to the automated "CPDLC contact" message): they are silent: no sound and no flashing
 export function quietTotal(s: CpdlcStatus): number {
   const quiet: Record<string, unknown> = (s as any).quiet ?? {};
   let total = 0;
@@ -155,7 +184,7 @@ export async function refreshCpdlc(): Promise<void> {
     if (!r.ok) return;
     const s: CpdlcStatus = await r.json();
     cpdlcStatus.set(s);
-    const total = unreadTotal(s) + quietTotal(s);   // the sound counts every new message, the flashing (unread) leaves out the initial ROGER
+    const total = unreadTotal(s);   // a pilot's plain acknowledgement of an automated message (ROGER, ACCEPT ...) makes no sound and does not flash
     const rclIds = new Set<number>((s.rclRequests ?? []).map((r) => r.id));
     const newRcl = knownRcl !== null && [...rclIds].some((id) => !knownRcl!.has(id));
     knownRcl = rclIds;

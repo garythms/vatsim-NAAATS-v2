@@ -24,6 +24,7 @@
   import VacsChip from "./vacs_chip.svelte";
   import AudioChip from "./audio_chip.svelte";
   import RclPanel from "./rcl_panel.svelte";
+  import ClosePanel from "./close_panel.svelte";
   import HandoffPanel from "./handoff_panel.svelte";
   import ConflictAlarm from "./conflict_alarm.svelte";
 
@@ -392,6 +393,9 @@
       {/if}
     </div>
     <div class="flex-1"></div>
+    {#if sess.canEdit($session) && ($session.position ?? "") !== "" && ($session.position ?? "").toUpperCase() !== "OBSERVER"}
+      <button class="tbtn font-bold border border-red-400 bg-blue-3" title="Close this position with no relief: tells connected aircraft and the frequency" on:click={() => sess.closeAsk.set(true)}>Close position</button>
+    {/if}
     <button class="tbtn font-bold border border-blue-6 bg-blue-3" title="Plugin options" on:click={() => settingsOpen.set(true)}>Settings</button>
   </div>
   <!-- row 1b: the tools - VACS, audio, CPDLC, Auto RCL and alerts, all the same height, alerts at the right -->
@@ -404,6 +408,7 @@
       </button>
     {/if}
     <RclPanel />
+    <ClosePanel />
     <div class="flex-1"></div>
     <HandoffPanel />
     <ConflictAlarm />
