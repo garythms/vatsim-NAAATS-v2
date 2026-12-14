@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Seo from "../props/seo.svelte";
 import { onMount } from "svelte";
 import * as site from "../typescript/site";
 import StatusPill from "../props/status_pill.svelte";
@@ -54,6 +55,8 @@ onMount(() => {
     } catch (e) { /* ignore */ }
 });
 </script>
+
+<Seo title="vNAAATS - flight data display for oceanic control on VATSIM" description="vNAAATS is the Virtual North Atlantic Advanced Air Traffic System: a flight data display, EuroScope plugin and clearance tools for oceanic controllers on VATSIM (Gander Oceanic and Shanwick)." path="/" home />
 
 <style>
     .hbtn { transition: transform 0.2s; }
