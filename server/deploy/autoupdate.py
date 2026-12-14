@@ -122,8 +122,16 @@ def restore(snap):
     subprocess.run(["systemctl", "restart", "vnaaats"], check=False)
 
 
+MIN_FREE_BYTES = 1_200_000_000       # the package, its unpacked copy and the rollback copy need about this much
+
+
 def deploy(sig, url):
-    work = tempfile.mkdtemp(prefix="vnaaats-update-")
+    work_root = os.path.join(STATE_DIR, "work")                    # on the big disk, not /tmp (which can be small or in memory)
+    os.makedirs(work_root, exist_ok=True)
+    free = shutil.disk_usage(work_root).free
+    if free < MIN_FREE_BYTES:
+        raise RuntimeError("not enough free disk space for an update (%d MB free, %d MB needed): clear space with df -h and journalctl --vacuum-size=100M" % (free // 1_000_000, MIN_FREE_BYTES // 1_000_000))
+    work = tempfile.mkdtemp(prefix="vnaaats-update-", dir=work_root)
     try:
         pkg = os.path.join(work, ASSET)
         req = urllib.request.Request(url, headers={"User-Agent": "vnaaats-autoupdate"})
@@ -173,7 +181,12 @@ def main():
         return 0
     if not wanted(sig, st):
         return 0
-    if deploy(sig, url):
+    try:
+        ok = deploy(sig, url)
+    except Exception as e:                                         # a download, disk or package problem: say so in the log instead of failing silently
+        say("update failed before the server was touched or after it was restored: %s: %s" % (type(e).__name__, e))
+        ok = False
+    if ok:
         st["deployed"], st["failed"] = sig, None
     else:
         st["failed"] = sig                                         # not tried again until a newer package is built
