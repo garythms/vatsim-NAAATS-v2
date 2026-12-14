@@ -43,7 +43,7 @@
   const { session } = sess;
   const hrs = (h: number) => (h < 10 ? h.toFixed(1) : Math.round(h).toString()) + " h";
   const num = (n: number) => n.toLocaleString("en-GB");
-  $: shown = us ? (us.year ? us.year.positions : us.positions).slice(0, 4) : [];
+  $: shown = us ? (us.year ? us.year.positions : us.positions).slice(0, 10) : [];
   $: lastText = us?.last ? new Date(us.last.at * 1000).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + (us.last.position ? " on " + us.last.position : "") : "None yet";
 
   async function load(): Promise<void> {

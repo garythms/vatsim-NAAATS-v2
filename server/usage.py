@@ -129,7 +129,7 @@ class YearHours:
                 return None
             return {"since": str(d.get("since") or ""), "hours": float(d["hours"]), "hoursMonth": float(d.get("hoursMonth") or 0),
                     "hoursAll": float(d.get("hoursAll") or d["hours"]),
-                    "positions": [{"position": str(p.get("position", "")), "hours": float(p.get("hours", 0))} for p in (d.get("positions") or [])][:6],
+                    "positions": [{"position": str(p.get("position", "")), "hours": float(p.get("hours", 0))} for p in (d.get("positions") or [])][:12],
                     "source": "gander"}
         except Exception as e:
             logging.getLogger("vnaaats").warning("Gander hours for %s not read (using VATSIM's history instead): %s", cid, e)
