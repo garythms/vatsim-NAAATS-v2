@@ -175,12 +175,15 @@ export async function editFlight(callsign: string, changes: Record<string, strin
 }
 
 // Add a flight by callsign (looked up on VATSIM). Returns an error message, or "" on success.
-export async function addFlight(callsign: string): Promise<string> {
-  const r = await post("/AddFlight", { callsign });
+// If the filed route does not enter Gander or Shanwick the server first answers with a warning (needsConfirm) and nothing is added;
+// call again with force=true to add it anyway. The warning is returned as "WARN:" and the text.
+export async function addFlight(callsign: string, force: boolean = false): Promise<string> {
+  const r = await post("/AddFlight", { callsign, force });
   if (!r.ok) {
     if (r.data.error && /log in/.test(r.data.error)) await refreshSession();
     return r.data.error ?? "could not add the flight";
   }
+  if (r.data.needsConfirm) return "WARN:" + (r.data.warning ?? "This flight's route may not be for this airspace.");
   await dataHandler.populateAllAircraft();
   dataHandler.reselect(callsign.toUpperCase());
   return "";

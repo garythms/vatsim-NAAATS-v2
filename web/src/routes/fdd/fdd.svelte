@@ -208,8 +208,10 @@
   }
   let addCs: string = "";
   let addMsg: string = "";
-  async function addStrip(): Promise<void> {
+  let addWarn: string = "";                                   // the server says this flight's filed route is not for Gander / Shanwick: add anyway?
+  async function addStrip(force: boolean = false): Promise<void> {
     const cs = addCs.trim().toUpperCase();
+    if (!force) addWarn = "";
     if (!cs) return;
     if ($hidden[cs]) { unhideStrip(cs); addCs = ""; addMsg = ""; dataHandler.setAsel(cs); return; }   // hidden by you earlier: just bring it back
     const have = dataHandler.getAircraft(cs);
@@ -217,7 +219,9 @@
     // the time window, or one the display does not count as oceanic traffic, such as a flight in the GOTA) is added for real, so pressing Add always puts a strip on the list.
     if (have && (have.Manual || (have.Relevant && utils.isRecent(have.LastUpdated) && (windowMode !== "WINDOW" || dataHandler.trafficView(have, WIN_AHEAD, WIN_BEHIND, dataHandler.scopeForPosition($session.position)).show)))) { addCs = ""; addMsg = ""; dataHandler.setAsel(cs); return; }
     addMsg = "Adding...";
-    const e = await sess.addFlight(cs);
+    const e = await sess.addFlight(cs, force);
+    if (e.startsWith("WARN:")) { addWarn = e.slice(5); addMsg = ""; return; }
+    addWarn = "";
     addMsg = e ? e : "";
     if (!e) { addCs = ""; dataHandler.setAsel(cs); }
   }
@@ -464,6 +468,13 @@
       <button class="px-2 py-0.5 bg-blue-3 border border-blue-6" title="Add this callsign if it is on VATSIM but not on the list" on:click={searchAdd}>Add</button>
     {/if}
   </div>
+    {#if addWarn}
+      <div class="px-3 py-1 border border-yellow-300 bg-blue-2 text-yellow-300 text-sm" role="alert">
+        <b>{addCs.trim().toUpperCase()}:</b> {addWarn}
+        <button class="ml-2 px-2 py-0.5 border border-yellow-300 text-white font-bold" on:click={() => addStrip(true)}>Add anyway</button>
+        <button class="ml-1 px-2 py-0.5 border border-blue-6 text-white" on:click={() => { addWarn = ""; addCs = ""; search = ""; }}>Cancel</button>
+      </div>
+    {/if}
   <!-- natTrak requests: PENDING (needs action) and CLEARED -->
   <div class="flex flex-row w-full border-b-2 border-blue-10 text-white font-regular" style="height: 9.5rem; font-size: 0.8rem;">
     <div class="flex flex-col w-1/2 border-r-2 border-blue-10">

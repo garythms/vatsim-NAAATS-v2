@@ -329,6 +329,31 @@ class RemoveAddEntryTests(unittest.TestCase):
         st.upsert({"callsign": "BAW2", "route": "52/50 52/40", "routeEtas": "1205 1220", "relevant": "1", "track": "RR"})
         self.assertEqual(st.get("BAW2")["routeEtas"], "1300 1315")
 
+    def _warn(self, route, dep="EGLL", arr="KJFK"):
+        s = self.s
+        pilot = {"callsign": "TST1", "flight_plan": {"route": route, "departure": dep, "arrival": arr, "altitude": "35000", "aircraft_short": "B772"}}
+        return s.oca_warning(s.convert_manual_pilot(pilot, []), pilot, [])
+
+    def test_no_warning_when_the_route_enters_gander_or_shanwick(self):
+        self.assertIsNone(self._warn("BEDRA 52/50 52/40 52/30 NAXIL"))
+        self.assertIsNone(self._warn("RESNO 63/11 61/13 59/15 RESNO"))          # starts in BIRD but then crosses Shanwick
+
+    def test_warning_when_the_route_has_no_oceanic_coordinates(self):
+        w = self._warn("DCT BEDRA UL9 NAXIL DCT")
+        self.assertIn("no oceanic coordinates", w)
+        self.assertIn("EGLL to KJFK", w)
+
+    def test_warning_names_new_york_santa_maria_and_bird(self):
+        self.assertIn("New York", self._warn("40/60 40/50", "KJFK", "LPPT"))
+        self.assertIn("Santa Maria", self._warn("38/30 38/20", "KJFK", "LPPT"))
+        self.assertIn("Reykjavik (BIRD)", self._warn("65/30 66/20", "KJFK", "EGLL"))
+        self.assertIn("will not enter Gander or Shanwick", self._warn("40/60 40/50"))
+
+    def test_tango_and_nat_tracks_never_warn(self):
+        s = self.s
+        pilot = {"callsign": "TST2", "flight_plan": {"route": "LASNO T9 BEGAS", "departure": "GCRR", "arrival": "EGCC"}}
+        self.assertIsNone(s.oca_warning({"track": "T9"}, pilot, []))
+
     def test_manual_pilot_without_oceanic_route(self):
         s = self.s
         pilot = {"callsign": "BAW9", "flight_plan": {"route": "DCT BEDRA UL9 NAXIL N0450F350 DCT", "departure": "EGLL", "arrival": "KJFK", "altitude": "35000", "aircraft_short": "B772"}}

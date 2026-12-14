@@ -1183,6 +1183,34 @@ def convert_manual_pilot(pilot, tracks):
     return _rr_record(pilot, fp, tracks)
 
 
+def oca_warning(rec, pilot, tracks):
+    """None if the filed route enters the Gander / Shanwick oceanic area (it is on a NAT, Tango or Concorde track, or it has an oceanic coordinate
+    between 45N and 61N). Otherwise a sentence saying where the route goes instead, for the controller who is about to add the strip."""
+    tid = str((rec or {}).get("track") or "")
+    if tid and tid != "RR":
+        return None
+    fp = (pilot or {}).get("flight_plan") or {}
+    toks = expand_nat_tokens((fp.get("route") or "").upper().split(), tracks)[0]
+    pts = [p for p in (oceanic_point(t) for t in toks) if p]
+    if any(45.0 <= p[1] <= 61.0 for p in pts):
+        return None
+    dep, arr = (fp.get("departure") or "").upper(), (fp.get("arrival") or "").upper()
+    trip = (" (%s to %s)" % (dep, arr)) if dep and arr else ""
+    if not pts:
+        return "The filed route%s has no oceanic coordinates, so it does not look as if it will enter Gander or Shanwick airspace." % trip
+    where = []
+    for _, lat, lon in pts:
+        if lat > 61.0:
+            name = "Reykjavik (BIRD)"
+        elif lon > -45.0:
+            name = "Santa Maria"
+        else:
+            name = "New York"
+        if name not in where:
+            where.append(name)
+    return "The filed route%s will not enter Gander or Shanwick airspace. Its oceanic route is via %s." % (trip, " / ".join(where))
+
+
 class NatTrakFeed:
     """natTrak clearances and pending requests (public endpoint, no login). Keeps the last good copy."""
     def __init__(self, url=NATTRAK_PLUGIN_URL):
@@ -2925,6 +2953,10 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     rec = convert_manual_pilot(pilot, tracks_now)
                     if not rec:
                         return self._send(404, {"error": cs + " has no flight plan filed on VATSIM"})
+                    if not body.get("force"):                                   # warn first when the filed route is not for this airspace; the controller can still add it
+                        warn = oca_warning(rec, pilot, tracks_now)
+                        if warn:
+                            return self._send(200, {"needsConfirm": True, "callsign": cs, "warning": warn})
                     return self._send(200, with_cpdlc(store.add_manual(rec, by)))
                 if p == "/EditFlight":
                     sess = self._session()
