@@ -10,4 +10,3 @@ export const YOUTUBE: Record<string, string> = {
   "/training/vNAAATS-howto-8-Tablet-iPad.mp4": "PWmvA0DHOio",
   "/training/vNAAATS-trainee-intro.mp4": "GqheMSBAoTo",
 };
-export const FLYING_THE_NAT = "SOfWmrboy_Y";

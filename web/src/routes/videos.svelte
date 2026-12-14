@@ -1,6 +1,5 @@
 <script lang="ts">
   import Video from "../props/video.svelte";
-  import { FLYING_THE_NAT } from "../typescript/videos";
   import { onMount } from "svelte";
   import * as site from "../typescript/site";
   onMount(() => {
@@ -35,13 +34,6 @@
       note: "",
       videos: [
         { src: "/training/vNAAATS-trainee-intro.mp4", title: "Trainee introduction", text: "For trainees working towards their OCA endorsement. Watch it before your first session on the scopes." },
-      ],
-    },
-    {
-      heading: "For pilots",
-      note: "",
-      videos: [
-        { src: "/flying-the-nat.mp4", yt: FLYING_THE_NAT, title: "Flying the NAT for the first time", text: "A beginner's guide to oceanic flying from Gander Oceanic: NAT tracks, random routes, who controls the airspace, requesting oceanic clearance, first contact and SELCAL." },
       ],
     },
   ];
