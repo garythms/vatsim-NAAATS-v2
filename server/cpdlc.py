@@ -423,9 +423,9 @@ class CpdlcStation:
     def unread(self):
         return self._unseen(False)
 
-    # A pilot's plain acknowledgement (ROGER, WILCO, STANDBY, AFFIRM) of one of our automated messages (the "THIS IS AN AUTOMATED MESSAGE TO CONFIRM CPDLC
-    # CONTACT WITH ..." message, RCL BEING PROCESSED, the entry-point and squawk messages ...) makes a sound but never flashes. Anything else still flashes.
-    _INITIAL_ROGER = ("m.dir='DOWN' AND TRIM(REPLACE(REPLACE(REPLACE(UPPER(m.text),'.',''),',',''),'!','')) IN ('ROGER','WILCO','STANDBY','STAND BY','AFFIRM','ROGER THANKS','ROGER THANK YOU') "
+    # A pilot's plain acknowledgement (ROGER, WILCO, STANDBY, AFFIRM, ACCEPT ...) of one of our automated messages (the "THIS IS AN AUTOMATED MESSAGE TO CONFIRM CPDLC
+    # CONTACT WITH ..." message, RCL BEING PROCESSED, the entry-point and squawk messages ...) is silent: no sound and no flashing. Anything else still alerts.
+    _INITIAL_ROGER = ("m.dir='DOWN' AND TRIM(REPLACE(REPLACE(REPLACE(UPPER(m.text),'.',''),',',''),'!','')) IN ('ROGER','WILCO','STANDBY','STAND BY','AFFIRM','ROGER THANKS','ROGER THANK YOU','ACCEPT','ACCEPTED','OK','THANKS','THANK YOU','NOTED','ROGER WILCO') "
                       "AND m.mrn IN (SELECT u.min FROM cpdlc_messages u WHERE u.station=m.station AND u.callsign=m.callsign AND u.dir='UP' AND u.ts<=m.ts AND u.ts>=m.ts-3600 "
                       "AND (u.by='auto' OR u.text LIKE 'THIS IS AN AUTOMATED MESSAGE%'))")
 

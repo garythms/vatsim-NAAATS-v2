@@ -952,6 +952,15 @@ class RclProcessingTests(unittest.TestCase):
         self.assertEqual(st.unread(), {})
         self.assertEqual(st.quiet(), {"BAW123": 1})
 
+    def test_accept_to_the_automated_contact_message_is_quiet(self):
+        hop, st = make()
+        hop.queue = [("BAW123", "/data2/5//Y/REQUEST LOGON")]
+        st.poll_once()
+        up = st.send("BAW123", "THIS IS AN AUTOMATED MESSAGE TO CONFIRM CPDLC CONTACT WITH SHANWICK CENTER", ra="NE", by="NAT_FSS")
+        hop.queue = [("BAW123", "/data2/6/%d/N/ACCEPT" % up["min"])]
+        st.poll_once()
+        self.assertEqual(st.unread(), {})
+
     def test_roger_to_a_controllers_own_message_still_flashes(self):
         hop, st = make()
         hop.queue = [("BAW123", "/data2/5//Y/REQUEST LOGON")]

@@ -141,7 +141,7 @@ let timer: any = null;
 export function unreadTotal(s: CpdlcStatus): number {
   return Object.values(s.unread ?? {}).reduce((a: number, b: number) => a + b, 0);
 }
-// Unread initial ROGERs (the pilot's answer to the automated "CPDLC contact" message): they play the sound but never flash
+// Unread initial ROGERs (the pilot's answer to the automated "CPDLC contact" message): they are silent: no sound and no flashing
 export function quietTotal(s: CpdlcStatus): number {
   const quiet: Record<string, unknown> = (s as any).quiet ?? {};
   let total = 0;
@@ -155,7 +155,7 @@ export async function refreshCpdlc(): Promise<void> {
     if (!r.ok) return;
     const s: CpdlcStatus = await r.json();
     cpdlcStatus.set(s);
-    const total = unreadTotal(s) + quietTotal(s);   // the sound counts every new message, the flashing (unread) leaves out the initial ROGER
+    const total = unreadTotal(s);   // a pilot's plain acknowledgement of an automated message (ROGER, ACCEPT ...) makes no sound and does not flash
     const rclIds = new Set<number>((s.rclRequests ?? []).map((r) => r.id));
     const newRcl = knownRcl !== null && [...rclIds].some((id) => !knownRcl!.has(id));
     knownRcl = rclIds;
