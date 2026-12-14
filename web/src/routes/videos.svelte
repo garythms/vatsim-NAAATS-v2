@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Seo from "../props/seo.svelte";
   import Video from "../props/video.svelte";
   import { onMount } from "svelte";
   import * as site from "../typescript/site";
@@ -30,6 +31,8 @@
     },
   ];
 </script>
+
+<Seo title="Training videos" description="Short training videos for vNAAATS: the flight data display, TrackAudio, CPDLC, natTrak clearances, voice position reports and tablet use." path="/videos" />
 
 <div class="min-h-screen bg-blue-1 text-white font-web flex flex-col items-center px-4 py-10">
   <div class="max-w-3xl w-full">

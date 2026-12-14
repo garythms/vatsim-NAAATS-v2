@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Seo from "../props/seo.svelte";
   import Video from "../props/video.svelte";
   import { onMount } from "svelte";
   import * as site from "../typescript/site";
@@ -19,6 +20,8 @@
     { file: "vNAAATS-howto-7-Handoff.mp4", title: "The handoff helper", text: "A helping hand, not a way to take control: the flashing Handoff reminder, Transfer, Hand off to UNICOM, Auto handoff, and the Shanwick and Gander boundary at 30W. Most useful in busy periods when entry traffic is loading into the Nat region." },
   ];
 </script>
+
+<Seo title="Oceanic training" description="Training pages for oceanic trainees on VATSIM: the trainee introduction, how-to videos and the clearance process in vNAAATS." path="/training" />
 
 <div class="min-h-screen bg-blue-1 text-white font-web flex flex-col items-center px-4 py-10">
   <div class="max-w-3xl w-full">

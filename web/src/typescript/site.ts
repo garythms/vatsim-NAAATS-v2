@@ -21,5 +21,6 @@ export function setSiteSection(arg: number) : void {
 }
 // Set the tab bar title
 export function setTitle(arg: string) : void {
+  if (document.title) return;                     // the page already has its own title in its HTML (search engines read that one)
   document.title = arg + " - vNAAATS";
 }

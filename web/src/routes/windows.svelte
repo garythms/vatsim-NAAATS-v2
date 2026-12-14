@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Seo from "../props/seo.svelte";
   import Video from "../props/video.svelte";
   import { onMount } from "svelte";
   import * as site from "../typescript/site";
@@ -23,6 +24,8 @@
   });
   const CARD = "p-5 mb-6 border-2 border-blue-10 bg-blue-3";
 </script>
+
+<Seo title="FDD for Windows" description="FDD for Windows brings EuroScope, the vNAAATS flight data display, natTrak, CPDLC, VACS and TrackAudio together in one app for VATSIM oceanic controllers." path="/windows" />
 
 <div class="min-h-screen bg-blue-1 text-white font-web flex flex-col items-center px-4 py-10">
   <div class="max-w-2xl w-full">

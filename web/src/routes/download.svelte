@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Seo from "../props/seo.svelte";
   import Video from "../props/video.svelte";
   import { onMount } from "svelte";
   import * as site from "../typescript/site";
@@ -11,6 +12,8 @@
     document.body.style.opacity = "100%";
   });
 </script>
+
+<Seo title="Download FDD for Windows" description="Download FDD for Windows, the one app that runs the vNAAATS flight data display, EuroScope plugin, natTrak, CPDLC and audio for VATSIM oceanic controllers." path="/download" />
 
 <div class="min-h-screen bg-blue-1 text-white font-web flex flex-col items-center px-4 py-10">
   <div class="max-w-2xl w-full">

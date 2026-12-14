@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Seo from "../props/seo.svelte";
   import Video from "../props/video.svelte";
   import { onMount } from "svelte";
   import * as site from "../typescript/site";
@@ -24,6 +25,8 @@
     } catch (e) { /* falls back to the release page */ }
   });
 </script>
+
+<Seo title="First-time install guide" description="Step by step: how to install vNAAATS for the first time, with FDD for Windows, the sector pack and the EuroScope plugin, for VATSIM oceanic controllers." path="/guide" />
 
 <div class="min-h-screen bg-blue-1 text-white font-web flex flex-col items-center px-4 py-10">
   <div class="max-w-2xl w-full">

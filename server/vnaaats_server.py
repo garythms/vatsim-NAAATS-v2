@@ -1905,7 +1905,7 @@ def validate_edit(body):
 # ----------------------------------------------------------------------------- http
 MIME = {".html": "text/html", ".js": "application/javascript", ".css": "text/css", ".json": "application/json",
         ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".ico": "image/x-icon",
-        ".webmanifest": "application/manifest+json", ".woff": "font/woff", ".ttf": "font/ttf", ".woff2": "font/woff2", ".txt": "text/plain", ".map": "application/json", ".mp4": "video/mp4", ".pdf": "application/pdf", ".zip": "application/zip"}
+        ".webmanifest": "application/manifest+json", ".woff": "font/woff", ".ttf": "font/ttf", ".woff2": "font/woff2", ".txt": "text/plain", ".xml": "application/xml", ".map": "application/json", ".mp4": "video/mp4", ".pdf": "application/pdf", ".zip": "application/zip"}
 
 
 def rcl_enrich(reqs, natrak, store, network):

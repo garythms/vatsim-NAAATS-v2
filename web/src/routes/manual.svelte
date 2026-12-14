@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Seo from "../props/seo.svelte";
   import Video from "../props/video.svelte";
   import { onMount } from "svelte";
   import * as site from "../typescript/site";
@@ -24,6 +25,8 @@
     ["help", "15. Problems and questions"],
   ];
 </script>
+
+<Seo title="User manual" description="The vNAAATS user manual: the flight data display, tracking and transferring aircraft, CPDLC, natTrak clearances, Auto RCL, TrackAudio and VACS." path="/manual" />
 
 <div class="min-h-screen bg-blue-1 text-white font-web flex flex-col items-center px-4 py-10">
   <div class="max-w-3xl w-full">
