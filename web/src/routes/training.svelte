@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Video from "../props/video.svelte";
   import { onMount } from "svelte";
   import * as site from "../typescript/site";
   onMount(() => {
@@ -7,15 +8,15 @@
   });
   // The how-to videos. They are small files served from this site and only load when played.
   const howto = [
-    { file: "vNAAATS-howto-1-FDD.mp4", title: "1. How to use the Flight Data Display", text: "Tracking, releasing and transferring tags, automatic hand-off to relief, contact me, supervisor request, and changing a flight level, speed or SELCAL." },
-    { file: "vNAAATS-howto-2-CPDLC.mp4", title: "2. How to use CPDLC", text: "Signing in with your Hoppie code, accepting pilots, level messages, oceanic clearance requests (RCL) and the automated entry message, contact by voice, UNICOM and the pop-out window." },
-    { file: "vNAAATS-howto-3-natTrak.mp4", title: "3. How to use natTrak through the FDD", text: "The pending and cleared lists, Prepare in natTrak, RCL processed, Send reclearance and Auto RCL with the red star." },
-    { file: "vNAAATS-howto-4-VACS-TrackAudio.mp4", title: "4. VACS and TrackAudio in FDD for Windows", text: "What VACS and TrackAudio are, setting up VACS remote control, answering VACS calls, who spoke last, and the transmitting-aircraft highlight." },
-    { file: "vNAAATS-howto-9-Voice-position-reports.mp4", title: "9. Voice position reports", text: "Typing in what the pilot reports, what the EuroScope tag does (green when untracked, calculated position when tracked, re-anchored by each report), the overdue flash, and tracking a flight that is already in the OCA." },
-    { file: "vNAAATS-howto-5-FDD-for-Windows.mp4", title: "5. FDD for Windows, the One Fits All Program", text: "What the app does, why it is better than a browser, installing it, the one-time setup and updates." },
-    { file: "vNAAATS-howto-6-RCL-process.mp4", title: "6. The oceanic clearance (RCL) process", text: "How vNAAATS modernises oceanic traffic controlled across the NAT Region, and how a request for oceanic clearance travels from the pilot to the controller and back: the reminder and the red star, pilots without CPDLC, the new buttons, RCL processed and reclearance, the contact message at the entry point, and what to do when there is no reply." },
-    { file: "vNAAATS-howto-7-Handoff.mp4", title: "7. The handoff helper", text: "A helping hand, not a way to take control: the flashing Handoff reminder, Transfer, Hand off to UNICOM, Auto handoff, and the Shanwick and Gander boundary at 30W. Most useful in busy periods when entry traffic is loading into the Nat region." },
-    { file: "vNAAATS-howto-8-Tablet-iPad.mp4", title: "8. Tablet and iPad mode", text: "How FDD for Windows gives you a one-time link and QR code that open the display on a tablet or iPad, signed in as you, while EuroScope stays on your Windows computer." },
+    { file: "vNAAATS-howto-1-FDD.mp4", title: "How to use the Flight Data Display", text: "Tracking, releasing and transferring tags, automatic hand-off to relief, contact me, supervisor request, and changing a flight level, speed or SELCAL." },
+    { file: "vNAAATS-howto-4-VACS-TrackAudio.mp4", title: "VACS and TrackAudio in FDD for Windows", text: "What VACS and TrackAudio are, setting up VACS remote control, answering VACS calls, who spoke last, and the transmitting-aircraft highlight." },
+    { file: "vNAAATS-howto-2-CPDLC.mp4", title: "How to use CPDLC", text: "Signing in with your Hoppie code, accepting pilots, level messages, oceanic clearance requests (RCL) and the automated entry message, contact by voice, UNICOM and the pop-out window." },
+    { file: "vNAAATS-howto-3-natTrak.mp4", title: "How to use natTrak through the FDD", text: "The pending and cleared lists, Prepare in natTrak, RCL processed, Send reclearance and Auto RCL with the red star." },
+    { file: "vNAAATS-howto-9-Voice-position-reports.mp4", title: "Voice position reports", text: "Typing in what the pilot reports, what the EuroScope tag does (green when untracked, calculated position when tracked, re-anchored by each report), the overdue flash, and tracking a flight that is already in the OCA." },
+    { file: "vNAAATS-howto-8-Tablet-iPad.mp4", title: "Tablet and iPad mode", text: "How FDD for Windows gives you a one-time link and QR code that open the display on a tablet or iPad, signed in as you, while EuroScope stays on your Windows computer." },
+    { file: "vNAAATS-howto-5-FDD-for-Windows.mp4", title: "FDD for Windows, the One Fits All Program", text: "What the app does, why it is better than a browser, installing it, the one-time setup and updates." },
+    { file: "vNAAATS-howto-6-RCL-process.mp4", title: "The oceanic clearance (RCL) process", text: "How vNAAATS modernises oceanic traffic controlled across the NAT Region, and how a request for oceanic clearance travels from the pilot to the controller and back: the reminder and the red star, pilots without CPDLC, the new buttons, RCL processed and reclearance, the contact message at the entry point, and what to do when there is no reply." },
+    { file: "vNAAATS-howto-7-Handoff.mp4", title: "The handoff helper", text: "A helping hand, not a way to take control: the flashing Handoff reminder, Transfer, Hand off to UNICOM, Auto handoff, and the Shanwick and Gander boundary at 30W. Most useful in busy periods when entry traffic is loading into the Nat region." },
   ];
 </script>
 
@@ -26,7 +27,7 @@
     <div class="opacity-80 mb-6">For trainees working towards their OCA endorsement. Watch the introduction before your first session on the scopes.</div>
 
     <h2 class="text-2xl font-bold mb-2">Trainee introduction</h2>
-    <video class="w-full bg-black mb-2" controls preload="metadata" playsinline src="/training/vNAAATS-trainee-intro.mp4"><track kind="captions" srclang="en" label="English" src="/training/vNAAATS-trainee-intro.vtt" />Your browser cannot play this video. <a class="underline" rel="external" href="/training/vNAAATS-trainee-intro.mp4">Download it</a>.</video>
+    <Video src="/training/vNAAATS-trainee-intro.mp4" preload="metadata" cls="w-full bg-black mb-2" />
     <p class="text-sm opacity-80 mb-6">About 5 minutes. It uses sample flights and is not a live display. It covers what you need, the oceanic area, vNAAATS and the Flight Data Display, CPDLC, and natTrak.</p>
 
     <h2 class="text-2xl font-bold mb-2">Before your session</h2>
@@ -78,7 +79,7 @@
     {#each howto as v}
       <div class="mb-6">
         <div class="font-bold mb-1">{v.title}</div>
-        <video class="w-full bg-black mb-1" controls preload="none" playsinline src={"/training/" + v.file}><track kind="captions" srclang="en" label="English" src={"/training/" + v.file.replace(".mp4", ".vtt")} />Your browser cannot play this video. <a class="underline" rel="external" href={"/training/" + v.file}>Download it</a>.</video>
+        <Video src={"/training/" + v.file} title={v.title} cls="w-full bg-black mb-1" />
         <div class="text-sm opacity-80">{v.text}</div>
       </div>
     {/each}
