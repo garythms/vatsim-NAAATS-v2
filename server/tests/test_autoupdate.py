@@ -67,6 +67,15 @@ class AutoUpdateTests(unittest.TestCase):
             self.assertEqual(save.call_args[0][0]["failed"], "2:b:1")
             self.assertIn("No space left", open(logf).read())
 
+    def test_too_little_disk_space_stops_the_update_with_a_clear_message(self):
+        root = tempfile.mkdtemp()
+        with mock.patch.object(au, "STATE_DIR", root), mock.patch.object(au.shutil, "disk_usage", return_value=mock.Mock(free=300_000_000)), \
+             mock.patch.object(au.urllib.request, "urlopen") as op:
+            with self.assertRaises(RuntimeError) as cm:
+                au.deploy("1:a:1", "https://x/p.tar.gz")
+            self.assertIn("not enough free disk space", str(cm.exception))
+            op.assert_not_called()                                                  # nothing is downloaded
+
     def test_switched_off(self):
         with mock.patch.object(au, "env_value", return_value="off"), mock.patch.object(au, "fetch_release") as f:
             au.main()
