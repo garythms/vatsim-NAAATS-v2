@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Seo from "../props/seo.svelte";
   import { onMount } from "svelte";
   import * as site from "../typescript/site";
   onMount(() => {
@@ -6,6 +7,8 @@
     document.body.style.opacity = "100%";
   });
 </script>
+
+<Seo title="Privacy and data handling" description="What vNAAATS stores, what it does not, and how your data is handled." path="/privacy" />
 
 <div class="min-h-screen bg-blue-1 text-white font-web flex flex-col items-center px-4 py-10">
   <div class="max-w-2xl w-full">

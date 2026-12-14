@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Seo from "../props/seo.svelte";
   import { onMount } from "svelte";
   import * as site from "../typescript/site";
   onMount(() => {
@@ -6,6 +7,8 @@
     document.body.style.opacity = "100%";
   });
 </script>
+
+<Seo title="Code signing" description="About the Windows SmartScreen message when installing FDD for Windows, and how the app is signed." path="/code-signing" />
 
 <div class="min-h-screen bg-blue-1 text-white font-web flex flex-col items-center px-4 py-10">
   <div class="max-w-2xl w-full">

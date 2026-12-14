@@ -1,0 +1,10 @@
+User-agent: *
+Disallow: /fdd
+Disallow: /admin
+Disallow: /get-key
+Disallow: /temp-key
+Disallow: /trainee-key
+Disallow: /instructor
+Disallow: /beta
+
+Sitemap: https://vnaaats.com/sitemap.xml
