@@ -173,7 +173,12 @@ def main():
         return 0
     if not wanted(sig, st):
         return 0
-    if deploy(sig, url):
+    try:
+        ok = deploy(sig, url)
+    except Exception as e:                                         # a download, disk or package problem: say so in the log instead of failing silently
+        say("update failed before the server was touched or after it was restored: %s: %s" % (type(e).__name__, e))
+        ok = False
+    if ok:
         st["deployed"], st["failed"] = sig, None
     else:
         st["failed"] = sig                                         # not tried again until a newer package is built

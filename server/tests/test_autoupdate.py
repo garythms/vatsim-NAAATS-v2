@@ -56,6 +56,17 @@ class AutoUpdateTests(unittest.TestCase):
             dep.assert_not_called()
             self.assertEqual(save.call_args[0][0]["deployed"], "1:a:1")
 
+    def test_an_exception_while_deploying_is_logged_and_marks_the_build_failed(self):
+        st = {"deployed": "1:a:1"}
+        logf = os.path.join(tempfile.mkdtemp(), "l.log")
+        with mock.patch.object(au, "fetch_release", return_value=("2:b:1", "u")), mock.patch.object(au, "deploy", side_effect=OSError("No space left on device")), \
+             mock.patch.object(au, "load_state", return_value=st), mock.patch.object(au, "save_state") as save, \
+             mock.patch.object(au, "STATE_DIR", tempfile.mkdtemp()), mock.patch.object(au, "LOG", logf), \
+             mock.patch.object(au, "env_value", return_value=""):
+            au.main()
+            self.assertEqual(save.call_args[0][0]["failed"], "2:b:1")
+            self.assertIn("No space left", open(logf).read())
+
     def test_switched_off(self):
         with mock.patch.object(au, "env_value", return_value="off"), mock.patch.object(au, "fetch_release") as f:
             au.main()
