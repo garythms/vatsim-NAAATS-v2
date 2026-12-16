@@ -151,9 +151,46 @@ class RclTests(Base):
         self.rcl.done(c, True)
         self.assertTrue(self.rcl.already_sent("BAW1"))
         self.assertTrue(self.store.get("BAW1")["ntSent"])
-        self.t[0] += 3600
+        self.t[0] += 600
         self.poll()
         self.assertIsNone(self.rcl.tick())                              # never twice
+
+    def _late_flight(self, cs="AAL3", etas="1215 1300"):
+        rec = {"callsign": cs, "route": "A B", "routeEtas": etas, "trackedBy": ""}
+        self.net.flights.append(rec)
+        self.net.pos[cs] = (51.0, -9.0)
+        self.net.pilots[cs] = {"groundspeed": 450}
+        return rec
+
+    def test_under_30_minutes_gets_the_voice_clearance_message_once(self):
+        self._late_flight()
+        self.net.flights.remove(self.rec)                               # only the late flight
+        self.poll(settled=False)
+        self.rcl.tick()
+        self.t[0] += r.WARN_SECONDS + 1
+        self.poll(settled=False)
+        self.assertEqual(self.rcl.tick(), "AAL3")
+        cmd = self.q.pending_for("CZQO_CTR")[0]
+        self.assertTrue(cmd["args"]["text"].startswith(".msg AAL3 *THIS IS AN AUTOMATED MESSAGE* - You are currently less than 30 mins from your Oceanic Entry Point (OEP)."))
+        self.assertIn("contact Gander Radio and obtain a voice clearance prior to entry", cmd["args"]["text"])      # the same station name the pilot sees in CPDLC
+        self.rcl.done(self.q.done(cmd["id"], True, "ok"), True)
+        self.assertTrue(self.rcl.voice_sent("AAL3"))
+        self.assertFalse(self.rcl.already_sent("AAL3"))                 # it is not an RCL reminder
+        self.t[0] += r.SCAN_SECONDS + 1
+        self.poll(settled=False)
+        self.assertIsNone(self.rcl.tick())                              # never twice
+
+    def test_voice_message_not_sent_when_the_pilot_asked_or_warning_acknowledged(self):
+        self._late_flight("AAL3")
+        self._late_flight("AAL4")
+        self.net.flights.remove(self.rec)
+        self.nat.d["AAL3"] = {"callsign": "AAL3"}                       # has a request on natTrak
+        self.rcl.ack("AAL4", "me")
+        self.poll(settled=False)
+        self.rcl.tick()
+        self.t[0] += r.WARN_SECONDS + 1
+        self.poll(settled=False)
+        self.assertIsNone(self.rcl.tick())
 
     def test_history_records_each_step(self):
         self.poll()
@@ -201,15 +238,17 @@ class RclTests(Base):
         self.rec["direction"] = True
         self.assertTrue(self.rcl.due(self.rec))                         # eastbound and not yet in it
 
-    def test_waits_five_minutes_after_the_session_starts(self):
+    def test_first_check_follows_the_connection_after_the_ten_second_warning(self):
         self.poll(settled=False)
-        self.assertIsNone(self.rcl.tick())                              # just came online
-        self.t[0] += r.START_DELAY_SECONDS - 5
+        self.assertIsNone(self.rcl.tick())                              # just came online: the 10 second pop-up first
+        self.assertEqual(self.rcl.status()["startingInSeconds"], r.WARN_SECONDS)
+        self.t[0] += r.WARN_SECONDS - 3
         self.poll(settled=False)
         self.assertIsNone(self.rcl.tick())
-        self.t[0] += 10
+        self.t[0] += 5
         self.poll(settled=False)
         self.assertEqual(self.rcl.tick(), "BAW1")
+        self.assertEqual(r.START_DELAY_SECONDS, 0)
 
     def test_baseline_skips_flights_already_in_the_oca(self):
         inside = {"callsign": "DLH2", "route": "A B", "routeEtas": "-- --", "trackedBy": ""}
@@ -219,11 +258,12 @@ class RclTests(Base):
             self.net.pos[cs] = pos
             self.net.pilots[cs] = {"groundspeed": 450}
         self.dist[0] = 100
+        self.rcl.ack("AAL3", "me")                                      # (a flight this close would get the voice message instead: keep that out of this test)
         self.poll(settled=False)
         self.assertIsNone(self.rcl.tick())
-        self.t[0] += r.START_DELAY_SECONDS + 1
+        self.t[0] += r.WARN_SECONDS + 1
         self.poll(settled=False)
-        self.assertEqual(self.rcl.tick(), "BAW1")                       # only the flight that still has time
+        self.assertEqual(self.rcl.tick(), "BAW1")                       # only the flight that still has time gets the reminder
         self.assertEqual(self.rcl.baseline, {"DLH2", "AAL3"})
         self.net.pos["DLH2"] = (51.0, -9.0)                             # even if it later looks eligible it stays handled
         self.assertFalse(self.rcl.due(inside))

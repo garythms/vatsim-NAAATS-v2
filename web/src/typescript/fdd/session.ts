@@ -230,6 +230,22 @@ export async function closeAction(action: "start" | "postpone" | "cancel"): Prom
   return r.data.error ?? "could not do that";
 }
 
+// Auto contact me: asked once, after the first connection to CPDLC
+export type ContactAllAsk = { ask: boolean; count?: number; callsigns?: string[] };
+export const contactAll = writable<ContactAllAsk>({ ask: false });
+export async function refreshContactAll(): Promise<void> {
+  try {
+    const r = await fetch(apiBase + "/contactall", { credentials: "same-origin" });
+    if (r.ok) contactAll.set(await r.json());
+  } catch (e) { /* keep the last answer */ }
+}
+export async function contactAllAnswer(send: boolean): Promise<string> {
+  const r = await post("/contactall", { action: send ? "send" : "skip" });
+  contactAll.set({ ask: false });
+  if (r.ok) return send ? "Contact Me queued for " + (r.data.sent ?? 0) + " aircraft. Your EuroScope sends them one after another." : "";
+  return r.data.error ?? "could not do that";
+}
+
 export async function refreshRclAuto(): Promise<void> {
   try {
     const r = await fetch(apiBase + "/rcl/auto", { credentials: "same-origin" });
