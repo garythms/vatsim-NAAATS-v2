@@ -1,0 +1,75 @@
+import os, sys, threading, unittest
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import commands as cm
+import contact_all as ca
+
+
+class Net:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.positions, self.pilots = {}, {}
+
+
+class Store:
+    def __init__(self): self.d = {}
+    def get(self, cs): return self.d.get(cs)
+
+
+class ContactAllTests(unittest.TestCase):
+    def setUp(self):
+        self.q, self.net, self.store = cm.CommandQueue(), Net(), Store()
+        self.c = ca.ContactAll(self.q, self.net, self.store, ("CZQO", "EGGX"))
+        self.net.positions = {"WEST1": (52.0, -45.0), "EAST1": (52.0, -20.0), "GROUND": (52.0, -40.0), "LAND": (51.0, -5.0), "TRK": (53.0, -35.0), "SLOW": (53.0, -38.0)}
+        for cs in self.net.positions:
+            self.net.pilots[cs] = {"altitude": 35000, "groundspeed": 450}
+        self.net.pilots["GROUND"] = {"altitude": 0, "groundspeed": 0}
+        self.net.pilots["SLOW"] = {"altitude": 35000, "groundspeed": 20}
+        self.store.d["TRK"] = {"trackedBy": "CZQO_CTR"}
+
+    def test_gander_gets_the_west_side_shanwick_the_east(self):
+        self.assertEqual(self.c.aircraft("CZQO_CTR"), ["WEST1"])        # not on the ground, not tracked, not parked, not over land
+        self.assertEqual(self.c.aircraft("EGGX_CTR"), ["EAST1"])
+        self.assertEqual(sorted(self.c.aircraft("NAT_FSS")), ["EAST1", "WEST1"])
+
+    def test_aircraft_within_60_nm_of_leaving_are_left_out(self):
+        self.net.positions = {"EB_NEAR": (52.0, -30.5), "EB_FAR": (52.0, -35.0), "WB_NEAR": (52.0, -52.0), "WB_FAR": (52.0, -45.0), "UNK": (52.0, -31.0)}
+        for cs in self.net.positions:
+            self.net.pilots[cs] = {"altitude": 35000, "groundspeed": 450}
+        self.net.pilots["UNK"]["heading"] = 90                               # no filed direction: the heading says eastbound
+        self.store.d = {"EB_NEAR": {"direction": True}, "EB_FAR": {"direction": True}, "WB_NEAR": {"direction": False}, "WB_FAR": {"direction": False}}
+        self.assertEqual(sorted(self.c.aircraft("CZQO_CTR")), ["EB_FAR", "WB_FAR"])   # Gander: east edge 30W, west edge 53W (60 nm is about 1.6 degrees here)
+        self.assertGreater(ca.nm_to_exit("CZQO_CTR", 52.0, -35.0, True), 60)
+        self.assertLess(ca.nm_to_exit("CZQO_CTR", 52.0, -31.0, True), 60)
+        self.assertIsNone(ca.nm_to_exit("CZQO_CTR", 52.0, -35.0, None))
+
+    def test_offer_only_with_cpdlc_and_only_once(self):
+        self.assertFalse(self.c.status("tok", "CZQO_CTR", False)["ask"])    # not connected to CPDLC yet
+        st = self.c.status("tok", "CZQO_CTR", True)
+        self.assertTrue(st["ask"])
+        self.assertEqual(st["count"], 1)
+        self.assertEqual(self.c.answer("tok", "CZQO_CTR", "me", True), ["WEST1"])
+        self.assertFalse(self.c.status("tok", "CZQO_CTR", True)["ask"])     # one time only
+        self.assertEqual(self.c.answer("tok", "CZQO_CTR", "me", True), [])  # a second press sends nothing
+        self.assertEqual(len(self.q.pending_for("CZQO_CTR")), 1)
+
+    def test_contact_me_commands_are_queued_for_the_controller(self):
+        self.c.answer("t", "EGGX_CTR", "me", True)
+        cmd = self.q.pending_for("EGGX_CTR")[0]
+        self.assertEqual((cmd["type"], cmd["callsign"], cmd["args"]), ("contactme", "EAST1", {"text": ".contactme"}))
+
+    def test_no_means_nothing_is_sent_and_no_aircraft_means_no_offer(self):
+        self.assertEqual(self.c.answer("t", "CZQO_CTR", "me", False), [])
+        self.assertEqual(self.q.pending_for("CZQO_CTR"), [])
+        self.net.positions = {}
+        self.assertFalse(self.c.status("t2", "CZQO_CTR", True)["ask"])
+        self.net.positions = {"WEST1": (52.0, -45.0)}
+        self.assertFalse(self.c.status("t2", "CZQO_CTR", True)["ask"])      # it was settled when they connected: not asked later
+
+    def test_never_more_than_the_limit(self):
+        self.net.positions = {"A%d" % i: (52.0, -40.0 - i * 0.1) for i in range(100)}
+        self.net.pilots = {}
+        self.assertEqual(len(self.c.aircraft("CZQO_CTR")), ca.MAX_AIRCRAFT)
+
+
+if __name__ == "__main__":
+    unittest.main()

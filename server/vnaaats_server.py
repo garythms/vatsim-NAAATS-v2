@@ -60,6 +60,7 @@ import cpdlc as cpdlc_mod
 import clx as clx_mod
 import commands as commands_mod
 import rcl_auto as rcl_auto_mod
+import contact_all as contact_all_mod
 import pos_close as pos_close_mod
 import members as members_mod
 import usage as usage_mod
@@ -1992,7 +1993,7 @@ def has_left_oca(rec, pos):
     return cpdlc_mod.left_oca_area(pos[0], pos[1], rec.get("direction"))
 
 
-def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None, auth=None, cpdlc=None, queue=None, rcl=None, members=None, issuer_secret="", roster=None, logs=None, closer=None):
+def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None, auth=None, cpdlc=None, queue=None, rcl=None, members=None, issuer_secret="", roster=None, logs=None, closer=None, contactall=None):
     logs = logs if logs is not None else adminlog_mod.LogHub()
     queue = queue if queue is not None else commands_mod.CommandQueue()
     auth = auth or Auth({})
@@ -2783,6 +2784,19 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     if typ == "contactme" and cpdlc:                      # a pilot on telex cannot see the voice request: tell them quietly as well
                         threading.Thread(target=contactme_telex, args=(cpdlc, network, sess["position"], cs), daemon=True).start()
                     return self._send(200, {"id": cid})
+                if p == "/contactall":
+                    sess = self._session()
+                    if not sess:
+                        return self._send(401, {"error": "log in first"})
+                    if not sess["position"] or sess["position"] == "OBSERVER":
+                        return self._send(403, {"error": "choose a controlling position first"})
+                    if not contactall:
+                        return self._send(404, {"error": "Auto contact me is not available on this server"})
+                    by = "%s (%s)" % (sess["position"], sess["name"])
+                    calls = contactall.answer(self._token(), sess["position"], by, str(body.get("action", "")) == "send")
+                    if calls and cpdlc:                                   # pilots on telex (not CPDLC) are told quietly as well
+                        threading.Thread(target=lambda: [contactme_telex(cpdlc, network, sess["position"], c) for c in calls], daemon=True).start()
+                    return self._send(200, {"sent": len(calls), "callsigns": calls})
                 if p == "/close":
                     sess = self._session()
                     if not sess:
@@ -3321,6 +3335,12 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     if not sess or not closer:
                         return self._send(200, {"state": "idle"})
                     return self._send(200, closer.status(sess["position"]))
+                if p == "/contactall":                          # Auto contact me: is the one-time offer on this controller's screen?
+                    sess = self._session()
+                    if not sess or not contactall or not sess["position"] or sess["position"] == "OBSERVER":
+                        return self._send(200, {"ask": False})
+                    on = bool(cpdlc and cpdlc.get(self._token()))
+                    return self._send(200, contactall.status(self._token(), sess["position"], on and (rcl.first_round_done() if rcl else True)))   # only after the first Auto RCL batch has gone out
                 if p == "/rcl/auto":
                     return self._send(200, rcl.status() if rcl else {"on": False, "sender": "", "inflight": 0, "error": "not available"})
                 if p == "/cpdlc/templates":
@@ -3638,6 +3658,7 @@ def main():
         rcl = rcl_auto_mod.RclAuto(store, queue, network, natrak, lambda route, pos: route_distance_nm(route, pos, cache.fixes), OCEANIC_PREFIXES)
         log.info("Automatic RCL REQ reminders are available (%s)", "ON" if rcl.enabled else "switched off on the display")
     closer = pos_close_mod.PositionClose(queue, lambda tok: cpdlc.get(tok) if cpdlc else None) if queue else None
+    contactall = contact_all_mod.ContactAll(queue, network, store, OCEANIC_PREFIXES) if queue and network else None
     logs = adminlog_mod.LogHub(os.environ.get("VNAAATS_ADMIN_TOKEN", ""), os.environ.get("VNAAATS_LOG_DIR", os.path.join(HERE, "logs")))
     hook = os.environ.get("VNAAATS_ADMIN_WEBHOOK", "").strip()
     if hook:
@@ -3647,7 +3668,7 @@ def main():
         log.info("Admin log alerts are ON (errors ping %s, summary every %s hours)", "you" if os.environ.get("VNAAATS_ADMIN_PING") else "@here", os.environ.get("VNAAATS_SUMMARY_HOURS", "6"))
     if not logs.token:
         log.info("Admin log viewer is OFF: set VNAAATS_ADMIN_TOKEN (16+ characters) in /etc/vnaaats.env to switch it on")
-    ThreadingHTTPServer((host, port), make_handler(cache, store, api_key, web_dir if os.path.isdir(web_dir) else None, network, natrak, auth, cpdlc, queue, rcl, members, issuer_secret, roster, logs, closer)).serve_forever()
+    ThreadingHTTPServer((host, port), make_handler(cache, store, api_key, web_dir if os.path.isdir(web_dir) else None, network, natrak, auth, cpdlc, queue, rcl, members, issuer_secret, roster, logs, closer, contactall)).serve_forever()
 
 
 if __name__ == "__main__":

@@ -14,10 +14,12 @@ A flight is due when ALL of these hold:
   and it is NOT already inside, or through, oceanic airspace, and NOT closer than MIN_LEAD_MINUTES to its entry point: natTrak
   refuses a new request that late, and a flight past its entry point does not need one.
 
-Reminders go out by themselves.  Every SCAN_SECONDS (10 minutes) the flights that are due are collected and typed one at a time by
-the sending controller's EuroScope.  A flight that is closer than MIN_LEAD_MINUTES to its entry point with no request on natTrak is
-too late for a reminder: it goes on the "voice" list, which the FDD shows as a warning so the controller can act (ask domestic to
-get the pilot's attention, or send Contact Me).
+Reminders go out by themselves.  The first check follows the controller's connection (after the 10 second pop-up), then one is made
+every SCAN_SECONDS (10 minutes); the flights that are due are collected and typed one at a time by the sending controller's EuroScope.
+A flight that is closer than MIN_LEAD_MINUTES to its entry point with no request on natTrak is too late for a reminder: it is sent
+once the automated message "you are less than 30 mins from your OEP, contact <this station> and obtain a voice clearance prior to
+entry", and it goes on the "voice" list, which the FDD shows as a warning so the controller can act (ask domestic to get the
+pilot's attention, or send Contact Me).
 """
 import logging
 import os
@@ -27,13 +29,14 @@ import time
 from datetime import datetime, timezone
 
 import commands as commands_mod
+import cpdlc as cpdlc_mod
 
 log = logging.getLogger("vnaaats")
 
 DUE_MINUTES = 60                # the reminder goes out from 60 minutes before the oceanic entry point (pilots may ask from 90, but the reminder is only for those who have left it late)
 MIN_LEAD_MINUTES = 30          # closer than this the request is late: the pilot is told to use voice (natTrak itself takes none inside 20 minutes)
 DUE_NM = 470                   # about 60 minutes at 470 knots: used only when a flight has no usable times
-START_DELAY_SECONDS = 300      # nothing is sent until an oceanic controller has been online this long (session start settling time)
+START_DELAY_SECONDS = 10       # EuroScope is still receiving data when the controller connects: nothing starts for this long, then the WARN_SECONDS pop-up, then a check every SCAN_SECONDS
 SENDER_GAP_RESET = 600         # no oceanic controller online for this long = a new session: the wait and the baseline start again
 TANGO_ROUTES = ("T9", "T290", "T213", "T13", "T16")   # Shanwick Tango routes (the south-east corner of the Shanwick OCA)
 TANGO_SOUTH_LAT = 45.0         # south of this on a Tango route the flight has come out of Santa Maria: already in oceanic airspace
@@ -133,6 +136,8 @@ class RclAuto:
         self.baselined = False
         self.baseline = set()      # flights already in/at the oceanic area when the session settled: never reminded
         self.scan_due = set()      # flights collected by the last scan that are still to be typed, one per tick
+        self.scanned = False       # the first check of this session has been made
+        self.scan_voice = set()    # the ones in scan_due that get the "under 30 minutes: contact the station for a voice clearance" message instead of the RCL reminder
         self.next_scan = 0.0       # the next scan happens from this time
         self.preview = 0           # flights that the next scan would send, kept up to date in the last WARN_SECONDS before it
         self.voice = []            # [{"callsign", "minutes"}]: under MIN_LEAD_MINUTES from oceanic entry with no request
@@ -140,6 +145,7 @@ class RclAuto:
         self.activity = 0.0        # last time a batch started, a reminder was queued, or the plugin reported back
         with self.store.lock:
             self.store.db.execute("CREATE TABLE IF NOT EXISTS rcl_auto (callsign TEXT PRIMARY KEY, ts REAL NOT NULL)")
+            self.store.db.execute("CREATE TABLE IF NOT EXISTS rcl_voice (callsign TEXT PRIMARY KEY, ts REAL NOT NULL)")
             self.store.db.execute("CREATE TABLE IF NOT EXISTS rcl_history (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, callsign TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '')")
             self.store.db.execute("CREATE TABLE IF NOT EXISTS rcl_ack (callsign TEXT PRIMARY KEY, ts REAL NOT NULL, by TEXT NOT NULL DEFAULT '')")
             self.store.db.execute("CREATE TABLE IF NOT EXISTS rcl_setting (id INTEGER PRIMARY KEY CHECK (id = 1), on_ INTEGER NOT NULL)")
@@ -206,7 +212,7 @@ class RclAuto:
         """Abandon whatever is being sent: nothing more is typed, and a command the plugin has not collected is cancelled."""
         with self.lock:
             cids = [v["cid"] for v in self.inflight.values()]
-            self.inflight, self.scan_due = {}, set()
+            self.inflight, self.scan_due, self.scan_voice = {}, set(), set()
             self.batch = {"total": 0, "done": 0, "failed": []}
         for cid in cids:
             try:
@@ -214,6 +220,14 @@ class RclAuto:
             except Exception:
                 log.exception("could not cancel RCL command %s", cid)
         log.info("Auto RCL: sending stopped (%d in flight cancelled)", len(cids))
+
+    def first_round_done(self):
+        """True when the first batch of this session (the RCL reminders and voice messages) has been typed, or there is nothing to wait for
+        (switched off, no oceanic controller online). Auto contact me waits for this so the two do not queue up in EuroScope together."""
+        if not self.enabled or self.sender() is None:
+            return True
+        with self.lock:
+            return self.scanned and not self.scan_due and not self.inflight
 
     def postpone(self):
         """The sender pressed "postpone" on the "starting in 10 seconds" pop-up: the next check moves 5 minutes later."""
@@ -236,7 +250,7 @@ class RclAuto:
                     self.tries[cs]["next"] = t + RETRY_FAIL_SECONDS
             gone = (not self.enabled) or no_sender
             if self.scan_due and not self.inflight and (gone or t - self.activity > 2 * SCAN_SECONDS):
-                self.scan_due = set()                       # collected flights that will never be typed (sender left, switched off, stuck)
+                self.scan_due, self.scan_voice = set(), set()   # collected flights that will never be typed (sender left, switched off, stuck)
             if not self.scan_due and not self.inflight and self.batch["total"] and t - self.activity > 600:
                 self.batch = {"total": 0, "done": 0, "failed": []}
 
@@ -298,6 +312,10 @@ class RclAuto:
     def already_sent(self, cs):
         with self.store.lock:
             return self.store.db.execute("SELECT 1 FROM rcl_auto WHERE callsign=?", (cs,)).fetchone() is not None
+
+    def voice_sent(self, cs):
+        with self.store.lock:
+            return self.store.db.execute("SELECT 1 FROM rcl_voice WHERE callsign=?", (cs,)).fetchone() is not None
 
     def due(self, rec, now_dt=None, late=False):
         """True when this flight should get the reminder now. With late=True: True when it is under MIN_LEAD_MINUTES from its entry
@@ -409,11 +427,12 @@ class RclAuto:
         t = self.now()
         if not sender:
             if self.sender_since is not None and t - self.sender_last > SENDER_GAP_RESET:
-                self.sender_since, self.baselined, self.next_scan = None, False, 0.0      # the session ended: start fresh next time
+                self.sender_since, self.baselined, self.next_scan, self.scanned = None, False, 0.0, False      # the session ended: start fresh next time
             return None
         self.sender_last = t
         if self.sender_since is None:
             self.sender_since, self.baselined, self.baseline = t, False, set()
+            self.next_scan = t + WARN_SECONDS + START_DELAY_SECONDS      # the first check follows the connection, after the 10 second pop-up
         if t - self.sender_since < START_DELAY_SECONDS:
             return None                                              # let the session settle first
         if not self.baselined:
@@ -425,53 +444,69 @@ class RclAuto:
             if rcs and rcs not in recs:
                 recs[rcs] = rec
         def collect():
-            found = set()
+            """(flights that get the RCL reminder, flights under 30 minutes out that get the voice-clearance message)"""
+            found, voice = set(), set()
             for cs, rec in recs.items():
                 if cs in hidden or not re.fullmatch(r"[A-Z0-9]{2,8}", cs):
                     continue
-                if self.already_sent(cs) or not self.due(rec):
-                    continue
-                found.add(cs)
-            return found
+                if not self.already_sent(cs) and self.due(rec):
+                    found.add(cs)
+                elif cs not in acked and not self.voice_sent(cs) and self.due(rec, late=True):
+                    voice.add(cs)
+            return found, voice
+        acked = self.acked()
         if t < self.next_scan and self.next_scan - t <= WARN_SECONDS + TICK_SECONDS:
-            self.preview = len(collect())                           # the sender's "starting in 10 seconds" pop-up shows only when there is something to send
+            a, b = collect()
+            self.preview = len(a) + len(b)                           # the sender's "starting in 10 seconds" pop-up shows only when there is something to send
         elif t < self.next_scan:
             self.preview = 0
         if t >= self.next_scan:                                     # the 10-minute check: collect everything that is due now
             self.next_scan = t + SCAN_SECONDS
             self.preview = 0
-            found = collect()
+            self.scanned = True
+            found, voice = collect()
             with self.lock:
-                self.scan_due |= found
-            if found:
-                self.batch = {"total": len(found), "done": 0, "failed": []}
+                self.scan_due |= found | voice
+                self.scan_voice |= voice
+            if found or voice:
+                self.batch = {"total": len(found) + len(voice), "done": 0, "failed": []}
                 self.activity = t
-                log.info("Auto RCL: %d flights due, sending", len(found))
+                log.info("Auto RCL: %d flights due for the reminder, %d under 30 minutes out for the voice message, sending", len(found), len(voice))
         to_send = []
         for cs in sorted(self.scan_due):
             rec = recs.get(cs)
+            voice_kind = cs in self.scan_voice
+            tkey = ("V:" + cs) if voice_kind else cs
             with self.lock:
                 if cs in self.inflight:
                     continue
-                tr = self.tries.get(cs, {"n": 0, "next": 0})
+                tr = self.tries.get(tkey, {"n": 0, "next": 0})
                 exhausted = tr["n"] >= MAX_TRIES
-            if rec is None or exhausted or cs in hidden or self.already_sent(cs) or not self.due(rec):
-                self.scan_due.discard(cs)                           # no longer due, already reminded or given up on
+            if voice_kind:
+                gone = rec is None or exhausted or cs in hidden or cs in acked or self.voice_sent(cs) or not self.due(rec, late=True)
+            else:
+                gone = rec is None or exhausted or cs in hidden or self.already_sent(cs) or not self.due(rec)
+            if gone:
+                self.scan_due.discard(cs)                           # no longer due, already messaged or given up on
+                self.scan_voice.discard(cs)
                 continue
             if t < tr["next"]:
                 continue
-            to_send.append((cs, rec, tr))
-        for cs, rec, tr in to_send:
-            typ, _, args, err = commands_mod.clean_command({"type": "natmsg", "callsign": cs, "auto": True})
+            to_send.append((cs, rec, tr, voice_kind, tkey))
+        for cs, rec, tr, voice_kind, tkey in to_send:
+            body = {"type": "natmsg", "callsign": cs, "auto": True}
+            if voice_kind:
+                body.update({"voice": True, "station": cpdlc_mod.station_display_name(sender) or sender})
+            typ, _, args, err = commands_mod.clean_command(body)
             if err:
                 continue
             cid = self.queue.add(sender, typ, cs, args, by=BY)
             self.activity = t
             with self.lock:
-                self.inflight[cs] = {"cid": cid, "ts": t, "base": rec, "sender": sender}
-                self.tries[cs] = {"n": tr["n"] + 1, "next": t + RETRY_SECONDS}
-            self.hist(cs, "message", "EuroScope message queued on %s" % sender)
-            log.info("Auto RCL REQ queued for %s via %s", cs, sender)
+                self.inflight[cs] = {"cid": cid, "ts": t, "base": rec, "sender": sender, "voice": voice_kind}
+                self.tries[tkey] = {"n": tr["n"] + 1, "next": t + RETRY_SECONDS}
+            self.hist(cs, "message", ("Voice clearance message queued on %s" if voice_kind else "EuroScope message queued on %s") % sender)
+            log.info("Auto RCL %s queued for %s via %s", "voice message" if voice_kind else "REQ", cs, sender)
             return cs
         return None
 
@@ -481,9 +516,11 @@ class RclAuto:
         self.activity = self.now()
         with self.lock:
             info = self.inflight.pop(cs, None)
+            voice = bool(info and info.get("voice"))
             if info:
                 if ok:
                     self.scan_due.discard(cs)
+                    self.scan_voice.discard(cs)
                     self.batch["done"] += 1
                 else:
                     self.batch["failed"].append(cs)
@@ -492,23 +529,26 @@ class RclAuto:
         self.wake.set()                                     # the next waiting reminder goes straight away
         if ok:
             with self.store.lock:
-                self.store.db.execute("INSERT OR REPLACE INTO rcl_auto VALUES (?, ?)", (cs, self.now()))
+                self.store.db.execute("INSERT OR REPLACE INTO %s VALUES (?, ?)" % ("rcl_voice" if voice else "rcl_auto"), (cs, self.now()))
                 self.store.db.commit()
-            self.store.mark_nt(cs, "Auto RCL REQ", True, info.get("base"))
+            if not voice:
+                self.store.mark_nt(cs, "Auto RCL REQ", True, info.get("base"))
             self.last_error = ""
-            self.hist(cs, "sent", "RCL REQ message typed in EuroScope")
-            log.info("Auto RCL REQ sent to %s", cs)
+            self.hist(cs, "sent", "voice clearance message typed in EuroScope" if voice else "RCL REQ message typed in EuroScope")
+            log.info("Auto RCL %s sent to %s", "voice message" if voice else "REQ", cs)
         else:
             self.last_error = "%s: %s" % (cs, (msg or "failed")[:120])
             with self.lock:
-                if cs in self.tries:
-                    self.tries[cs]["next"] = self.now() + RETRY_FAIL_SECONDS      # try again soon, not in five minutes
+                k = ("V:" + cs) if voice else cs
+                if k in self.tries:
+                    self.tries[k]["next"] = self.now() + RETRY_FAIL_SECONDS      # try again soon, not in five minutes
             self.hist(cs, "failed", (msg or "failed")[:120])
-            log.warning("Auto RCL REQ for %s failed: %s", cs, msg)
+            log.warning("Auto RCL %s for %s failed: %s", "voice message" if voice else "REQ", cs, msg)
 
     def purge(self):
         with self.store.lock:
             self.store.db.execute("DELETE FROM rcl_auto WHERE ts < ?", (self.now() - 3 * 86400,))
+            self.store.db.execute("DELETE FROM rcl_voice WHERE ts < ?", (self.now() - 3 * 86400,))
             self.store.db.execute("DELETE FROM rcl_history WHERE ts < ?", (self.now() - 2 * 86400,))
             self.store.db.execute("DELETE FROM rcl_ack WHERE ts < ?", (self.now() - 12 * 3600,))
             self.store.db.commit()

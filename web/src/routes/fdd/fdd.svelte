@@ -25,6 +25,7 @@
   import AudioChip from "./audio_chip.svelte";
   import RclPanel from "./rcl_panel.svelte";
   import ClosePanel from "./close_panel.svelte";
+  import ContactAllPanel from "./contact_all_panel.svelte";
   import HandoffPanel from "./handoff_panel.svelte";
   import ConflictAlarm from "./conflict_alarm.svelte";
 
@@ -413,6 +414,7 @@
     {/if}
     <RclPanel />
     <ClosePanel />
+    <ContactAllPanel />
     <div class="flex-1"></div>
     <HandoffPanel />
     <ConflictAlarm />
