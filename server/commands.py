@@ -36,6 +36,11 @@ NATMSG_AUTO = ("*THIS IS AN AUTOMATED MESSAGE* - Your flight plan has you enteri
                "Set Squawk 2000 within 10 mins after the oceanic entry point and contact the oceanic controller at the oceanic entry point with your Callsign only on first contact. "
                "Further details and assistance can be found at https://ganderoceanic.ca/")
 
+# Auto RCL, for a flight that is already under 30 minutes from its oceanic entry point with no request: it has to get its clearance by voice
+VOICEMSG_AUTO = ("*THIS IS AN AUTOMATED MESSAGE* - You are currently less than 30 mins from your Oceanic Entry Point (OEP). "
+                 "You are required to contact %s and obtain a voice clearance prior to entry.")
+STATION_OK = re.compile(r"[A-Za-z0-9 _.\-]{1,40}")
+
 
 PLAN_ICAO = re.compile(r"[A-Z0-9]{3,4}")
 PLAN_AC = re.compile(r"[A-Z0-9/\-]{1,30}")
@@ -128,7 +133,11 @@ def clean_command(body):
     elif typ == "contactme":
         args = {"text": ".contactme"}        # EuroScope's .contactme takes no callsign: it acts on the selected aircraft (the plugin selects it first)
     elif typ == "natmsg":
-        args = {"text": ".msg " + cs + " " + NATMSG_AUTO}
+        station = str(body.get("station", "")).strip()
+        if body.get("voice") and STATION_OK.fullmatch(station):
+            args = {"text": ".msg " + cs + " " + VOICEMSG_AUTO % station}
+        else:
+            args = {"text": ".msg " + cs + " " + NATMSG_AUTO}
     elif typ in ("planget", "highlight", "takeover"):      # highlight: the plugin circles the aircraft in white for a few seconds
         args = {}
     elif typ == "planset":
