@@ -31,6 +31,17 @@ class ContactAllTests(unittest.TestCase):
         self.assertEqual(self.c.aircraft("EGGX_CTR"), ["EAST1"])
         self.assertEqual(sorted(self.c.aircraft("NAT_FSS")), ["EAST1", "WEST1"])
 
+    def test_aircraft_within_60_nm_of_leaving_are_left_out(self):
+        self.net.positions = {"EB_NEAR": (52.0, -30.5), "EB_FAR": (52.0, -35.0), "WB_NEAR": (52.0, -52.0), "WB_FAR": (52.0, -45.0), "UNK": (52.0, -31.0)}
+        for cs in self.net.positions:
+            self.net.pilots[cs] = {"altitude": 35000, "groundspeed": 450}
+        self.net.pilots["UNK"]["heading"] = 90                               # no filed direction: the heading says eastbound
+        self.store.d = {"EB_NEAR": {"direction": True}, "EB_FAR": {"direction": True}, "WB_NEAR": {"direction": False}, "WB_FAR": {"direction": False}}
+        self.assertEqual(sorted(self.c.aircraft("CZQO_CTR")), ["EB_FAR", "WB_FAR"])   # Gander: east edge 30W, west edge 53W (60 nm is about 1.6 degrees here)
+        self.assertGreater(ca.nm_to_exit("CZQO_CTR", 52.0, -35.0, True), 60)
+        self.assertLess(ca.nm_to_exit("CZQO_CTR", 52.0, -31.0, True), 60)
+        self.assertIsNone(ca.nm_to_exit("CZQO_CTR", 52.0, -35.0, None))
+
     def test_offer_only_with_cpdlc_and_only_once(self):
         self.assertFalse(self.c.status("tok", "CZQO_CTR", False)["ask"])    # not connected to CPDLC yet
         st = self.c.status("tok", "CZQO_CTR", True)

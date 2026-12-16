@@ -1,10 +1,11 @@
 """Auto contact me: a one-time offer made to a controller after they first connect to CPDLC.
 
 "Do you want to send a contact me message to all aircraft currently in your airspace?"  If they say yes, a Contact Me command is queued for
-every airborne aircraft that is inside the oceanic area they control and that no oceanic controller is tracking yet.  The controller's
+every airborne aircraft that is inside the oceanic area they control and that no oceanic controller is tracking yet and that is more than 60 nm from leaving the airspace.  The controller's
 EuroScope plugin types them one after another (the same "contactme" command the Contact Me button uses).  Asked once per web session.
 """
 import logging
+import math
 import threading
 
 import rcl_auto as rcl_auto_mod
@@ -14,7 +15,22 @@ log = logging.getLogger("vnaaats.contactall")
 MAX_AIRCRAFT = 60              # never queue more than this in one go
 GANDER_PREFIXES = ("CZQO", "CZQX")
 SHANWICK_PREFIXES = ("EGGX",)
+MIN_TO_EXIT_NM = 60            # an aircraft this close to leaving the airspace (or closer) is left out
 SPLIT_LON = -30.0              # east of 30W is Shanwick's side of the area, west of it Gander's
+
+
+def nm_to_exit(position, lat, lon, eastbound):
+    """Rough distance in nm along the latitude to the edge this aircraft leaves the position's airspace by; None when its direction is unknown."""
+    if eastbound is None:
+        return None
+    pos = (position or "").upper()
+    if pos.startswith(GANDER_PREFIXES):
+        edge = SPLIT_LON if eastbound else rcl_auto_mod.OCA_WEST_LON          # Gander: east into Shanwick at 30W, west off the area at 53W
+    elif pos.startswith(SHANWICK_PREFIXES):
+        edge = rcl_auto_mod.OCA_EAST_LON if eastbound else SPLIT_LON          # Shanwick: east off the area at 15W, west into Gander at 30W
+    else:
+        edge = rcl_auto_mod.OCA_EAST_LON if eastbound else rcl_auto_mod.OCA_WEST_LON
+    return abs(edge - lon) * 60.0 * math.cos(math.radians(lat))
 
 
 class ContactAll:
@@ -50,7 +66,15 @@ class ContactAll:
                 continue
             if isinstance(gs, (int, float)) and gs < rcl_auto_mod.MIN_GROUNDSPEED:
                 continue
-            by = str((self.store.get(cs) or {}).get("trackedBy", "")).upper() if self.store else ""
+            rec = (self.store.get(cs) if self.store else None) or {}
+            east = rec.get("direction") if isinstance(rec.get("direction"), bool) else None
+            hdg = pilot.get("heading")
+            if east is None and isinstance(hdg, (int, float)):
+                east = 0 <= hdg % 360 < 180                      # no filed direction: go by the heading
+            to_exit = nm_to_exit(pos, lat, lon, east)
+            if to_exit is not None and to_exit <= MIN_TO_EXIT_NM:
+                continue                                          # about to leave: not worth calling
+            by = str(rec.get("trackedBy", "")).upper()
             if by and by.startswith(self.prefixes + ("NATTRAK",)):
                 continue                                  # an oceanic controller already has it
             out.append((lon, cs))
