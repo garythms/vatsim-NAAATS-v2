@@ -36,7 +36,7 @@ log = logging.getLogger("vnaaats")
 DUE_MINUTES = 60                # the reminder goes out from 60 minutes before the oceanic entry point (pilots may ask from 90, but the reminder is only for those who have left it late)
 MIN_LEAD_MINUTES = 30          # closer than this the request is late: the pilot is told to use voice (natTrak itself takes none inside 20 minutes)
 DUE_NM = 470                   # about 60 minutes at 470 knots: used only when a flight has no usable times
-START_DELAY_SECONDS = 0        # the first check is made as soon as an oceanic controller is online (after the WARN_SECONDS pop-up), then every SCAN_SECONDS
+START_DELAY_SECONDS = 10       # EuroScope is still receiving data when the controller connects: nothing starts for this long, then the WARN_SECONDS pop-up, then a check every SCAN_SECONDS
 SENDER_GAP_RESET = 600         # no oceanic controller online for this long = a new session: the wait and the baseline start again
 TANGO_ROUTES = ("T9", "T290", "T213", "T13", "T16")   # Shanwick Tango routes (the south-east corner of the Shanwick OCA)
 TANGO_SOUTH_LAT = 45.0         # south of this on a Tango route the flight has come out of Santa Maria: already in oceanic airspace
@@ -136,6 +136,7 @@ class RclAuto:
         self.baselined = False
         self.baseline = set()      # flights already in/at the oceanic area when the session settled: never reminded
         self.scan_due = set()      # flights collected by the last scan that are still to be typed, one per tick
+        self.scanned = False       # the first check of this session has been made
         self.scan_voice = set()    # the ones in scan_due that get the "under 30 minutes: contact the station for a voice clearance" message instead of the RCL reminder
         self.next_scan = 0.0       # the next scan happens from this time
         self.preview = 0           # flights that the next scan would send, kept up to date in the last WARN_SECONDS before it
@@ -219,6 +220,14 @@ class RclAuto:
             except Exception:
                 log.exception("could not cancel RCL command %s", cid)
         log.info("Auto RCL: sending stopped (%d in flight cancelled)", len(cids))
+
+    def first_round_done(self):
+        """True when the first batch of this session (the RCL reminders and voice messages) has been typed, or there is nothing to wait for
+        (switched off, no oceanic controller online). Auto contact me waits for this so the two do not queue up in EuroScope together."""
+        if not self.enabled or self.sender() is None:
+            return True
+        with self.lock:
+            return self.scanned and not self.scan_due and not self.inflight
 
     def postpone(self):
         """The sender pressed "postpone" on the "starting in 10 seconds" pop-up: the next check moves 5 minutes later."""
@@ -418,7 +427,7 @@ class RclAuto:
         t = self.now()
         if not sender:
             if self.sender_since is not None and t - self.sender_last > SENDER_GAP_RESET:
-                self.sender_since, self.baselined, self.next_scan = None, False, 0.0      # the session ended: start fresh next time
+                self.sender_since, self.baselined, self.next_scan, self.scanned = None, False, 0.0, False      # the session ended: start fresh next time
             return None
         self.sender_last = t
         if self.sender_since is None:
@@ -454,6 +463,7 @@ class RclAuto:
         if t >= self.next_scan:                                     # the 10-minute check: collect everything that is due now
             self.next_scan = t + SCAN_SECONDS
             self.preview = 0
+            self.scanned = True
             found, voice = collect()
             with self.lock:
                 self.scan_due |= found | voice

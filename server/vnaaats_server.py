@@ -3340,7 +3340,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     if not sess or not contactall or not sess["position"] or sess["position"] == "OBSERVER":
                         return self._send(200, {"ask": False})
                     on = bool(cpdlc and cpdlc.get(self._token()))
-                    return self._send(200, contactall.status(self._token(), sess["position"], on))
+                    return self._send(200, contactall.status(self._token(), sess["position"], on and (rcl.first_round_done() if rcl else True)))   # only after the first Auto RCL batch has gone out
                 if p == "/rcl/auto":
                     return self._send(200, rcl.status() if rcl else {"on": False, "sender": "", "inflight": 0, "error": "not available"})
                 if p == "/cpdlc/templates":

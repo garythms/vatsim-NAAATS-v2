@@ -167,7 +167,7 @@ class RclTests(Base):
         self.net.flights.remove(self.rec)                               # only the late flight
         self.poll(settled=False)
         self.rcl.tick()
-        self.t[0] += r.WARN_SECONDS + 1
+        self.t[0] += r.START_DELAY_SECONDS + r.WARN_SECONDS + 1
         self.poll(settled=False)
         self.assertEqual(self.rcl.tick(), "AAL3")
         cmd = self.q.pending_for("CZQO_CTR")[0]
@@ -188,7 +188,7 @@ class RclTests(Base):
         self.rcl.ack("AAL4", "me")
         self.poll(settled=False)
         self.rcl.tick()
-        self.t[0] += r.WARN_SECONDS + 1
+        self.t[0] += r.START_DELAY_SECONDS + r.WARN_SECONDS + 1
         self.poll(settled=False)
         self.assertIsNone(self.rcl.tick())
 
@@ -238,17 +238,31 @@ class RclTests(Base):
         self.rec["direction"] = True
         self.assertTrue(self.rcl.due(self.rec))                         # eastbound and not yet in it
 
-    def test_first_check_follows_the_connection_after_the_ten_second_warning(self):
+    def test_first_check_waits_ten_seconds_then_the_ten_second_warning(self):
         self.poll(settled=False)
-        self.assertIsNone(self.rcl.tick())                              # just came online: the 10 second pop-up first
-        self.assertEqual(self.rcl.status()["startingInSeconds"], r.WARN_SECONDS)
-        self.t[0] += r.WARN_SECONDS - 3
+        self.assertIsNone(self.rcl.tick())                              # just came online: EuroScope is still receiving data
+        self.assertEqual(r.START_DELAY_SECONDS, 10)
+        self.t[0] += r.START_DELAY_SECONDS + 1
         self.poll(settled=False)
         self.assertIsNone(self.rcl.tick())
-        self.t[0] += 5
+        self.assertEqual(self.rcl.status()["startingInSeconds"], r.WARN_SECONDS - 1)     # the pop-up counts down
+        self.t[0] += r.WARN_SECONDS
         self.poll(settled=False)
         self.assertEqual(self.rcl.tick(), "BAW1")
-        self.assertEqual(r.START_DELAY_SECONDS, 0)
+
+    def test_contact_me_waits_for_the_first_batch(self):
+        self.poll(settled=False)
+        self.rcl.tick()
+        self.assertFalse(self.rcl.first_round_done())                   # first check not made yet
+        self.t[0] += r.START_DELAY_SECONDS + r.WARN_SECONDS + 1
+        self.poll(settled=False)
+        self.assertEqual(self.rcl.tick(), "BAW1")
+        self.assertFalse(self.rcl.first_round_done())                   # typing
+        self.rcl.done(self.q.done(self.q.pending_for("CZQO_CTR")[0]["id"], True, "ok"), True)
+        self.assertTrue(self.rcl.first_round_done())
+        self.rcl.set_enabled(False)
+        self.rcl.scanned = False
+        self.assertTrue(self.rcl.first_round_done())                    # switched off: nothing to wait for
 
     def test_baseline_skips_flights_already_in_the_oca(self):
         inside = {"callsign": "DLH2", "route": "A B", "routeEtas": "-- --", "trackedBy": ""}
@@ -261,7 +275,7 @@ class RclTests(Base):
         self.rcl.ack("AAL3", "me")                                      # (a flight this close would get the voice message instead: keep that out of this test)
         self.poll(settled=False)
         self.assertIsNone(self.rcl.tick())
-        self.t[0] += r.WARN_SECONDS + 1
+        self.t[0] += r.START_DELAY_SECONDS + r.WARN_SECONDS + 1
         self.poll(settled=False)
         self.assertEqual(self.rcl.tick(), "BAW1")                       # only the flight that still has time gets the reminder
         self.assertEqual(self.rcl.baseline, {"DLH2", "AAL3"})
