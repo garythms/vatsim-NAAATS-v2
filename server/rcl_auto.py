@@ -313,6 +313,16 @@ class RclAuto:
         with self.store.lock:
             return self.store.db.execute("SELECT 1 FROM rcl_auto WHERE callsign=?", (cs,)).fetchone() is not None
 
+    def sender_freq(self, sender):
+        """The frequency the sending controller is online on, e.g. "128.100", or "" when it is not known."""
+        try:
+            for c in list(getattr(self.network, "controllers", None) or []):
+                if str(c.get("callsign", "")).upper() == str(sender).upper():
+                    return "%.3f" % float(c.get("frequency", 0))
+        except (TypeError, ValueError):
+            pass
+        return ""
+
     def voice_sent(self, cs):
         with self.store.lock:
             return self.store.db.execute("SELECT 1 FROM rcl_voice WHERE callsign=?", (cs,)).fetchone() is not None
@@ -496,7 +506,7 @@ class RclAuto:
         for cs, rec, tr, voice_kind, tkey in to_send:
             body = {"type": "natmsg", "callsign": cs, "auto": True}
             if voice_kind:
-                body.update({"voice": True, "station": cpdlc_mod.station_display_name(sender) or sender})
+                body.update({"voice": True, "station": cpdlc_mod.station_display_name(sender) or sender, "freq": self.sender_freq(sender)})
             typ, _, args, err = commands_mod.clean_command(body)
             if err:
                 continue

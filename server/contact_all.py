@@ -19,18 +19,37 @@ MIN_TO_EXIT_NM = 60            # an aircraft this close to leaving the airspace 
 SPLIT_LON = -30.0              # east of 30W is Shanwick's side of the area, west of it Gander's
 
 
-def nm_to_exit(position, lat, lon, eastbound):
-    """Rough distance in nm along the latitude to the edge this aircraft leaves the position's airspace by; None when its direction is unknown."""
+SOUTH_LAT, NORTH_LAT = 45.0, 61.0     # the south and north boundary of the area, rounded: only for the distances shown to the controller
+
+
+def edges(position, eastbound):
+    """(entry edge lon, exit edge lon) for an aircraft in this position's airspace; None when its direction is unknown."""
     if eastbound is None:
         return None
     pos = (position or "").upper()
     if pos.startswith(GANDER_PREFIXES):
-        edge = SPLIT_LON if eastbound else rcl_auto_mod.OCA_WEST_LON          # Gander: east into Shanwick at 30W, west off the area at 53W
+        west, east = rcl_auto_mod.OCA_WEST_LON, SPLIT_LON                    # Gander: 53W to 30W
     elif pos.startswith(SHANWICK_PREFIXES):
-        edge = rcl_auto_mod.OCA_EAST_LON if eastbound else SPLIT_LON          # Shanwick: east off the area at 15W, west into Gander at 30W
+        west, east = SPLIT_LON, rcl_auto_mod.OCA_EAST_LON                    # Shanwick: 30W to 15W
     else:
-        edge = rcl_auto_mod.OCA_EAST_LON if eastbound else rcl_auto_mod.OCA_WEST_LON
+        west, east = rcl_auto_mod.OCA_WEST_LON, rcl_auto_mod.OCA_EAST_LON
+    return (west, east) if eastbound else (east, west)
+
+
+def nm_along(lat, lon, edge):
     return abs(edge - lon) * 60.0 * math.cos(math.radians(lat))
+
+
+def nm_to_exit(position, lat, lon, eastbound):
+    """Rough distance in nm along the latitude to the edge this aircraft leaves the position's airspace by; None when its direction is unknown."""
+    e = edges(position, eastbound)
+    return None if e is None else nm_along(lat, lon, e[1])
+
+
+def nm_to_ns(lat):
+    """(nm, "N" or "S") to the nearest north or south boundary."""
+    south, north = max(0.0, (lat - SOUTH_LAT) * 60.0), max(0.0, (NORTH_LAT - lat) * 60.0)
+    return (round(south), "S") if south <= north else (round(north), "N")
 
 
 class ContactAll:
@@ -41,7 +60,12 @@ class ContactAll:
         self.answered = {}                      # web session token -> "sent" / "skipped" / "none"
 
     def aircraft(self, position):
-        """Callsigns of the aircraft currently inside this position's airspace, nearest the west edge first."""
+        """Callsigns of the aircraft currently inside this position's airspace, west to east."""
+        return [a["callsign"] for a in self.candidates(position)]
+
+    def candidates(self, position):
+        """The aircraft currently inside this position's airspace that can be offered Contact Me, west to east, each with its distances:
+        {callsign, fromEntryNm (since the border it came in by), toExitNm, toNsNm and ns ("N"/"S": the nearest north or south boundary)}."""
         if not self.network:
             return []
         pos = (position or "").upper()
@@ -77,8 +101,11 @@ class ContactAll:
             by = str(rec.get("trackedBy", "")).upper()
             if by and by.startswith(self.prefixes + ("NATTRAK",)):
                 continue                                  # an oceanic controller already has it
-            out.append((lon, cs))
-        return [cs for _, cs in sorted(out)][:MAX_AIRCRAFT]
+            ed = edges(pos, east)
+            ns, side = nm_to_ns(lat)
+            out.append((lon, {"callsign": cs, "fromEntryNm": round(nm_along(lat, lon, ed[0])) if ed else None,
+                              "toExitNm": round(to_exit) if to_exit is not None else None, "toNsNm": ns, "ns": side, "lat": round(lat, 1), "lon": round(lon, 1)}))
+        return [a for _, a in sorted(out, key=lambda x: x[0])][:MAX_AIRCRAFT]
 
     def status(self, token, position, cpdlc_on):
         """{"ask": True, "count": n, "callsigns": [...]} when the offer should be on the controller's screen now."""
@@ -87,15 +114,15 @@ class ContactAll:
         with self.lock:
             if token in self.answered:
                 return {"ask": False}
-        calls = self.aircraft(position)
-        if not calls:
+        cands = self.candidates(position)
+        if not cands:
             with self.lock:
                 self.answered[token] = "none"             # nobody to contact at the moment of connecting: no offer
             return {"ask": False}
-        return {"ask": True, "count": len(calls), "callsigns": calls}
+        return {"ask": True, "count": len(cands), "callsigns": [c["callsign"] for c in cands], "aircraft": cands}
 
-    def answer(self, token, position, by, send):
-        """The controller's yes or no. Returns the callsigns a Contact Me was queued for."""
+    def answer(self, token, position, by, send, chosen=None):
+        """The controller's yes or no, with the aircraft they ticked (None = all of them). Returns the callsigns a Contact Me was queued for."""
         with self.lock:
             if token in self.answered:
                 return []                                 # already answered: a second press does nothing
@@ -103,6 +130,9 @@ class ContactAll:
         if not send:
             return []
         calls = self.aircraft(position)
+        if chosen is not None:
+            wanted = {str(c).upper() for c in chosen}
+            calls = [c for c in calls if c in wanted]         # only aircraft that are still eligible now
         for cs in calls:
             self.queue.add(position.upper(), "contactme", cs, {"text": ".contactme"}, by=by[:60])
         log.info("Auto contact me: %s sent Contact Me to %d aircraft", position, len(calls))
