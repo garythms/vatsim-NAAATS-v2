@@ -38,7 +38,7 @@ NATMSG_AUTO = ("*THIS IS AN AUTOMATED MESSAGE* - Your flight plan has you enteri
 
 # Auto RCL, for a flight that is already under 30 minutes from its oceanic entry point with no request: it has to get its clearance by voice
 VOICEMSG_AUTO = ("*THIS IS AN AUTOMATED MESSAGE* - You are currently less than 30 mins from your Oceanic Entry Point (OEP). "
-                 "You are required to contact %s and obtain a voice clearance prior to entry.")
+                 "You are required to contact %s%s and obtain a voice clearance prior to entry.")
 STATION_OK = re.compile(r"[A-Za-z0-9 _.\-]{1,40}")
 
 
@@ -135,7 +135,8 @@ def clean_command(body):
     elif typ == "natmsg":
         station = str(body.get("station", "")).strip()
         if body.get("voice") and STATION_OK.fullmatch(station):
-            args = {"text": ".msg " + cs + " " + VOICEMSG_AUTO % station}
+            freq = str(body.get("freq", "")).strip()
+            args = {"text": ".msg " + cs + " " + VOICEMSG_AUTO % (station, " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq) and freq != "199.998" else "")}
         else:
             args = {"text": ".msg " + cs + " " + NATMSG_AUTO}
     elif typ in ("planget", "highlight", "takeover"):      # highlight: the plugin circles the aircraft in white for a few seconds

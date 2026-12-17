@@ -2793,7 +2793,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     if not contactall:
                         return self._send(404, {"error": "Auto contact me is not available on this server"})
                     by = "%s (%s)" % (sess["position"], sess["name"])
-                    calls = contactall.answer(self._token(), sess["position"], by, str(body.get("action", "")) == "send")
+                    chosen = body.get("callsigns")
+                    calls = contactall.answer(self._token(), sess["position"], by, str(body.get("action", "")) == "send", chosen if isinstance(chosen, list) else None)
                     if calls and cpdlc:                                   # pilots on telex (not CPDLC) are told quietly as well
                         threading.Thread(target=lambda: [contactme_telex(cpdlc, network, sess["position"], c) for c in calls], daemon=True).start()
                     return self._send(200, {"sent": len(calls), "callsigns": calls})

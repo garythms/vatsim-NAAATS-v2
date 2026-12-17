@@ -165,6 +165,7 @@ class RclTests(Base):
     def test_under_30_minutes_gets_the_voice_clearance_message_once(self):
         self._late_flight()
         self.net.flights.remove(self.rec)                               # only the late flight
+        self.net.controllers = [{"callsign": "CZQO_CTR", "frequency": "128.1"}]
         self.poll(settled=False)
         self.rcl.tick()
         self.t[0] += r.START_DELAY_SECONDS + r.WARN_SECONDS + 1
@@ -172,7 +173,7 @@ class RclTests(Base):
         self.assertEqual(self.rcl.tick(), "AAL3")
         cmd = self.q.pending_for("CZQO_CTR")[0]
         self.assertTrue(cmd["args"]["text"].startswith(".msg AAL3 *THIS IS AN AUTOMATED MESSAGE* - You are currently less than 30 mins from your Oceanic Entry Point (OEP)."))
-        self.assertIn("contact Gander Radio and obtain a voice clearance prior to entry", cmd["args"]["text"])      # the same station name the pilot sees in CPDLC
+        self.assertIn("contact Gander Radio on 128.100 and obtain a voice clearance prior to entry", cmd["args"]["text"])      # the station name the pilot sees in CPDLC, and its frequency
         self.rcl.done(self.q.done(cmd["id"], True, "ok"), True)
         self.assertTrue(self.rcl.voice_sent("AAL3"))
         self.assertFalse(self.rcl.already_sent("AAL3"))                 # it is not an RCL reminder

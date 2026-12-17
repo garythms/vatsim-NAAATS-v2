@@ -42,6 +42,25 @@ class ContactAllTests(unittest.TestCase):
         self.assertLess(ca.nm_to_exit("CZQO_CTR", 52.0, -31.0, True), 60)
         self.assertIsNone(ca.nm_to_exit("CZQO_CTR", 52.0, -35.0, None))
 
+    def test_distances_and_choosing_which_aircraft(self):
+        self.net.positions = {"A1": (52.0, -45.0), "A2": (56.0, -40.0), "A3": (46.0, -35.0)}
+        for cs in self.net.positions:
+            self.net.pilots[cs] = {"altitude": 35000, "groundspeed": 450, "heading": 90}
+        self.store.d = {}
+        c = {a["callsign"]: a for a in self.c.candidates("CZQO_CTR")}
+        self.assertEqual(list(c), ["A1", "A2", "A3"])                      # west to east
+        self.assertEqual((c["A1"]["fromEntryNm"], c["A1"]["toExitNm"]), (round(8 * 60 * 0.6157), round(15 * 60 * 0.6157)))   # 53W in, 30W out
+        self.assertEqual((c["A3"]["toNsNm"], c["A3"]["ns"]), (60, "S"))    # 46N: 60 nm above the 45N boundary
+        self.assertEqual((c["A2"]["toNsNm"], c["A2"]["ns"]), (300, "N"))
+        st = self.c.status("tok", "CZQO_CTR", True)
+        self.assertEqual(len(st["aircraft"]), 3)
+        self.assertEqual(self.c.answer("tok", "CZQO_CTR", "me", True, ["A2", "ZZZ9"]), ["A2"])    # only the ticked, still eligible ones
+        self.assertEqual([c["callsign"] for c in self.q.pending_for("CZQO_CTR")], ["A2"])
+
+    def test_nothing_ticked_sends_nothing(self):
+        self.assertEqual(self.c.answer("tok", "CZQO_CTR", "me", True, []), [])
+        self.assertEqual(self.q.pending_for("CZQO_CTR"), [])
+
     def test_offer_only_with_cpdlc_and_only_once(self):
         self.assertFalse(self.c.status("tok", "CZQO_CTR", False)["ask"])    # not connected to CPDLC yet
         st = self.c.status("tok", "CZQO_CTR", True)
