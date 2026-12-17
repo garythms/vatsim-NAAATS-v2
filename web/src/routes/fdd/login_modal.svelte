@@ -145,7 +145,7 @@
             <div class="mb-3 text-sm opacity-90">You are signed in with VATSIM. Connect to VATSIM in EuroScope on your oceanic position (for example NAT_FSS, CZQO_FSS or EGGX_CTR). The display opens by itself, on that position, as soon as you are connected.</div>
             {#if signinError}<div class="mb-3 text-sm text-yellow-300">{signinError}</div>{/if}
             {#if accessError}<div class="mb-3 text-sm text-yellow-300">{accessError}</div>{/if}
-            <div class="mt-3 p-2 text-sm border border-blue-10 bg-blue-4" aria-label="Start up Flow">
+            <div class="my-3 p-2 text-sm border border-blue-10 bg-blue-4" aria-label="Start up Flow">
               <div class="font-bold mb-1">Start up Flow</div>
               <div class="opacity-90">Once you are connected, the display works through these steps by itself:</div>
               <ol class="list-decimal ml-5 mt-1 opacity-90">
@@ -161,7 +161,7 @@
             {#if $session.vatsim}
               <div class="mb-3 text-sm opacity-90">Sign in with VATSIM first. We check your VATSIM account holds an oceanic rating (C1 or above) before the display opens.</div>
               <button class="w-full py-2 font-bold bg-blue-10 text-black" on:click={sess.vatsimLogin}>Sign in with VATSIM</button>
-              <div class="mt-3 p-2 text-sm border border-blue-10 bg-blue-4" aria-label="Start up Flow">
+              <div class="my-3 p-2 text-sm border border-blue-10 bg-blue-4" aria-label="Start up Flow">
               <div class="font-bold mb-1">Start up Flow</div>
               <div class="opacity-90">Once you are connected, the display works through these steps by itself:</div>
               <ol class="list-decimal ml-5 mt-1 opacity-90">
