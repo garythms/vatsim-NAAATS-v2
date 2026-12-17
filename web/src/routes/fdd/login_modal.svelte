@@ -145,12 +145,32 @@
             <div class="mb-3 text-sm opacity-90">You are signed in with VATSIM. Connect to VATSIM in EuroScope on your oceanic position (for example NAT_FSS, CZQO_FSS or EGGX_CTR). The display opens by itself, on that position, as soon as you are connected.</div>
             {#if signinError}<div class="mb-3 text-sm text-yellow-300">{signinError}</div>{/if}
             {#if accessError}<div class="mb-3 text-sm text-yellow-300">{accessError}</div>{/if}
+            <div class="mt-3 p-2 text-sm border border-blue-10 bg-blue-4" aria-label="Start up Flow">
+              <div class="font-bold mb-1">Start up Flow</div>
+              <div class="opacity-90">Once you are connected, the display works through these steps by itself:</div>
+              <ol class="list-decimal ml-5 mt-1 opacity-90">
+                <li>Connect to CPDLC.</li>
+                <li>Send the automated RCL messages (and, for aircraft under 30 minutes from their oceanic entry point, the voice clearance message).</li>
+                <li>Choose which aircraft to send Contact Me to.</li>
+              </ol>
+              <div class="mt-2 p-1 border border-yellow-300 text-yellow-300"><b>Warning:</b> during this process the mouse pointer is taken over and used by vNAAATS to type into EuroScope. Please do not move the mouse or change windows until it has finished.</div>
+            </div>
             <div class="text-sm mb-1 opacity-80">{waiting ? "Checking every few seconds..." : "Stopped."}</div>
             <button class="mt-2 mr-4 text-sm underline opacity-80" on:click={differentAccount}>Use a different account</button>
           {:else}
             {#if $session.vatsim}
               <div class="mb-3 text-sm opacity-90">Sign in with VATSIM first. We check your VATSIM account holds an oceanic rating (C1 or above) before the display opens.</div>
               <button class="w-full py-2 font-bold bg-blue-10 text-black" on:click={sess.vatsimLogin}>Sign in with VATSIM</button>
+              <div class="mt-3 p-2 text-sm border border-blue-10 bg-blue-4" aria-label="Start up Flow">
+              <div class="font-bold mb-1">Start up Flow</div>
+              <div class="opacity-90">Once you are connected, the display works through these steps by itself:</div>
+              <ol class="list-decimal ml-5 mt-1 opacity-90">
+                <li>Connect to CPDLC.</li>
+                <li>Send the automated RCL messages (and, for aircraft under 30 minutes from their oceanic entry point, the voice clearance message).</li>
+                <li>Choose which aircraft to send Contact Me to.</li>
+              </ol>
+              <div class="mt-2 p-1 border border-yellow-300 text-yellow-300"><b>Warning:</b> during this process the mouse pointer is taken over and used by vNAAATS to type into EuroScope. Please do not move the mouse or change windows until it has finished.</div>
+            </div>
               <div class="mt-3 p-2 text-xs border border-yellow-300 bg-blue-4"><b>Authorised use only.</b> You must be certified and hold an active oceanic certification in order to use this software. Any instances of unauthorised use will be reported to the VATSIM Supervisors for further investigation.</div>
             {:else}
               <div class="mb-3 text-sm opacity-90">Sign-in is not available right now. Try again in a few minutes.</div>
