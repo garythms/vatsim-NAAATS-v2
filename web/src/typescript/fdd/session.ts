@@ -231,7 +231,8 @@ export async function closeAction(action: "start" | "postpone" | "cancel"): Prom
 }
 
 // Auto contact me: asked once, after the first connection to CPDLC
-export type ContactAllAsk = { ask: boolean; count?: number; callsigns?: string[] };
+export type ContactAllAircraft = { callsign: string; fromEntryNm: number | null; toExitNm: number | null; toNsNm: number; ns: string };
+export type ContactAllAsk = { ask: boolean; count?: number; callsigns?: string[]; aircraft?: ContactAllAircraft[] };
 export const contactAll = writable<ContactAllAsk>({ ask: false });
 export async function refreshContactAll(): Promise<void> {
   try {
@@ -239,8 +240,8 @@ export async function refreshContactAll(): Promise<void> {
     if (r.ok) contactAll.set(await r.json());
   } catch (e) { /* keep the last answer */ }
 }
-export async function contactAllAnswer(send: boolean): Promise<string> {
-  const r = await post("/contactall", { action: send ? "send" : "skip" });
+export async function contactAllAnswer(send: boolean, callsigns: string[] = []): Promise<string> {
+  const r = await post("/contactall", { action: send ? "send" : "skip", callsigns });
   contactAll.set({ ask: false });
   if (r.ok) return send ? "Contact Me queued for " + (r.data.sent ?? 0) + " aircraft. Your EuroScope sends them one after another." : "";
   return r.data.error ?? "could not do that";
