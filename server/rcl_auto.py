@@ -56,7 +56,7 @@ INFLIGHT_SECONDS = 90          # the command is given this long to come back bef
 SCAN_SECONDS = 600             # the flights that are due are collected this often, then sent one after another
 WARN_SECONDS = 10              # the sender is told this long before a batch starts typing, and can postpone it
 POSTPONE_SECONDS = 300         # one press of "postpone" moves the next check this far
-PACE_SECONDS = 8                # a reminder is typed no sooner than this after the one before it finished: EuroScope gets a rest between messages instead of a typed burst
+PACE_SECONDS = 2                # a reminder is typed no sooner than this after the one before it finished: EuroScope gets a rest between messages instead of a typed burst
 STALL_SECONDS = 60            # released flights with nothing in flight and no progress for this long: the batch is abandoned
 BY = "AUTO"
 
