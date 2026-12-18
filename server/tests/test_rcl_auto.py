@@ -392,6 +392,10 @@ class TenMinuteScanTests(Base):
         c = self.q.pending_for("CZQO_CTR")
         self.q.done(c[0]["id"], True, "")
         self.rcl.done(c[0], True, "")
+        self.assertIsNone(self.rcl.tick())                              # paced: the next message waits PACE_SECONDS after the last finished
+        self.t[0] += r.PACE_SECONDS - 1
+        self.assertIsNone(self.rcl.tick())
+        self.t[0] += 2
         second = self.rcl.tick()
         self.assertEqual({first, second}, {"BAW1", "BAW2"})
 
