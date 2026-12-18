@@ -56,6 +56,9 @@ INFLIGHT_SECONDS = 90          # the command is given this long to come back bef
 SCAN_SECONDS = 600             # the flights that are due are collected this often, then sent one after another
 WARN_SECONDS = 10              # the sender is told this long before a batch starts typing, and can postpone it
 POSTPONE_SECONDS = 300         # one press of "postpone" moves the next check this far
+VOICE_HOLD_SECONDS = 6          # while the sender's TrackAudio says someone is talking (reported every 2 s), nothing is queued; the report counts for this long
+VOICE_QUIET_SECONDS = 2         # and nothing is queued until the frequency has been quiet this long
+MAX_PAUSE_MINUTES = 240
 PACE_SECONDS = 2                # a reminder is typed no sooner than this after the one before it finished: EuroScope gets a rest between messages instead of a typed burst
 STALL_SECONDS = 60            # released flights with nothing in flight and no progress for this long: the batch is abandoned
 BY = "AUTO"
@@ -120,6 +123,8 @@ def oca_state(pos, eastbound):
 class RclAuto:
     def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True):
         self.store, self.queue, self.network, self.natrak = store, queue, network, natrak
+        self.paused_until = 0.0           # postponed by the controller: nothing is checked or queued until then (inf = until they press Run now)
+        self.busy_at = {}                 # position -> when its TrackAudio last said someone was talking (the FDD reports it every 2 seconds)
         self.next_send = 0.0              # no reminder is queued before this time (PACE_SECONDS after the last one finished)
         self.wake = threading.Event()     # set when a reminder finishes or is released: the loop checks again at once instead of after TICK_SECONDS
         self.answered_logged = set()   # flights whose "answered" line is already in the history
@@ -295,6 +300,44 @@ class RclAuto:
             return True
         return not ((sc == "gander" and d is False) or (sc == "shanwick" and d is True))
 
+    def pause(self, minutes=None):
+        """Postpone Auto RCL for this many minutes, or (None) until the controller presses Run now. Whatever is already being typed carries on."""
+        with self.lock:
+            if minutes is None:
+                self.paused_until = float("inf")
+            else:
+                self.paused_until = self.now() + max(1, min(int(minutes), MAX_PAUSE_MINUTES)) * 60
+            self.preview = 0
+        log.info("Auto RCL: postponed %s", "until it is run by hand" if minutes is None else "for %d minutes" % int(minutes))
+
+    def resume(self):
+        """End a postponement: the usual 10 second pop-up, then the check."""
+        with self.lock:
+            self.paused_until = 0.0
+            self.next_scan = self.now() + WARN_SECONDS
+            self.preview = 0
+        log.info("Auto RCL: postponement ended")
+
+    def run_now(self):
+        """Check now and send what is due, without waiting for the 10-minute check (ends a postponement)."""
+        with self.lock:
+            self.paused_until = 0.0
+            self.next_scan = 0.0
+            self.preview = 0
+        self.wake.set()
+        log.info("Auto RCL: run by hand")
+
+    def set_radio_busy(self, position, busy):
+        """The sender's FDD reports whether TrackAudio shows someone talking (a pilot, or the controller transmitting)."""
+        pos = (position or "").upper()
+        now = self.now()
+        with self.lock:
+            self.busy_at[pos] = now if busy else now - VOICE_HOLD_SECONDS + VOICE_QUIET_SECONDS     # quiet again: hold on for VOICE_QUIET_SECONDS more
+
+    def radio_busy_until(self, position):
+        ts = self.busy_at.get((position or "").upper())
+        return ts + VOICE_HOLD_SECONDS if ts else 0.0
+
     def status(self):
         self.housekeeping()
         with self.lock:
@@ -305,7 +348,11 @@ class RclAuto:
         if self.sender_since is not None:
             wait = max(0, int(self.sender_since + START_DELAY_SECONDS - self.now()))
         sender = self.sender() or ""
-        return {"on": self.enabled, "sender": sender, "inflight": n, "error": self.last_error, "startsInSeconds": wait,
+        pu = self.paused_until
+        paused = bool(pu) and self.now() < pu
+        return {"paused": paused, "pausedSeconds": (max(0, int(pu - self.now())) if paused and pu != float("inf") else None),
+                "radioBusy": bool(sender) and self.now() < self.radio_busy_until(sender),
+                "on": self.enabled, "sender": sender, "inflight": n, "error": self.last_error, "startsInSeconds": wait,
                 "sending": sending, "batch": batch, "nextCheckSeconds": max(0, int(self.next_scan - self.now())) if self.enabled and sender else None,
                 "startingInSeconds": (max(0, int(self.next_scan - self.now())) if (self.enabled and sender and self.preview > 0 and self.next_scan - self.now() <= WARN_SECONDS and not sending) else None),
                 "startingCount": self.preview, "voice": list(self.voice), "history": self.history()}
@@ -449,6 +496,12 @@ class RclAuto:
             return None                                              # let the session settle first
         if not self.baselined:
             self.take_baseline()
+        if self.paused_until:
+            if t < self.paused_until:
+                self.preview = 0
+                return None                                          # postponed by the controller
+            self.paused_until = 0.0
+            self.next_scan = max(self.next_scan, t + WARN_SECONDS)   # a timed postponement is over: the usual 10 second pop-up, then the check
         hidden = self.store.dismissed_set()
         recs = {}
         for rec in self.candidates():
@@ -507,6 +560,8 @@ class RclAuto:
             to_send.append((cs, rec, tr, voice_kind, tkey))
         if to_send and t < self.next_send:
             return None                                              # pace the messages: the next one waits its turn
+        if to_send and t < self.radio_busy_until(sender):
+            return None                                              # somebody is talking on the sender's TrackAudio: wait until it is quiet
         for cs, rec, tr, voice_kind, tkey in to_send:
             body = {"type": "natmsg", "callsign": cs, "auto": True}
             if voice_kind:
@@ -582,6 +637,10 @@ class RclAuto:
             to_scan = self.next_scan - self.now()
             if 0 < to_scan < wait:
                 wait = to_scan + 0.2                                  # wake up when the check is due, so the pop-up countdown is true
+            snd = self.sender()
+            to_quiet = (self.radio_busy_until(snd) - self.now()) if snd else 0
+            if 0 < to_quiet < wait:
+                wait = to_quiet + 0.2
             to_pace = self.next_send - self.now()
             if 0 < to_pace < wait:
                 wait = to_pace + 0.2                                  # the next paced message goes out as soon as its turn comes

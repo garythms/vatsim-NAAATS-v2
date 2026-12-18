@@ -491,3 +491,73 @@ class CountdownTests(Base):
         self.poll(); self.assertIsNone(self.rcl.tick())
         self.t[0] += 60
         self.poll(); self.assertEqual(self.rcl.tick(), "BAW1")          # about five minutes after the original time it goes ahead
+
+
+class PostponeAndRadioTests(Base):
+    def first_scan_done(self):
+        self.net.flights = []
+        self.poll()
+        self.rcl.tick()
+        self.net.flights = [self.rec]
+
+    def test_pause_until_run_by_hand(self):
+        self.first_scan_done()
+        self.t[0] += r.SCAN_SECONDS + 5
+        self.rcl.pause(None)
+        self.poll(); self.assertIsNone(self.rcl.tick())
+        self.assertTrue(self.rcl.status()["paused"])
+        self.t[0] += 900
+        self.poll(); self.assertIsNone(self.rcl.tick())                 # still nothing, many minutes later
+        self.rcl.run_now()
+        self.poll(); self.assertEqual(self.rcl.tick(), "BAW1")          # run by hand: goes straight away
+        self.assertFalse(self.rcl.status()["paused"])
+
+    def test_timed_pause_ends_with_the_usual_countdown(self):
+        self.first_scan_done()
+        self.t[0] += r.SCAN_SECONDS + 5
+        self.rcl.pause(10)
+        self.t[0] += 9 * 60
+        self.poll(); self.assertIsNone(self.rcl.tick())
+        self.t[0] += 70
+        self.poll(); self.assertIsNone(self.rcl.tick())                 # over, but the pop-up time comes first
+        self.t[0] += r.WARN_SECONDS + 1
+        self.poll(); self.assertEqual(self.rcl.tick(), "BAW1")
+
+    def test_resume_ends_the_pause(self):
+        self.first_scan_done()
+        self.t[0] += r.SCAN_SECONDS + 5
+        self.rcl.pause(None)
+        self.rcl.resume()
+        self.t[0] += r.WARN_SECONDS + 1
+        self.poll(); self.assertEqual(self.rcl.tick(), "BAW1")
+
+    def test_nothing_is_typed_while_the_radio_is_busy(self):
+        self.first_scan_done()
+        self.t[0] += r.SCAN_SECONDS + 5
+        self.poll()
+        self.rcl.set_radio_busy("CZQO_CTR", True)
+        self.assertIsNone(self.rcl.tick())
+        self.assertTrue(self.rcl.status()["radioBusy"])
+        self.t[0] += 4
+        self.rcl.set_radio_busy("CZQO_CTR", True)                       # still being reported
+        self.poll(); self.assertIsNone(self.rcl.tick())
+        self.t[0] += 1
+        self.rcl.set_radio_busy("CZQO_CTR", False)                      # quiet now, but a short pause first
+        self.poll(); self.assertIsNone(self.rcl.tick())
+        self.t[0] += r.VOICE_QUIET_SECONDS + 0.5
+        self.poll(); self.assertEqual(self.rcl.tick(), "BAW1")
+
+    def test_a_lost_report_does_not_hold_it_for_ever(self):
+        self.first_scan_done()
+        self.t[0] += r.SCAN_SECONDS + 5
+        self.poll()
+        self.rcl.set_radio_busy("CZQO_CTR", True)                       # the display closed while busy
+        self.t[0] += r.VOICE_HOLD_SECONDS + 1
+        self.poll(); self.assertEqual(self.rcl.tick(), "BAW1")
+
+    def test_another_controllers_radio_does_not_hold_it(self):
+        self.first_scan_done()
+        self.t[0] += r.SCAN_SECONDS + 5
+        self.poll()
+        self.rcl.set_radio_busy("CZQO_FSS", True)
+        self.assertEqual(self.rcl.tick(), "BAW1")

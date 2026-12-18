@@ -209,6 +209,9 @@ export type RclAuto = {
   startingCount?: number;                 // how many reminders that batch holds
   sending: number;                        // collected and not yet typed
   batch: { total: number; done: number; failed: string[] };
+  paused?: boolean;                       // postponed by the controller
+  pausedSeconds?: number | null;          // until it starts again (null = until Run now is pressed)
+  radioBusy?: boolean;                    // the sender's TrackAudio shows someone talking: typing waits
   history?: { ts: number; callsign: string; kind: string; detail: string }[];   // newest first
 };
 export const rclAuto = writable<RclAuto>({ on: false, sender: "", inflight: 0, error: "", sending: 0, batch: { total: 0, done: 0, failed: [] }, history: [], voice: [] });
@@ -259,6 +262,17 @@ export async function rclAnswer(action: "stop" | "postpone"): Promise<string> {
   const r = await post("/rcl/auto", { action });
   if (r.ok) { rclAuto.update((old) => ({ ...old, ...r.data })); return ""; }
   return r.data.error ?? (action === "postpone" ? "could not postpone it" : "could not stop it");
+}
+
+// Postpone Auto RCL (minutes, or null = until Run now), end that, or run the check now
+export async function rclControl(action: "pause" | "resume" | "run", minutes: number | null = null): Promise<string> {
+  const r = await post("/rcl/auto", action === "pause" ? { action, minutes } : { action });
+  if (r.ok) { rclAuto.update((old) => ({ ...old, ...r.data })); return ""; }
+  return r.data.error ?? "could not do that";
+}
+// Tell the server whether TrackAudio shows someone talking on this controller's radio (it holds the typing meanwhile)
+export async function rclRadio(busy: boolean): Promise<void> {
+  try { await post("/rcl/auto", { action: "voice", busy }); } catch (e) { /* the server stops waiting by itself after a few seconds */ }
 }
 
 // Acknowledge the "under 30 minutes, no RCL" warning for one flight (clears it for every controller)
