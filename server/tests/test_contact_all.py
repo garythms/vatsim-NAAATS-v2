@@ -31,6 +31,19 @@ class ContactAllTests(unittest.TestCase):
         self.assertEqual(self.c.aircraft("EGGX_CTR"), ["EAST1"])
         self.assertEqual(sorted(self.c.aircraft("NAT_FSS")), ["EAST1", "WEST1"])
 
+    def test_only_aircraft_inside_the_real_outline_are_offered(self):
+        # AAL103 was offered Contact Me while well south of Gander: the old test was a box from 43N to 72N and 53W to 15W
+        self.net.positions = {"NY": (44.0, -45.0), "NY_EDGE": (44.8, -35.0), "SANTA_MARIA": (43.5, -25.0), "BIRD": (64.5, -35.0), "GANDER": (50.0, -40.0),
+                              "SHAN_EAST": (50.0, -9.0), "SHAN": (50.0, -22.0), "DOMESTIC": (50.0, -52.0), "NORTH_OK": (62.0, -40.0)}
+        for cs in self.net.positions:
+            self.net.pilots[cs] = {"altitude": 35000, "groundspeed": 450}
+        self.store.d = {cs: {"direction": True} for cs in self.net.positions}
+        self.assertEqual(sorted(self.c.aircraft("CZQO_CTR")), ["GANDER", "NORTH_OK"])
+        self.assertEqual(sorted(self.c.aircraft("EGGX_CTR")), ["SHAN"])
+        self.assertEqual(sorted(self.c.aircraft("NAT_FSS")), ["GANDER", "NORTH_OK", "SHAN"])
+        self.assertTrue(ca.in_airspace("CZQO_FSS", 44.6, -45.0))        # the 44.5N southern edge west of 40W
+        self.assertFalse(ca.in_airspace("CZQO_FSS", 44.6, -35.0))       # but 45N between 40W and 30W
+
     def test_aircraft_within_60_nm_of_leaving_are_left_out(self):
         self.net.positions = {"EB_NEAR": (52.0, -30.5), "EB_FAR": (52.0, -35.0), "WB_NEAR": (52.0, -52.0), "WB_FAR": (52.0, -45.0), "UNK": (52.0, -31.0)}
         for cs in self.net.positions:

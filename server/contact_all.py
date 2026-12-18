@@ -21,6 +21,36 @@ SPLIT_LON = -30.0              # east of 30W is Shanwick's side of the area, wes
 
 SOUTH_LAT, NORTH_LAT = 45.0, 61.0     # the south and north boundary of the area, rounded: only for the distances shown to the controller
 
+# The real airspace outlines, taken from the vNAAATS sector file (the GANDER OCA FIR and SHANWICK-OCA borders): (lat, lon) corners, west is negative.
+# Contact Me used to be offered to every aircraft in a box from 43N to 72N and 53W to 15W, which includes New York, Reykjavik and Santa Maria oceanic.
+GANDER_OCA = [(44.5, -49.99), (45.0, -51.0), (49.0, -51.0), (52.65, -53.74), (53.0, -54.0), (53.15, -54.16), (53.56, -54.6), (53.93, -55.0), (56.45, -58.32),
+              (57.0, -59.0), (58.15, -60.05), (58.47, -60.35), (61.0, -63.0), (61.5, -63.0), (62.0, -63.0), (64.0, -63.0), (65.32, -63.0), (65.5, -60.0),
+              (65.7, -58.39), (65.0, -57.75), (63.5, -55.83), (63.5, -39.0), (61.0, -30.0), (45.0, -30.0), (45.0, -40.0), (44.5, -40.0)]
+SHANWICK_OCA = [(51.0, -15.0), (49.0, -15.0), (49.0, -14.0), (48.84, -12.0), (48.73, -10.5), (48.6, -9.0), (48.57, -8.75), (47.25, -8.75), (45.0, -8.75),
+                (45.0, -13.0), (45.0, -30.0), (61.0, -30.0), (61.0, -10.0), (60.67, -10.0), (59.33, -10.0), (58.67, -10.0), (57.33, -10.0), (57.0, -10.0),
+                (57.0, -15.0), (54.74, -15.0), (54.0, -15.0), (52.5, -15.0)]
+
+
+def _inside(poly, lat, lon):
+    """Point in polygon (ray to the east)."""
+    c = False
+    n = len(poly)
+    for i in range(n):
+        (la1, lo1), (la2, lo2) = poly[i], poly[(i + 1) % n]
+        if (la1 > lat) != (la2 > lat) and lon < lo1 + (lat - la1) * (lo2 - lo1) / (la2 - la1):
+            c = not c
+    return c
+
+
+def in_airspace(position, lat, lon):
+    """Is this point inside the airspace this position controls: Gander for CZQO and CZQX, Shanwick for EGGX, either for any other position."""
+    pos = (position or "").upper()
+    if pos.startswith(GANDER_PREFIXES):
+        return _inside(GANDER_OCA, lat, lon)
+    if pos.startswith(SHANWICK_PREFIXES):
+        return _inside(SHANWICK_OCA, lat, lon)
+    return _inside(GANDER_OCA, lat, lon) or _inside(SHANWICK_OCA, lat, lon)
+
 
 def edges(position, eastbound):
     """(entry edge lon, exit edge lon) for an aircraft in this position's airspace; None when its direction is unknown."""
@@ -78,11 +108,7 @@ class ContactAll:
                 lat, lon = float(p[0]), float(p[1])
             except (TypeError, ValueError, IndexError):
                 continue
-            if rcl_auto_mod.oca_state((lat, lon), None) != "inside":
-                continue
-            if pos.startswith(GANDER_PREFIXES) and lon > SPLIT_LON:
-                continue
-            if pos.startswith(SHANWICK_PREFIXES) and lon <= SPLIT_LON:
+            if not in_airspace(pos, lat, lon):
                 continue
             pilot = pilots.get(cs) or {}
             alt, gs = pilot.get("altitude"), pilot.get("groundspeed")
