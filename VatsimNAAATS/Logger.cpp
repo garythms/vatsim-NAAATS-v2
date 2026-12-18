@@ -71,6 +71,103 @@ void CLogger::Log(CLogType type, string text, string invokedBy) {
 	}
 }
 
+// ---- Crash catcher ----
+// Everything here avoids the heap and locks: it runs while the process is dying.
+static char crashLogPath[MAX_PATH] = "";
+static char stepText[128] = "";
+static volatile DWORD stepTid = 0, stepTick = 0;
+static volatile LONG crashLines = 0;
+static PVOID vehHandle = nullptr;
+static LPTOP_LEVEL_EXCEPTION_FILTER previousFilter = nullptr;
+
+void CLogger::Step(const char* what, const char* detail) {
+	stepTid = GetCurrentThreadId();
+	stepTick = GetTickCount();
+	if (detail) _snprintf_s(stepText, sizeof(stepText), _TRUNCATE, "%s %s", what, detail);
+	else _snprintf_s(stepText, sizeof(stepText), _TRUNCATE, "%s", what);
+}
+
+static void CrashWrite(const char* text) {
+	if (!crashLogPath[0]) return;
+	HANDLE h = CreateFileA(crashLogPath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (h == INVALID_HANDLE_VALUE) return;
+	DWORD written = 0;
+	WriteFile(h, text, (DWORD)strlen(text), &written, NULL);
+	CloseHandle(h);
+}
+
+// "module.dll+0x1A2B" for an address, or the bare address when it belongs to no module
+static void CrashAddress(const void* addr, char* out, size_t n) {
+	HMODULE mod = NULL;
+	if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)addr, &mod) && mod) {
+		char path[MAX_PATH] = "?";
+		GetModuleFileNameA(mod, path, MAX_PATH);
+		const char* base = strrchr(path, '\\');
+		_snprintf_s(out, n, _TRUNCATE, "%s+0x%lX", base ? base + 1 : path, (unsigned long)((const char*)addr - (const char*)mod));
+	}
+	else _snprintf_s(out, n, _TRUNCATE, "0x%p (no module)", addr);
+}
+
+static bool IsFatalCode(DWORD c) {
+	return c == EXCEPTION_ACCESS_VIOLATION || c == EXCEPTION_IN_PAGE_ERROR || c == EXCEPTION_ILLEGAL_INSTRUCTION || c == EXCEPTION_STACK_OVERFLOW
+		|| c == EXCEPTION_INT_DIVIDE_BY_ZERO || c == EXCEPTION_PRIV_INSTRUCTION || c == EXCEPTION_ARRAY_BOUNDS_EXCEEDED || c == EXCEPTION_DATATYPE_MISALIGNMENT
+		|| c == 0xC0000374 /* heap corrupted */ || c == 0xC0000409 /* stack buffer overrun */ || c == 0xC0000005 || c == 0xC000001D;
+}
+
+static void CrashReport(EXCEPTION_POINTERS* ep, const char* how) {
+	if (!ep || !ep->ExceptionRecord) return;
+	if (InterlockedIncrement(&crashLines) > 12) return;   // never fill the log
+	EXCEPTION_RECORD* r = ep->ExceptionRecord;
+	SYSTEMTIME t; GetSystemTime(&t);
+	char where[200]; CrashAddress(r->ExceptionAddress, where, sizeof(where));
+	char line[1200];
+	int len = 0;
+	_snprintf_s(line, sizeof(line), _TRUNCATE, "[EXC %02d:%02d:%02d.%03d] [CrashCatcher] %s: code 0x%08lX at %s, thread %lu", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, how, (unsigned long)r->ExceptionCode, where, (unsigned long)GetCurrentThreadId());
+	len = (int)strlen(line);
+	if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2) {
+		const char* op = r->ExceptionInformation[0] == 0 ? "reading" : r->ExceptionInformation[0] == 1 ? "writing" : "executing";
+		_snprintf_s(line + len, sizeof(line) - len, _TRUNCATE, ", %s address 0x%p", op, (void*)r->ExceptionInformation[1]);
+		len = (int)strlen(line);
+	}
+	_snprintf_s(line + len, sizeof(line) - len, _TRUNCATE, ", last step \"%s\" (thread %lu, %lu ms ago)", stepText, (unsigned long)stepTid, (unsigned long)(GetTickCount() - stepTick));
+	len = (int)strlen(line);
+	// The call stack, as far as Windows can walk it
+	void* frames[14];
+	USHORT n = CaptureStackBackTrace(0, 14, frames, NULL);
+	_snprintf_s(line + len, sizeof(line) - len, _TRUNCATE, ", stack:");
+	len = (int)strlen(line);
+	for (USHORT i = 0; i < n && len < (int)sizeof(line) - 80; i++) {
+		char a[120]; CrashAddress(frames[i], a, sizeof(a));
+		_snprintf_s(line + len, sizeof(line) - len, _TRUNCATE, " %s", a);
+		len = (int)strlen(line);
+	}
+	_snprintf_s(line + len, sizeof(line) - len, _TRUNCATE, "\n");
+	len = (int)strlen(line);
+	CrashWrite(line);
+}
+
+// Sees the error first, before any handler that might swallow it: fatal kinds only, then lets the system carry on as before
+static LONG CALLBACK CrashVectoredHandler(EXCEPTION_POINTERS* ep) {
+	if (ep && ep->ExceptionRecord && IsFatalCode(ep->ExceptionRecord->ExceptionCode)) CrashReport(ep, "error raised");
+	return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static LONG WINAPI CrashUnhandledFilter(EXCEPTION_POINTERS* ep) {
+	CrashReport(ep, "UNHANDLED error, EuroScope is closing");
+	return previousFilter ? previousFilter(ep) : EXCEPTION_CONTINUE_SEARCH;
+}
+
+void CLogger::InstallCrashCatcher() {
+	try {
+		if (logFilePath.empty() || vehHandle) return;
+		strncpy_s(crashLogPath, sizeof(crashLogPath), logFilePath.c_str(), _TRUNCATE);
+		vehHandle = AddVectoredExceptionHandler(1, CrashVectoredHandler);
+		previousFilter = SetUnhandledExceptionFilter(CrashUnhandledFilter);
+		Log(CLogType::NORM, "Crash catcher on.", "CLogger");
+	}
+	catch (...) {}
+}
+
 void CLogger::DebugLog(CRadarScreen* screen, string text) {
 	screen->GetPlugIn()->DisplayUserMessage("vNAAATS", "Log", text.c_str(), true, true, true, true, true);
 }
@@ -128,6 +225,7 @@ void CLogger::InstantiateLogFile() {
 
 	// Write
 	Log(CLogType::INIT, output);
+	InstallCrashCatcher();
 }
 
 string CLogger::GeneratePrefix(CLogType type) {

@@ -418,6 +418,7 @@ void CDataHandler::GetFlightData(string callsign, CAircraftFlightPlan& fp) {
 }
 
 int CDataHandler::UpdateFlightData(CRadarScreen* screen, string callsign, bool updateRoute) {
+	CLogger::Step("UpdateFlightData:", callsign.c_str());
 	// Flight plan
 	auto fp = flights.find(callsign);
 
@@ -879,6 +880,7 @@ void CDataHandler::ApplyPendingNetwork(CRadarScreen* screen) {
 		CNetworkFlightPlan& netFP = kv.second.net;
 		CPendingNet& pn = kv.second;
 		try {
+			CLogger::Step("ApplyPendingNetwork:", callsign.c_str());
 			// Get flight plan
 			CAircraftFlightPlan* fp = CDataHandler::GetFlightData(callsign);
 
@@ -942,6 +944,7 @@ void CDataHandler::ApplyPendingNetwork(CRadarScreen* screen) {
 				// Work equipment out again from the EuroScope flight plan each time: the value saved on the server can be a stale "not
 				// equipped" from when the plan was first loaded (remarks not there yet). Fall back to the server value if EuroScope has no remarks.
 				{
+					CLogger::Step("ApplyPendingNetwork: equipment", callsign.c_str());
 					CFlightPlan esFp = screen->GetPlugIn()->FlightPlanSelect(callsign.c_str());
 					string esRemarks = esFp.IsValid() ? string(esFp.GetFlightPlanData().GetRemarks()) : "";
 					if (!esRemarks.empty()) fp->IsEquipped = CUtils::IsAircraftEquipped(esRemarks, esFp.GetFlightPlanData().GetAircraftInfo(), esFp.GetFlightPlanData().GetCapibilities());
@@ -974,6 +977,7 @@ void CDataHandler::ApplyPendingNetwork(CRadarScreen* screen) {
 					}
 				}
 
+				if (isUpdated) CLogger::Step("ApplyPendingNetwork: route rebuild", callsign.c_str());
 				// If isUpdated is true, then we re-instantiate the route, hopefully without a crash
 				if (isUpdated) UpdateFlightData(screen, callsign, true);
 			}

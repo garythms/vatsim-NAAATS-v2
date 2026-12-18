@@ -540,6 +540,7 @@ static void RunTrackMemos(CPlugIn* plugin, const std::set<string>& mineNow) {
 
 void CRadarDisplay::RunRemoteCommands()
 {
+	CLogger::Step("RunRemoteCommands: start");
 	CPlugIn* plugin = GetPlugIn();
 	// Flight data that EuroScope reported as out of scope is erased here, on the draw thread, after anything pointing at it is cleared
 	for (const string& cs : CDataHandler::TakeQueuedDeletes()) {
@@ -564,6 +565,7 @@ void CRadarDisplay::RunRemoteCommands()
 			plugin->DisplayUserMessage("vNAAATS", "Settings", "Your vNAAATS settings were changed on the FDD and saved in vnaaats.cfg. Close EuroScope and open it again for them to take effect.", true, true, true, true, true);
 	}
 	CDataHandler::FlushPolls(); // the aircraft due for their server data, as one request
+	CLogger::Step("RunRemoteCommands: apply server changes");
 	CDataHandler::ApplyPendingNetwork(this); // changes fetched from the server (e.g. edits made on the web FDD), applied on this thread
 	if (!plugin->ControllerMyself().IsValid() || !plugin->ControllerMyself().IsController()) { RetrackPhase = 0; return; }   // disconnected: start the recovery again next time
 	CDataHandler::ControllerCallsign = plugin->ControllerMyself().GetCallsign();
@@ -921,8 +923,10 @@ void CRadarDisplay::RunRemoteCommands()
 void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 {
 	if (CDataHandler::Blocked) return;   // plugin older than the server's minimum: switched off until updated
+	CLogger::Step(Phase == REFRESH_PHASE_BEFORE_TAGS ? "OnRefresh start (before tags)" : "OnRefresh start (after tags)");
 	if (Phase == REFRESH_PHASE_BEFORE_TAGS) {
 		RunRemoteCommands();
+		CLogger::Step("OnRefresh: remote commands done");
 
 		// Sensible traffic filters for the position you log on as (once per position)
 		static string defaultsFor = "";
@@ -969,6 +973,7 @@ void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 	}
 
 	// Online controllers
+	CLogger::Step("OnRefresh: online controllers");
 	if (fiveSecT >= 5) {
 		// Clear online controllers first
 		if (!fltPlnWindow->onlineControllers.empty())
@@ -986,6 +991,7 @@ void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 	}
 
 	// Set the ASEL if it is different to the current one in program
+	CLogger::Step("OnRefresh: selected aircraft (ASEL)");
 	string cs = GetPlugIn()->FlightPlanSelectASEL().GetCallsign();
 	if (GetPlugIn()->FlightPlanSelectASEL().GetCallsign() != asel) {
 		asel = GetPlugIn()->FlightPlanSelectASEL().GetCallsign();
@@ -995,6 +1001,7 @@ void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 	}
 
 	// Set the flight plan button state
+	CLogger::Step("OnRefresh: flight plan button");
 	if (aircraftOnScreen.empty() || asel == "" || !CDataHandler::GetFlightData(asel)->IsValid || !CDataHandler::GetFlightData(asel)->IsFirstUpdate || !GetPlugIn()->ControllerMyself().IsController()) {
 		if (menuBar->GetButtonState(CMenuBar::BTN_FLIGHTPLAN) != CInputState::DISABLED)
 			menuBar->SetButtonState(CMenuBar::BTN_FLIGHTPLAN, CInputState::DISABLED);
@@ -1005,6 +1012,7 @@ void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 	}
 
 	// Reset currently on screen list
+	CLogger::Step("OnRefresh: on-screen aircraft list");
 	if (tenSecT >= 10 && !aircraftOnScreen.empty()) {
 		CLogger::Log(CLogType::NORM, "Refreshing internal aircraft on screen list.", "CRadarDisplay::OnRefresh");
 		// Loop on screen aircraft
@@ -1083,6 +1091,7 @@ void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 	}
 
 	// Redo the PIV calculations every 5 seconds
+	CLogger::Step("OnRefresh: PIV");
 	if (fiveSecT >= 5 && menuBar->IsButtonPressed(CMenuBar::BTN_PIV)) {
 		CLogger::Log(CLogType::NORM, "Recalculating PIV between " + aircraftSel1 + " and " + aircraftSel2 + ".", "CRadarDisplay::OnRefresh");
 		try {
@@ -1098,6 +1107,7 @@ void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 	}
 
 	// Check if the altitude filter is on
+	CLogger::Step("OnRefresh: altitude filter");
 	bool altFiltEnabled = false;
 	if (menuBar->IsButtonPressed(CMenuBar::BTN_ALTFILT)) altFiltEnabled = true;
 
@@ -1183,7 +1193,9 @@ void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 		}
 
 		// Loop all aircraft
+		CLogger::Step("OnRefresh: aircraft loop");
 		while (ac.IsValid()) {
+			CLogger::Step("Aircraft loop:", ac.GetCallsign());
 			// The system plan
 			CAircraftFlightPlan aircraftFlightPlan;
 			CDataHandler::GetFlightData(cs.c_str(), aircraftFlightPlan);
@@ -1279,6 +1291,7 @@ void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 
 				// STCA
 				if (tenSecT >= 10) {
+					CLogger::Step("STCA check:", ac.GetCallsign());
 					CConflictDetection::CheckSTCA(this, &ac, &aircraftOnScreen);
 				}
 
@@ -1410,6 +1423,7 @@ void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 					if (aircraftOnScreen.find(ac.GetCallsign()) == aircraftOnScreen.end()) aircraftOnScreen.insert(make_pair(ac.GetCallsign(), 0));
 					auto kv = tagStatuses.find(fp.GetCallsign());
 					kv->second.first = detailedEnabled; // Set detailed on
+					CLogger::Step("Drawing target and tag:", ac.GetCallsign());
 					CAcTargets::RenderTarget(&g, &dc, this, &ac, true, &menuBar->GetToggleButtons(), halo, ptl, &stcaStatus);
 					POINT tagPosition = CAcTargets::RenderTag(&g, &dc, this, &ac, &kv->second, direction, &stcaStatus, asel);
 
@@ -1453,6 +1467,7 @@ void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 		conflictList->RenderList(&g, &dc, this);
 
 		// SEP draw
+		CLogger::Step("OnRefresh: tools and lists after aircraft");
 		if (menuBar->IsButtonPressed(CMenuBar::BTN_SEP)) {
 			// If both aircraft selected then draw
 			if (aircraftSel1 != "" && aircraftSel2 != "") {
@@ -1524,6 +1539,7 @@ void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 	}
 
 	// De-allocation
+	CLogger::Step("OnRefresh: de-allocation");
 	dc.Detach();
 	g.ReleaseHDC(hDC);
 	dc.DeleteDC();
@@ -1532,6 +1548,7 @@ void CRadarDisplay::OnRefresh(HDC hDC, int Phase)
 // Data updates
 void CRadarDisplay::OnRadarTargetPositionUpdate(CRadarTarget RadarTarget)
 {
+	CLogger::Step("OnRadarTargetPositionUpdate:", RadarTarget.GetCallsign());
 	// Check if they are relevant on the screen
 	bool filtersDisabled = menuBar->IsButtonPressed(CMenuBar::BTN_ALL);
 	if (CUtils::IsAircraftRelevant(this, &RadarTarget, filtersDisabled)) {
@@ -1705,6 +1722,7 @@ void CRadarDisplay::OnRadarTargetPositionUpdate(CRadarTarget RadarTarget)
 }
 
 void CRadarDisplay::OnFlightPlanDisconnect(CFlightPlan FlightPlan) {
+	CLogger::Step("OnFlightPlanDisconnect:", FlightPlan.GetCallsign());
 	// If I was tracking it, start the 5 minute window in which it is tracked again when the pilot returns
 	if (CDataHandler::Retrack) CDataHandler::MemoDisconnected(FlightPlan.GetCallsign());
 	// Close the flight plan window immediately and cancel the ASEL so that we don't get a crash
