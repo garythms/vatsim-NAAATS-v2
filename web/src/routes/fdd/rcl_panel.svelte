@@ -44,9 +44,13 @@
     const sec = $rclAuto.pausedSeconds;
     return sec == null ? "Postponed until you press Run now." : "Postponed, starts again in " + Math.max(1, Math.ceil(sec / 60)) + " min.";
   }
+  async function startup(go: boolean): Promise<void> { busy = true; msg = await sess.rclStartup(go); busy = false; }
   async function postpone(): Promise<void> { busy = true; msg = await sess.rclAnswer("postpone"); busy = false; }
   $: countdown = amSender && $rclAuto.on && left !== null && !sending;
   let chimed: boolean = false;                                           // one chime each time the countdown appears
+  let askChimed: boolean = false;                                       // one chime when the first-round box appears
+  $: askOpen = amSender && $rclAuto.on && !!$rclAuto.startup?.ask && !sending;
+  $: if (askOpen && !askChimed) { askChimed = true; if ($rclToneOn) playAutoRclChime(); } else if (!askOpen) askChimed = false;
   $: if (countdown && !chimed) { chimed = true; if ($rclToneOn) playAutoRclChime(); } else if (!countdown) chimed = false;
   let hidden: boolean = false;                                           // Close always works, even while "sending"
   $: if (!(sending && amSender)) hidden = false;
@@ -81,6 +85,29 @@
       </ul>
       <div class="px-3 py-1 text-xs opacity-80">No RCL has been processed for these aircraft. Ask domestic to get the pilot's attention, or if domestic is not online send Contact Me from the aircraft menu, then Acknowledge.</div>
       {#if msg}<div class="px-3 pb-2 text-yellow-300">{msg}</div>{/if}
+    </div>
+  {/if}
+
+  {#if amSender && $rclAuto.on && $rclAuto.startup?.ask && !sending}
+    <div transition:fly={{ y: -16, duration: 200 }} class="pointer-events-auto bg-blue-2 border-2 border-yellow-300 shadow-lg" role="alertdialog" aria-label="Automatic messages are ready to send">
+      <div class="px-3 py-1 bg-yellow-600 text-black font-bold">Automatic messages ready</div>
+      <div class="p-3 text-sm">
+        {#if ($rclAuto.startup.contact ?? []).length > 0}
+          <div class="font-bold">Contact Me: {$rclAuto.startup.contact?.length} aircraft in your airspace</div>
+          <div class="mb-2 text-xs opacity-90 break-words">{($rclAuto.startup.contact ?? []).join(", ")}</div>
+        {/if}
+        {#if ($rclAuto.startup.rcl ?? []).length > 0}
+          <div class="font-bold">RCL reminders: {$rclAuto.startup.rcl?.length} aircraft</div>
+          <div class="mb-2 text-xs opacity-90 break-words">{($rclAuto.startup.rcl ?? []).join(", ")}</div>
+        {/if}
+        <div class="mt-1">Contact Me goes first, then the RCL reminders. This will tie up the FDD and your EuroScope for about {Math.max(5, Math.round(($rclAuto.startup.seconds ?? 0) / 5) * 5)} seconds{($rclAuto.startup.seconds ?? 0) >= 90 ? " (about " + Math.round(($rclAuto.startup.seconds ?? 0) / 60) + " minutes)" : ""} (an estimate). EuroScope comes to the front while it types, so please do not change windows.</div>
+        <div class="font-bold mt-2">Ready to proceed?</div>
+        <div class="mt-2 flex flex-row gap-2">
+          <button class="px-3 py-1 font-bold bg-blue-10 text-black" disabled={busy} on:click={() => startup(true)}>Yes, send now</button>
+          <button class="px-3 py-1 border border-blue-6" disabled={busy} on:click={() => startup(false)}>Postpone to later (5 min)</button>
+        </div>
+        {#if msg}<div class="mt-2 text-yellow-300">{msg}</div>{/if}
+      </div>
     </div>
   {/if}
 
