@@ -170,6 +170,8 @@ class Notifier:
         self.batch_s = batch_seconds
         self.lock = threading.Lock()
         self.pending = []                       # (me, version, line) waiting for the next alert
+        self.crashes = []                       # (me, version, line) crash reports from the plugin's crash catcher, waiting to be sent
+        self.crash_seen = collections.deque(maxlen=200)   # crash lines already reported (the same tail is never alerted twice)
         self.last_sent = {}                     # normalised error -> when it was last alerted
         self.suppressed = 0
         self.reset_stats()
@@ -182,6 +184,13 @@ class Notifier:
     def note(self, me, version, lines, prev=False):
         """Called for every batch a plugin sends."""
         if prev:
+            # The end of the previous session's log arrives when EuroScope starts again. A crash line written by the plugin's crash catcher
+            # is in it: that is a crash report, and it always alerts (no repeat hold-back). Everything else from a previous session is ignored.
+            with self.lock:
+                for line in lines:
+                    if "[CrashCatcher]" in line and line not in self.crash_seen:
+                        self.crash_seen.append(line)
+                        self.crashes.append((me, str(version), line))
             return
         with self.lock:
             st = self.stats
@@ -209,6 +218,21 @@ class Notifier:
 
     def ping_text(self):
         return "<@%s>" % self.ping_user if self.ping_user else "@here"
+
+    def crash_text(self):
+        with self.lock:
+            crashes, self.crashes = self.crashes, []
+        if not crashes:
+            return None
+        lines = []
+        for me, ver, line in crashes[:5]:
+            body = re.sub(r"^\[[A-Z]+ [0-9:.]+\]\s*\[CrashCatcher\]\s*", "", line)
+            fatal = "UNHANDLED" in body
+            lines.append("%s **EuroScope %s** `%s` v%s: %s" % (self.ping_text(), "crashed" if fatal else "hit a serious error", me, ver, body[:420].replace("`", "'")))
+        if len(crashes) > 5:
+            lines.append("...and %d more crash reports" % (len(crashes) - 5))
+        allowed = {"users": [self.ping_user]} if self.ping_user else {"parse": ["everyone"]}
+        return {"content": "\n".join(lines)[:1900], "allowed_mentions": allowed}
 
     def alert_text(self):
         with self.lock:
@@ -244,6 +268,9 @@ class Notifier:
         """One pass of the loop (called every few seconds; tests call it directly)."""
         now = time.time() if now is None else now
         try:
+            c = self.crash_text()
+            if c:
+                self.post(c)
             a = self.alert_text()
             if a:
                 self.post(a)
