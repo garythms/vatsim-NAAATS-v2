@@ -34,6 +34,7 @@ class CLogger
 		static string RemoteUrl;                  // full POST address incl. ?code=KEY, empty = not sending
 		static int RemoteMode;                    // 0 off, 1 warnings and errors only (default), 2 everything
 		static volatile long RemoteDetail;        // the admin asked for full detail from this controller
+		static void ResourceCheck();              // call often (draw thread): samples EuroScope's memory, handles, graphics objects and threads
 		static void MaybeFlushRemote();           // call often (draw thread); starts a background send when due
 		static void FlushRemoteThread(void* args);
 		

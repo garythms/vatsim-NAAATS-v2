@@ -5,8 +5,11 @@
 #include <mutex>
 #include <atomic>
 #include <WinInet.h>
+#include <psapi.h>
+#include <tlhelp32.h>
 #include <process.h>
 #pragma comment(lib,"WinInet.Lib")
+#pragma comment(lib,"psapi.lib")
 
 string CLogger::logFilePath = "";
 bool CLogger::initialised = false;
@@ -77,6 +80,7 @@ static char crashLogPath[MAX_PATH] = "";
 static char stepText[128] = "";
 static volatile DWORD stepTid = 0, stepTick = 0;
 static volatile LONG crashLines = 0;
+static char resourceText[200] = "";        // the latest resource sample, written into a crash line
 static PVOID vehHandle = nullptr;
 static LPTOP_LEVEL_EXCEPTION_FILTER previousFilter = nullptr;
 
@@ -130,6 +134,8 @@ static void CrashReport(EXCEPTION_POINTERS* ep, const char* how) {
 		len = (int)strlen(line);
 	}
 	_snprintf_s(line + len, sizeof(line) - len, _TRUNCATE, ", last step \"%s\" (thread %lu, %lu ms ago)", stepText, (unsigned long)stepTid, (unsigned long)(GetTickCount() - stepTick));
+	len = (int)strlen(line);
+	_snprintf_s(line + len, sizeof(line) - len, _TRUNCATE, ", resources then: %s", resourceText[0] ? resourceText : "not sampled yet");
 	len = (int)strlen(line);
 	// The call stack, as far as Windows can walk it
 	void* frames[14];
@@ -348,7 +354,40 @@ void CLogger::FlushRemoteThread(void* args) {
 	remoteBusy = false;
 }
 
+// Memory, handles, graphics objects and threads of this process (EuroScope): sampled every minute, logged every 5 minutes.
+// A number that climbs until EuroScope dies would show a leak; the latest sample is also written into any crash line.
+void CLogger::ResourceCheck() {
+	static clock_t lastSample = 0, lastLogged = 0;
+	clock_t now = clock();
+	if (lastSample != 0 && (double)(now - lastSample) / (double)CLOCKS_PER_SEC < 60.0) return;
+	lastSample = now;
+	try {
+		HANDLE me = GetCurrentProcess();
+		PROCESS_MEMORY_COUNTERS pmc; memset(&pmc, 0, sizeof(pmc)); pmc.cb = sizeof(pmc);
+		GetProcessMemoryInfo(me, &pmc, sizeof(pmc));
+		DWORD handles = 0; GetProcessHandleCount(me, &handles);
+		DWORD gdi = GetGuiResources(me, GR_GDIOBJECTS), user = GetGuiResources(me, GR_USEROBJECTS);
+		int threads = 0;
+		HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+		if (snap != INVALID_HANDLE_VALUE) {
+			THREADENTRY32 te; te.dwSize = sizeof(te);
+			DWORD pid = GetCurrentProcessId();
+			if (Thread32First(snap, &te)) do { if (te.th32OwnerProcessID == pid) threads++; } while (Thread32Next(snap, &te));
+			CloseHandle(snap);
+		}
+		_snprintf_s(resourceText, sizeof(resourceText), _TRUNCATE, "memory %lu MB (peak %lu MB), handles %lu, GDI objects %lu, USER objects %lu, threads %d",
+			(unsigned long)(pmc.WorkingSetSize / 1048576), (unsigned long)(pmc.PeakWorkingSetSize / 1048576), (unsigned long)handles, (unsigned long)gdi, (unsigned long)user, threads);
+		if (lastLogged == 0 || (double)(now - lastLogged) / (double)CLOCKS_PER_SEC >= 300.0) {
+			lastLogged = now;
+			// A warning, so that it reaches the admin log in the default mode
+			Log(CLogType::WARN, string("EuroScope resources: ") + resourceText, "Resources");
+		}
+	}
+	catch (...) {}
+}
+
 void CLogger::MaybeFlushRemote() {
+	ResourceCheck();
 	if (RemoteMode <= 0 || RemoteUrl.empty() || remoteBusy) return;
 	if ((double)(clock() - remoteLastFlush) / (double)CLOCKS_PER_SEC < 5.0) return;
 	remoteLastFlush = clock();
