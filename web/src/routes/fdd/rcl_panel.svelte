@@ -4,6 +4,7 @@
   import { onMount, onDestroy } from "svelte";
   import * as sess from "../../typescript/fdd/session";
   import { playAutoRclChime } from "../../typescript/fdd/cpdlc";
+  import { ta } from "../../typescript/fdd/trackaudio";
   const { session, rclAuto, rclPanelOpen, rclWarnLive } = sess;
 
   let msg: string = "";
@@ -24,6 +25,24 @@
   let tick: ReturnType<typeof setInterval>;
   onMount(() => { tick = setInterval(() => { nowMs = Date.now(); if (amSender && soon && nowMs - fetchedAt >= 1500) sess.refreshRclAuto(); }, 500); });
   onDestroy(() => clearInterval(tick));
+  // While this controller is the sender, tell the server every 2 seconds whether TrackAudio shows someone talking (a pilot, or the controller transmitting)
+  $: radioBusy = !!($ta.rx || $ta.tx);
+  let lastBusy: boolean = false;
+  let lastSent: number = 0;
+  let radioTimer: ReturnType<typeof setInterval>;
+  function reportRadio(force: boolean): void {
+    if (!amSender || !$rclAuto.on || $ta.link !== "up") { lastBusy = false; return; }
+    const t = Date.now();
+    if (force || radioBusy !== lastBusy || (radioBusy && t - lastSent >= 2000)) { lastBusy = radioBusy; lastSent = t; sess.rclRadio(radioBusy); }
+  }
+  $: { radioBusy; amSender; reportRadio(true); }
+  onMount(() => { radioTimer = setInterval(() => reportRadio(false), 1000); });
+  onDestroy(() => clearInterval(radioTimer));
+  async function control(a: "pause" | "resume" | "run", m: number | null = null): Promise<void> { busy = true; msg = await sess.rclControl(a, m); busy = false; }
+  function pausedText(): string {
+    const sec = $rclAuto.pausedSeconds;
+    return sec == null ? "Postponed until you press Run now." : "Postponed, starts again in " + Math.max(1, Math.ceil(sec / 60)) + " min.";
+  }
   async function postpone(): Promise<void> { busy = true; msg = await sess.rclAnswer("postpone"); busy = false; }
   $: countdown = amSender && $rclAuto.on && left !== null && !sending;
   let chimed: boolean = false;                                           // one chime each time the countdown appears
@@ -94,9 +113,25 @@
             <span class="opacity-90">
               {#if !$rclAuto.on}Switched off.
               {:else if !$rclAuto.sender}No oceanic controller with the plugin is online yet.
+              {:else if $rclAuto.paused}{pausedText()}
               {:else}Sent from {$rclAuto.sender}{$rclAuto.nextCheckSeconds != null ? ", next check in " + Math.ceil($rclAuto.nextCheckSeconds / 60) + " min" : ""}.{/if}
             </span>
           </div>
+          {#if $rclAuto.on && amSender}
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              {#if $rclAuto.paused}
+                <button class="px-3 py-1 border border-blue-6" disabled={busy} on:click={() => control("resume")}>Start again</button>
+              {:else}
+                <button class="px-3 py-1 border border-blue-6" disabled={busy} on:click={() => control("pause", 15)}>Postpone 15 min</button>
+                <button class="px-3 py-1 border border-blue-6" disabled={busy} on:click={() => control("pause", null)}>Postpone until I run it</button>
+              {/if}
+              <button class="px-3 py-1 font-bold bg-blue-10 text-black" disabled={busy} on:click={() => control("run")}>Run now</button>
+            </div>
+            <div class="mt-1 text-xs opacity-80">
+              {#if $ta.link === "up"}TrackAudio is connected: typing waits while anyone is talking on your radio.{#if $rclAuto.radioBusy} Waiting for the frequency to go quiet.{/if}
+              {:else}TrackAudio is not connected here, so typing does not wait for the radio. Switch it on in Settings so it can.{/if}
+            </div>
+          {/if}
           {#if finished}
             <div class="mt-2 {b.failed.length ? 'text-yellow-300' : 'text-green-300'}">
               {b.failed.length === 0 ? "✔ All " + b.done + " reminders were sent." : b.done + " sent. Not sent (will be tried again): " + b.failed.join(", ") + "."}
