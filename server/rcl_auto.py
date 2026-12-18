@@ -47,7 +47,7 @@ OCA_MIN_LAT = 43.0
 OCA_MAX_LAT = 72.0
 MIN_AIRBORNE_ALT = 10000       # feet: below this the flight is on the ground, taking off or still climbing out
 MIN_GROUNDSPEED = 100          # knots: a parked or taxiing aircraft is not due
-TICK_SECONDS = 10               # the longest wait between checks; a finished or released reminder wakes the loop at once, so reminders follow each other within a second or two
+TICK_SECONDS = 10               # the longest wait between checks; a finished or released reminder wakes the loop, and the next reminder follows PACE_SECONDS after the last finished
 POLLER_FRESH_SECONDS = 15      # a plugin that asked for commands this recently is "online"
 RETRY_SECONDS = 300            # after a reminder was typed and the plugin said it worked, no second one is tried for this long
 RETRY_FAIL_SECONDS = 60        # after a failure (EuroScope not in front, no answer) the next try comes this soon
@@ -56,6 +56,7 @@ INFLIGHT_SECONDS = 90          # the command is given this long to come back bef
 SCAN_SECONDS = 600             # the flights that are due are collected this often, then sent one after another
 WARN_SECONDS = 10              # the sender is told this long before a batch starts typing, and can postpone it
 POSTPONE_SECONDS = 300         # one press of "postpone" moves the next check this far
+PACE_SECONDS = 8                # a reminder is typed no sooner than this after the one before it finished: EuroScope gets a rest between messages instead of a typed burst
 STALL_SECONDS = 60            # released flights with nothing in flight and no progress for this long: the batch is abandoned
 BY = "AUTO"
 
@@ -119,6 +120,7 @@ def oca_state(pos, eastbound):
 class RclAuto:
     def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True):
         self.store, self.queue, self.network, self.natrak = store, queue, network, natrak
+        self.next_send = 0.0              # no reminder is queued before this time (PACE_SECONDS after the last one finished)
         self.wake = threading.Event()     # set when a reminder finishes or is released: the loop checks again at once instead of after TICK_SECONDS
         self.answered_logged = set()   # flights whose "answered" line is already in the history
         self.noreply_logged = set()
@@ -503,6 +505,8 @@ class RclAuto:
             if t < tr["next"]:
                 continue
             to_send.append((cs, rec, tr, voice_kind, tkey))
+        if to_send and t < self.next_send:
+            return None                                              # pace the messages: the next one waits its turn
         for cs, rec, tr, voice_kind, tkey in to_send:
             body = {"type": "natmsg", "callsign": cs, "auto": True}
             if voice_kind:
@@ -524,6 +528,7 @@ class RclAuto:
         """Called when the plugin reports back on one of our commands (cmd is the finished queue item)."""
         cs = str(cmd.get("callsign", "")).upper()
         self.activity = self.now()
+        self.next_send = self.activity + PACE_SECONDS
         with self.lock:
             info = self.inflight.pop(cs, None)
             voice = bool(info and info.get("voice"))
@@ -536,7 +541,7 @@ class RclAuto:
                     self.batch["failed"].append(cs)
         if not info:
             return
-        self.wake.set()                                     # the next waiting reminder goes straight away
+        self.wake.set()                                     # the next waiting reminder follows after PACE_SECONDS
         if ok:
             with self.store.lock:
                 self.store.db.execute("INSERT OR REPLACE INTO %s VALUES (?, ?)" % ("rcl_voice" if voice else "rcl_auto"), (cs, self.now()))
@@ -577,5 +582,8 @@ class RclAuto:
             to_scan = self.next_scan - self.now()
             if 0 < to_scan < wait:
                 wait = to_scan + 0.2                                  # wake up when the check is due, so the pop-up countdown is true
+            to_pace = self.next_send - self.now()
+            if 0 < to_pace < wait:
+                wait = to_pace + 0.2                                  # the next paced message goes out as soon as its turn comes
             self.wake.wait(wait)
             self.wake.clear()
