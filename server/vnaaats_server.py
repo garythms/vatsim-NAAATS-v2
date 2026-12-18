@@ -3664,7 +3664,7 @@ def main():
     hook = os.environ.get("VNAAATS_ADMIN_WEBHOOK", "").strip()
     if hook:
         logs.notifier = adminlog_mod.Notifier(hook, summary_hours=float(os.environ.get("VNAAATS_SUMMARY_HOURS", "6") or 6),
-                                         ping_user=os.environ.get("VNAAATS_ADMIN_PING", ""))
+                                         ping_user=os.environ.get("VNAAATS_ADMIN_PING", ""), report_dir=logs.dir)
         threading.Thread(target=logs.notifier.run, daemon=True).start()
         log.info("Admin log alerts are ON (errors ping %s, summary every %s hours)", "you" if os.environ.get("VNAAATS_ADMIN_PING") else "@here", os.environ.get("VNAAATS_SUMMARY_HOURS", "6"))
     if not logs.token:

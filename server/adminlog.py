@@ -102,7 +102,7 @@ class LogHub:
         cutoff = time.time() - DAYS_KEEP * 86400
         for name in os.listdir(self.dir):
             p = os.path.join(self.dir, name)
-            if name.startswith("plugin-") and name.endswith(".log") and os.path.getmtime(p) < cutoff:
+            if ((name.startswith("plugin-") and name.endswith(".log")) or (name.startswith("crash-") and name.endswith(".txt"))) and os.path.getmtime(p) < cutoff:
                 try:
                     os.remove(p)
                 except OSError:
@@ -160,8 +160,9 @@ class Notifier:
     """Discord: a message with @here when plugins report errors (batched, repeats held back), and a plain summary every few hours.
     Sending happens on its own thread and never blocks the plugins; a failed post is dropped."""
 
-    def __init__(self, webhook, post=None, summary_hours=6, cooldown=900, batch_seconds=60, ping_user=""):
+    def __init__(self, webhook, post=None, summary_hours=6, cooldown=900, batch_seconds=60, ping_user="", report_dir=None):
         self.webhook = webhook
+        self.report_dir = report_dir            # a full crash report is also written here as crash-<date>-<time>-<position>.txt
         # Who to ping on errors: a Discord user id (numeric) pings just that person; empty keeps @here.
         self.ping_user = re.sub(r"\D", "", ping_user or "")
         self.post = post or self._post
@@ -170,6 +171,8 @@ class Notifier:
         self.batch_s = batch_seconds
         self.lock = threading.Lock()
         self.pending = []                       # (me, version, line) waiting for the next alert
+        self.crashes = []                       # (me, version, line) crash reports from the plugin's crash catcher, waiting to be sent
+        self.crash_seen = collections.deque(maxlen=200)   # crash lines already reported (the same tail is never alerted twice)
         self.last_sent = {}                     # normalised error -> when it was last alerted
         self.suppressed = 0
         self.reset_stats()
@@ -182,6 +185,13 @@ class Notifier:
     def note(self, me, version, lines, prev=False):
         """Called for every batch a plugin sends."""
         if prev:
+            # The end of the previous session's log arrives when EuroScope starts again. A crash line written by the plugin's crash catcher
+            # is in it: that is a crash report, and it always alerts (no repeat hold-back). Everything else from a previous session is ignored.
+            with self.lock:
+                for line in lines:
+                    if "[CrashCatcher]" in line and line not in self.crash_seen:
+                        self.crash_seen.append(line)
+                        self.crashes.append((me, str(version), line, list(lines)))
             return
         with self.lock:
             st = self.stats
@@ -209,6 +219,53 @@ class Notifier:
 
     def ping_text(self):
         return "<@%s>" % self.ping_user if self.ping_user else "@here"
+
+    @staticmethod
+    def _interesting(lines):
+        """The previous session's tail without the screen-refresh chatter: what the plugin was actually doing."""
+        out = []
+        for ln in lines:
+            if "CrashCatcher" in ln or "end of the previous session" in ln:
+                continue
+            if "OnRefresh] Refreshing" in ln or "Current cursor position" in ln or "Recalculating STCA" in ln or "Screen refresh forced" in ln:
+                continue
+            out.append(re.sub(r"^\[[A-Z]+ ([0-9:.]+)\]\s*", r"\1 ", ln))
+        return out
+
+    def _save_report(self, me, ver, line, lines):
+        if not self.report_dir:
+            return
+        try:
+            os.makedirs(self.report_dir, exist_ok=True)
+            stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d-%H%M%S")
+            name = "crash-%s-%s.txt" % (stamp, re.sub(r"[^A-Z0-9_\-]", "", me.upper())[:16] or "UNKNOWN")
+            with open(os.path.join(self.report_dir, name), "w", encoding="utf-8") as f:
+                f.write("Plugin crash report for %s, plugin v%s, received %s UTC\n\n%s\n\nEnd of the previous session's log (everything the plugin sent):\n" % (me, ver, stamp, line))
+                f.write("\n".join(lines) + "\n")
+        except OSError:
+            pass
+
+    def crash_texts(self):
+        """The messages for the crash reports waiting: for each, the alert itself and (when there is something to show) what the plugin was doing."""
+        with self.lock:
+            crashes, self.crashes = self.crashes, []
+        allowed = {"users": [self.ping_user]} if self.ping_user else {"parse": ["everyone"]}
+        out = []
+        for me, ver, line, lines in crashes[:5]:
+            self._save_report(me, ver, line, lines)
+            body = re.sub(r"^\[[A-Z]+ [0-9:.]+\]\s*\[CrashCatcher\]\s*", "", line)
+            fatal = "UNHANDLED" in body
+            out.append({"content": ("%s **EuroScope %s** `%s` v%s: %s" % (self.ping_text(), "crashed" if fatal else "hit a serious error", me, ver, body[:420].replace("`", "'")))[:1900],
+                        "allowed_mentions": allowed})
+            ctx = self._interesting(lines)[-18:]
+            if ctx:
+                text = "\n".join(c[:150] for c in ctx).replace("`", "'")
+                while len(text) > 1700 and "\n" in text:
+                    text = text[text.index("\n") + 1:]
+                out.append({"content": "What the plugin was doing before it stopped (`%s`):\n```\n%s\n```" % (me, text[-1700:])})
+        if len(crashes) > 5:
+            out.append({"content": "...and %d more crash reports (see the crash-*.txt files in the log folder)" % (len(crashes) - 5)})
+        return out
 
     def alert_text(self):
         with self.lock:
@@ -244,6 +301,8 @@ class Notifier:
         """One pass of the loop (called every few seconds; tests call it directly)."""
         now = time.time() if now is None else now
         try:
+            for c in self.crash_texts():
+                self.post(c)
             a = self.alert_text()
             if a:
                 self.post(a)

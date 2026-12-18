@@ -1004,6 +1004,43 @@ class NotifierTests(unittest.TestCase):
         n.note("A", "1", ["[ERR 1] x"])
         n.tick()
 
+    def test_a_crash_report_from_the_previous_session_alerts_once(self):
+        n, sent = self.make(ping_user="123456789012345678")
+        crash = "[EXC 09:15:14.1] [CrashCatcher] UNHANDLED error, EuroScope is closing: code 0xC0000005 at VatsimNAAATS.dll+0x1A2B, thread 4, last step \"Drawing target and tag: BAW1\""
+        n.note("NAT_FSS", "2.9.12", ["[LOG 08:00:00.1] [CRadarDisplay::OnRefresh] Refreshing controller list.", "[LOG 09:15:13.9] [CDataHandler::ApplyPendingNetwork] Filed route applied to UAE3MX: GOMUP", crash], prev=True)
+        n.tick()
+        self.assertEqual(len(sent), 2)                                # the alert, then what the plugin was doing
+        self.assertIn("EuroScope crashed", sent[0]["content"])
+        self.assertIn("NAT_FSS", sent[0]["content"])
+        self.assertIn("Drawing target and tag: BAW1", sent[0]["content"])
+        self.assertTrue(sent[0]["content"].startswith("<@123456789012345678>"))
+        self.assertIn("Filed route applied to UAE3MX", sent[1]["content"])     # the context shows what it was doing
+        self.assertNotIn("Refreshing controller list", sent[1]["content"])     # without the refresh chatter
+        n.note("NAT_FSS", "2.9.12", [crash], prev=True)             # the same line again (a resent tail): no second alert
+        n.tick()
+        self.assertEqual(len(sent), 2)
+
+    def test_a_crash_report_is_saved_as_a_file(self):
+        import adminlog, tempfile, os
+        with tempfile.TemporaryDirectory() as d:
+            sent = []
+            n = adminlog.Notifier("http://x", post=sent.append, report_dir=d)
+            n.note("NAT_FSS", "2.9.12", ["[LOG 1] [X] before", "[EXC 2] [CrashCatcher] UNHANDLED error, EuroScope is closing: code 0xC0000005"], prev=True)
+            n.tick()
+            files = [f for f in os.listdir(d) if f.startswith("crash-") and f.endswith(".txt")]
+            self.assertEqual(len(files), 1)
+            self.assertIn("NAT_FSS", files[0])
+            text = open(os.path.join(d, files[0])).read()
+            self.assertIn("0xC0000005", text)
+            self.assertIn("before", text)
+
+    def test_a_handled_serious_error_is_worded_as_such(self):
+        n, sent = self.make()
+        n.note("A", "1", ["[EXC 1] [CrashCatcher] error raised: code 0xC0000005 at x+0x1"], prev=True)
+        n.tick()
+        self.assertIn("hit a serious error", sent[0]["content"])
+        self.assertNotIn("crashed", sent[0]["content"])
+
     def test_prev_session_lines_never_alert(self):
         n, sent = self.make()
         n.note("A", "1", ["[ERR 1] old crash"], prev=True)
