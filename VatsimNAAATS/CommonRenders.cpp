@@ -123,8 +123,6 @@ CRect CCommonRenders::RenderCheckBox(CDC* dc, Graphics* g, CRadarScreen* screen,
 	dc->RestoreDC(sDC);
 
 	// Clean up
-	DeleteObject(&white);
-	DeleteObject(&grey);
 
 	// Add object
 	screen->AddScreenObject(obj->Type, to_string(obj->Id).c_str(), rect, false, "");
@@ -231,9 +229,6 @@ void CCommonRenders::RenderDropDown(CDC* dc, Graphics* g, CRadarScreen* screen, 
 	dc->RestoreDC(sDC);
 
 	// Clean up
-	DeleteObject(&brush);
-	DeleteObject(&darkerPen);
-	DeleteObject(&white);
 
 	// Add object
 	screen->AddScreenObject(obj->Type, to_string(obj->Id).c_str(), button, false, "");
@@ -326,9 +321,6 @@ void CCommonRenders::RenderScrollBar(CDC* dc, Graphics* g, CRadarScreen* screen,
 	screen->AddScreenObject(scrollView->Type, to_string(scrollView->Id).c_str(), grip, true, "");
 
 	// Cleanup
-	DeleteObject(&brush);
-	DeleteObject(&lighterPen);
-	DeleteObject(&darkerPen);
 
 	// Restore device context
 	dc->RestoreDC(sDC);
@@ -392,7 +384,6 @@ void CCommonRenders::RenderTracks(CDC* dc, Graphics* g, CRadarScreen* screen, CO
 	}
 
 	// Cleanup
-	DeleteObject(&pen);
 
 	// Restore context
 	dc->RestoreDC(iDC);
@@ -463,8 +454,6 @@ void CCommonRenders::RenderRoutes(CDC* dc, Graphics* g, CRadarScreen* screen) {
 	}
 
 	// Cleanup
-	DeleteObject(&pen);
-	DeleteObject(&brush);
 
 	// Restore context
 	dc->RestoreDC(iDC);
@@ -544,8 +533,6 @@ void CCommonRenders::RenderQDM(CDC* dc, Graphics* g, CRadarScreen* screen, CPosi
 	}
 
 	// Cleanup
-	DeleteObject(&pen);
-	DeleteObject(&brush);
 
 	// Restore context
 	dc->RestoreDC(iDC);

@@ -1260,44 +1260,10 @@ POINT CUtils::GetIntersectionFromPointBearing(POINT position1, POINT position2, 
 
 HANDLE CUtils::GetESProcess()
 {
-	CString strProcessName = "EuroScope.exe";
-
-	DWORD aProcesses[1024], cbNeeded, cProcesses;
-	if (!EnumProcesses(aProcesses, sizeof(aProcesses), &cbNeeded))
-		return NULL;
-
-	// Calculate how many process identifiers were returned.
-	cProcesses = cbNeeded / sizeof(DWORD);
-
-	// Print the name and process identifier for each process.
-	for (unsigned int i = 0; i < cProcesses; i++)
-	{
-		DWORD dwProcessID = aProcesses[i];
-		// Get a handle to the process
-		HANDLE hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, dwProcessID);
-
-		// Get the process name
-		TCHAR szEachProcessName[MAX_PATH];
-		if (NULL != hProcess)
-		{
-			HMODULE hMod;
-			DWORD cbNeeded;
-
-			// Iterate
-			if (EnumProcessModules(hProcess, &hMod, sizeof(hMod), &cbNeeded))
-			{
-				GetModuleBaseName(hProcess, hMod, szEachProcessName, sizeof(szEachProcessName) / sizeof(TCHAR));
-			}
-		}
-
-		// Return
-		if (strProcessName.CompareNoCase(szEachProcessName) == 0)
-			return hProcess;
-
-		CloseHandle(hProcess);
-	}
-
-	return NULL;
+	// The plugin runs inside EuroScope, so EuroScope's process is this process. The old version listed every process on the computer, opened
+	// each one and handed back a handle that no caller ever closed: the cursor thread did that in a loop with no pause, leaking a handle on every
+	// pass. The pseudo handle from GetCurrentProcess() needs no closing.
+	return GetCurrentProcess();
 }
 
 string CUtils::GetLatLonString(CPosition* pos, bool space, int precision, bool showDecimal) { 
