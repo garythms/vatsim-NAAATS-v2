@@ -44,7 +44,7 @@
       <div class="px-3 py-1 bg-red-700 font-bold">Close {($session.position ?? "").toUpperCase()}</div>
       <div class="p-3 text-sm">
         <div class="text-base font-bold">Close this position with no relief?</div>
-        <div class="mt-1">After a 10 second countdown, every aircraft connected to your CPDLC station gets <i>THIS POSITION IS NOW CLOSING</i> and then the UNICOM message (they are logged off when they answer). Your EuroScope then types <i>ALL STATIONS - THIS POSITION IS NOW CLOSING - SERVICES TERMINATED - MONITOR UNICOM ON 122.800</i> on your frequency. It comes to the front for a moment, so please do not change windows.</div>
+        <div class="mt-1">After a 10 second countdown, your EuroScope types <i>ALL STATIONS - THIS POSITION IS NOW CLOSING - SERVICES TERMINATED - MONITOR UNICOM ON 122.800</i> on your frequency. Then every aircraft connected to your CPDLC station gets <i>THIS POSITION IS NOW CLOSING</i> and the UNICOM message (they are logged off when they answer). EuroScope comes to the front for a moment, so please do not change windows.</div>
         <div class="mt-2 flex gap-2">
           <button class="px-3 py-1 font-bold bg-red-700 border border-red-300" disabled={busy} on:click={() => go("start")}>Close position</button>
           <button class="px-3 py-1 border border-blue-6" on:click={() => closeAsk.set(false)}>Not now</button>

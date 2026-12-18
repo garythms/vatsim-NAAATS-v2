@@ -1,10 +1,10 @@
 """Closing a position with no relief.
 
 The controller presses "Close position". A pop-up counts down 10 seconds (they can postpone it 5 minutes or cancel it), then:
-  1. every aircraft connected to that controller's CPDLC station gets "THIS POSITION IS NOW CLOSING ..." and then the UNICOM message
-     (the pilot is logged off when they answer, and the tag is released), and
-  2. the controller's own EuroScope is told to click the frequency, press Esc, paste "ALL STATIONS - THIS POSITION IS NOW CLOSING - ..."
-     onto it and press Enter (the plugin's "closemsg" command).
+  1. the controller's own EuroScope is told to click the frequency, press Esc, paste "ALL STATIONS - THIS POSITION IS NOW CLOSING - ..."
+     onto it and press Enter (the plugin's "closemsg" command), and then
+  2. every aircraft connected to that controller's CPDLC station gets "THIS POSITION IS NOW CLOSING ..." and then the UNICOM message
+     (the pilot is logged off when they answer, and the tag is released).
 Only the controller who pressed the button can postpone or cancel it. Nothing is sent to anyone else's station.
 """
 import logging
@@ -84,6 +84,9 @@ class PositionClose:
         """Send the closing messages. Runs on the loop thread (each Hoppie call takes a moment)."""
         st = self.get_station(job["token"])
         by = ("%s (closing)" % job["position"])[:60]
+        cid = self.queue.add(job["position"], "closemsg", "", {"text": FREQ_TEXT}, by=by)       # the EuroScope message goes first, so nothing in the CPDLC step can stop it
+        with self.lock:
+            job["cid"] = cid
         callsigns = []
         if st is not None:
             with st.lock:
@@ -100,9 +103,7 @@ class PositionClose:
                 log.warning("Close position: %s failed: %s", cs, e)
                 with self.lock:
                     job["failed"].append(cs)
-        cid = self.queue.add(job["position"], "closemsg", "", {"text": FREQ_TEXT}, by=by)
         with self.lock:
-            job["cid"] = cid
             job["state"] = "done"
             job["ts"] = self.now()
         log.info("Close position: %s closed (%d aircraft messaged, %d failed)", job["position"], job["sent"], len(job["failed"]))
