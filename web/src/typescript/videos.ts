@@ -3,6 +3,7 @@
 export const YOUTUBE: Record<string, string> = {
   "/vNAAATS-intro.mp4": "BxTc4cCGxi0",
   "/training/vNAAATS-howto-1-FDD.mp4": "KwRL88gSI3I",
+  "/training/vNAAATS-howto-10-Start-up-process.mp4": "SHA5XuwnCe4",
   "/training/vNAAATS-howto-4-VACS-TrackAudio.mp4": "JzPpafo1S8g",
   "/training/vNAAATS-howto-2-CPDLC.mp4": "dUDJd0Cpj2w",
   "/training/vNAAATS-howto-3-natTrak.mp4": "gHDfT0QEJTI",

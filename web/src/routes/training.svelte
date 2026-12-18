@@ -10,6 +10,7 @@
   // The how-to videos. They are small files served from this site and only load when played.
   const howto = [
     { file: "vNAAATS-howto-1-FDD.mp4", title: "How to use the Flight Data Display", text: "Tracking, releasing and transferring tags, automatic hand-off to relief, contact me, supervisor request, and changing a flight level, speed or SELCAL." },
+    { file: "vNAAATS-howto-10-Start-up-process.mp4", title: "The start up process", text: "Sign in with VATSIM, how the display opens by itself once EuroScope is connected, and the start up flow: connect to CPDLC, the automated RCL messages, and choosing which aircraft to send Contact Me to. Please do not move the mouse or change windows while it runs." },
     { file: "vNAAATS-howto-4-VACS-TrackAudio.mp4", title: "VACS and TrackAudio in FDD for Windows", text: "What VACS and TrackAudio are, setting up VACS remote control, answering VACS calls, who spoke last, and the transmitting-aircraft highlight." },
     { file: "vNAAATS-howto-2-CPDLC.mp4", title: "How to use CPDLC", text: "Signing in with your Hoppie code, accepting pilots, level messages, oceanic clearance requests (RCL) and the automated entry message, contact by voice, UNICOM and the pop-out window." },
     { file: "vNAAATS-howto-3-natTrak.mp4", title: "How to use natTrak through the FDD", text: "The pending and cleared lists, Prepare in natTrak, RCL processed, Send reclearance and Auto RCL with the red star." },
