@@ -158,6 +158,31 @@ def plugin_running_report(info, required, now, fresh=120):
 
 NATTRAK_PLUGIN_URL = os.environ.get("VNAAATS_NATTRAK_PLUGIN_URL", "https://nattrak.vatsim.net/api/plugins")
 SESSION_COOKIE = "vnaaats_session"
+CONFLICT_ACK_GRACE_SECONDS = 600         # an acknowledged conflict alert that goes missing from the plugin's reports stays acknowledged this long
+
+
+def update_conflict_acks(acks, gone, live, now):
+    """Called with each conflict report of a position. acks: {pair key: tier acknowledged}, gone: {pair key: when it was first missing},
+    live: {pair key: tier now}. An alert that sits on the edge of the minimum comes and goes between reports; forgetting its acknowledgement at once
+    made it pop up again every time it came back, so it is forgotten only after it has been gone for CONFLICT_ACK_GRACE_SECONDS. An alert that
+    gets worse (warning acknowledged, now critical) needs attention again straight away."""
+    for k in list(acks):
+        if k in live:
+            gone.pop(k, None)
+            if acks[k] == "W" and live[k] == "C":
+                del acks[k]
+        elif now - gone.setdefault(k, now) > CONFLICT_ACK_GRACE_SECONDS:
+            del acks[k]
+            gone.pop(k, None)
+    for k in list(gone):
+        if k not in acks:
+            del gone[k]
+
+
+def conflict_is_acked(acks, key, tier):
+    """An acknowledged critical alert also covers the same pair dropping back to a warning (it flickered between the two); a warning does not cover critical."""
+    a = acks.get(key)
+    return a == tier or (a == "C" and tier == "W")
 SESSION_SECONDS = 12 * 3600
 TABLET_CODE_SECONDS = 300
 CONNECT_COOKIE = "vnaaats_vc"             # set after "Sign in with VATSIM": the controller is verified and the display waits for their live position
@@ -2073,6 +2098,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
     RETRACK_WINDOW = 300              # seconds: after a crash the controller gets the aircraft back if they return within this time
     conflicts_now = {}                # controller callsign -> {"pairs": [dict], "ts"}: the conflict alerts that EuroScope reported for aircraft that controller tracks
     conflict_acks = {}                # controller callsign -> {"A-B": tier acknowledged on the FDD ("W" or "C")}
+    conflict_ack_gone = {}            # controller callsign -> {"A-B": when its alert was last missing from a report}: an acknowledgement survives a short gap
     plugin_seen = {}                  # controller callsign -> last time its plugin asked for commands (so we know it is alive)
 
     def key_problem(code):
@@ -3208,9 +3234,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                             conflicts_now[me] = {"pairs": pairs, "ts": time.time()}
                             acks = conflict_acks.setdefault(me, {})
                             live = {x["key"]: x["tier"] for x in pairs}
-                            for k in list(acks):
-                                if k not in live or (acks[k] == "W" and live[k] == "C"):   # gone, or got worse: needs attention again
-                                    del acks[k]
+                            update_conflict_acks(acks, conflict_ack_gone.setdefault(me, {}), live, time.time())
                     return self._send(200, {"ok": True})
                 if p == "/PluginTracked":                     # the plugin reports which aircraft this controller is tracking
                     bad = key_problem(q.get("code", ""))
@@ -3261,7 +3285,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         cur = conflicts_now.get(pos)
                         fresh = bool(cur) and time.time() - cur["ts"] < 45         # the plugin reports at least every 15 s
                         acks = conflict_acks.get(pos, {})
-                        out = [dict(x, acked=(acks.get(x["key"]) == x["tier"])) for x in (cur["pairs"] if fresh else [])]
+                        out = [dict(x, acked=conflict_is_acked(acks, x["key"], x["tier"])) for x in (cur["pairs"] if fresh else [])]
                     return self._send(200, {"conflicts": out})
                 if p == "/asel":                              # the FDD asks which aircraft its controller clicked in EuroScope
                     sess = self._session()
