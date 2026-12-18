@@ -7,12 +7,12 @@
   import { onDestroy, onMount } from "svelte";
   import * as utils from "../../typescript/fdd/utils";
   import Button from "../../props/fdd/button.svelte";
-  import Checkbox from "../../props/fdd/checkbox.svelte";
   import FlightStrip from "../../props/fdd/flight_strip.svelte";
   import { settingsOpen } from "../../typescript/fdd/settings";
   import { reliefOpen } from "../../typescript/fdd/relief";
   import { coachOpen, coachOn, coachState } from "../../typescript/fdd/coach";
   import * as acmenu from "../../typescript/fdd/acmenu";
+  import { overdueOn, playOverdueTone } from "../../typescript/fdd/alertprefs";
   import * as dataHandler from "../../typescript/fdd/data";
   import * as site from "../../typescript/site";
   import * as sess from "../../typescript/fdd/session";
@@ -101,18 +101,25 @@
   let filter: string = "ALL";
   // Filter tick boxes. Nothing ticked = show everything. Different groups narrow each other (Tracked AND direction AND level);
   // within a group any ticked box counts (EB or WB, HL or LL), so EB + WB shows both directions.
-  let showMine: boolean = false;
-  let showEb: boolean = false;
-  let showWb: boolean = false;
-  let showRr: boolean = false;      // RR: random routings only
-  let showTango: boolean = false;   // TANGO: Shanwick Tango routes only
-  function typeMatch(ac: any, track: string, mine: boolean, eb: boolean, wb: boolean, rr: boolean, tg: boolean): boolean {
-    if (mine) {
+  let fTrk: string = "ALL";         // ALL | MINE (tracked by me) | TRACKED (by anyone) | OTHERS (tracked by someone else) | UNTRACKED
+  let fDir: string = "ALL";         // ALL | EB | WB
+  let fRte: string = "ALL";         // ALL | TRACKS (not random or Tango) | RR | TANGO
+  let filtersOpen: boolean = false;
+  $: filtersActive = (fTrk !== "ALL" ? 1 : 0) + (fDir !== "ALL" ? 1 : 0) + (fRte !== "ALL" ? 1 : 0);
+  function typeMatch(ac: any, track: string, trk: string, dir: string, rte: string): boolean {
+    const by: string = (ac.TrackedBy ?? "").toUpperCase();
+    if (trk !== "ALL") {
       const me: string = ($session.position ?? "").toUpperCase();
-      if (!me || (ac.TrackedBy ?? "").toUpperCase() !== me) return false;
+      if (trk === "MINE" && (!me || by !== me)) return false;
+      if (trk === "TRACKED" && by === "") return false;
+      if (trk === "OTHERS" && (by === "" || by === me)) return false;
+      if (trk === "UNTRACKED" && by !== "") return false;
     }
-    if ((eb || wb) && !((eb && ac.Direction) || (wb && !ac.Direction))) return false;
-    if ((rr || tg) && !((rr && track === "RR") || (tg && dataHandler.isTangoTrack(track)))) return false;
+    if (dir === "EB" && !ac.Direction) return false;
+    if (dir === "WB" && ac.Direction) return false;
+    if (rte === "RR" && track !== "RR") return false;
+    if (rte === "TANGO" && !dataHandler.isTangoTrack(track)) return false;
+    if (rte === "TRACKS" && (track === "RR" || dataHandler.isTangoTrack(track))) return false;
     return true;
   }
   // Search, grouping and sorting
@@ -140,14 +147,14 @@
     }
   }
   type Group = { key: string; label: string; track: string; rows: any[]; kind?: string };
-  function buildGroups(_tick: number, _win: string, f: string, mine: boolean, eb: boolean, wb: boolean, rr: boolean, tg: boolean, s: string, g: string, by: string, _hid: Record<string, number>, _pick: string, _pos: string): Group[] {
+  function buildGroups(_tick: number, _win: string, f: string, trk: string, dir: string, rte: string, s: string, g: string, by: string, _hid: Record<string, number>, _pick: string, _pos: string): Group[] {
     const out: Group[] = [];
     const cmp = sorter(by);
     if (g === "LEVEL") {
       const byLevel = new Map<number, any[]>();
       dataHandler.networkAircraft.forEach((m, track) => {
         for (const ac of m.values()) {
-          if (!matches(ac, track, f, mine, eb, wb, rr, tg) || !searchMatch(ac, s)) continue;
+          if (!matches(ac, track, f, trk, dir, rte) || !searchMatch(ac, s)) continue;
           const k = ac.AssignedLevel > 0 ? ac.AssignedLevel : 0;
           byLevel.set(k, [...(byLevel.get(k) ?? []), ac]);
         }
@@ -160,7 +167,7 @@
       const byDir: Record<string, any[]> = { WB: [], EB: [] };
       dataHandler.networkAircraft.forEach((m, track) => {
         for (const ac of m.values()) {
-          if (!matches(ac, track, f, mine, eb, wb, rr, tg) || !searchMatch(ac, s)) continue;
+          if (!matches(ac, track, f, trk, dir, rte) || !searchMatch(ac, s)) continue;
           byDir[ac.Direction ? "EB" : "WB"].push(ac);
         }
       });
@@ -171,7 +178,7 @@
       const byEntry = new Map<string, any[]>();
       dataHandler.networkAircraft.forEach((m, track) => {
         for (const ac of m.values()) {
-          if (!matches(ac, track, f, mine, eb, wb, rr, tg) || !searchMatch(ac, s)) continue;
+          if (!matches(ac, track, f, trk, dir, rte) || !searchMatch(ac, s)) continue;
           const k = ac.Entry || "?";
           byEntry.set(k, [...(byEntry.get(k) ?? []), ac]);
         }
@@ -183,7 +190,7 @@
     const tangoGroups: Group[] = [];
     let rrGroup: Group | null = null;
     dataHandler.networkAircraft.forEach((m, track) => {
-      const rows = [...m.values()].filter((ac) => isPicked(ac) || (matches(ac, track, f, mine, eb, wb, rr, tg) && searchMatch(ac, s))).sort(cmp);
+      const rows = [...m.values()].filter((ac) => isPicked(ac) || (matches(ac, track, f, trk, dir, rte) && searchMatch(ac, s))).sort(cmp);
       if (rows.length === 0) return;
       const grp: Group = { key: track, label: track != "RR" ? track : "RANDOM", track, rows };
       if (track === "RR") rrGroup = grp; else if (dataHandler.isTangoTrack(track)) tangoGroups.push(grp); else out.push(grp);
@@ -193,12 +200,16 @@
     if (rrGroup) out.push(rrGroup);
     return out;
   }
-  $: groups = buildGroups(tickN, windowMode, filter, showMine, showEb, showWb, showRr, showTango, search, groupBy, sortBy, $hidden, $espicked, $session.position);
+  $: groups = buildGroups(tickN, windowMode, filter, fTrk, fDir, fRte, search, groupBy, sortBy, $hidden, $espicked, $session.position);
   $: hiddenCount = (tickN >= 0 && windowMode === "WINDOW") ? (() => { let n = 0; dataHandler.networkAircraft.forEach((m) => m.forEach((ac: any) => { if (ac.Relevant && utils.isRecent(ac.LastUpdated) && !dataHandler.trafficView(ac, WIN_AHEAD, WIN_BEHIND, dataHandler.scopeForPosition($session.position)).show) n++; })); return n; })() : 0;
   // Number of fix columns: the longest route among the shown flights and track headers, so every row lines up
   $: cols = Math.min(10, Math.max(5, ...groups.map((g) => Math.max(g.track && g.track !== "RR" ? (dataHandler.currentNatTracks.get(g.track)?.Route.length ?? 0) : 0, ...g.rows.map((r: any) => r.RouteEtas.length)))));
   $: shownCount = groups.reduce((n, g) => n + g.rows.length, 0);
-  $: concOverdueN = dataHandler.concOverdueList().length + 0 * tickN;
+  $: overdueList = $overdueOn && tickN >= 0 ? dataHandler.concOverdueList() : [];
+  $: concOverdueN = overdueList.length;
+  // a tone when a flight newly becomes overdue (not for the ones already overdue when the page opened)
+  let overdueKnown: Set<string> | null = null;
+  $: { const now = new Set(overdueList); if (overdueKnown !== null && [...now].some((c) => !overdueKnown!.has(c))) playOverdueTone(); overdueKnown = now; }
   $: conflictCount = [...dataHandler.conflicts.keys()].length + 0 * tickN;
   let alertIdx: number = 0;
   function nextAlert(): void {
@@ -240,24 +251,24 @@
     if (e.key === "Escape") search = "";
   }
   function setFilter(f: string): void { filter = f; }
-  function resetFilters(): void { filter = "ALL"; showMine = showEb = showWb = showRr = showTango = false; search = ""; setWindowMode("WINDOW"); groupBy = "TRACK"; sortBy = "DEFAULT"; }
+  function resetFilters(): void { filter = "ALL"; fTrk = fDir = fRte = "ALL"; search = ""; setWindowMode("WINDOW"); groupBy = "TRACK"; sortBy = "DEFAULT"; }
   // The aircraft just clicked in EuroScope is always on the list, whatever the filters, search, window or Hide say
   function isPicked(ac: any): boolean { return !!$espicked && ac.Callsign.toUpperCase() === $espicked && !!ac.Relevant; }
-  function matches(ac: any, track: string, f: string, mine: boolean, eb: boolean, wb: boolean, rr: boolean, tg: boolean): boolean {
+  function matches(ac: any, track: string, f: string, trk: string, dir: string, rte: string): boolean {
     if (isPicked(ac)) return true;
     if (!ac.Relevant || !utils.isRecent(ac.LastUpdated)) return false;
     if ($hidden[ac.Callsign.toUpperCase()]) return false;     // hidden by this person only
-    if (!typeMatch(ac, track, mine, eb, wb, rr, tg)) return false;
+    if (!typeMatch(ac, track, trk, dir, rte)) return false;
     if (windowMode === "WINDOW" && !dataHandler.trafficView(ac, WIN_AHEAD, WIN_BEHIND, dataHandler.scopeForPosition($session.position)).show) return false;
     switch (f) {
       case "RR": return track == "RR";
       default: return true;
     }
   }
-  function groupHasMatch(track: string, f: string, mine: boolean, eb: boolean, wb: boolean, rr: boolean, tg: boolean): boolean {
+  function groupHasMatch(track: string, f: string, trk: string, dir: string, rte: string): boolean {
     const m = dataHandler.networkAircraft.get(track);
     if (!m) return false;
-    for (const ac of m.values()) if (matches(ac, track, f, mine, eb, wb, rr, tg)) return true;
+    for (const ac of m.values()) if (matches(ac, track, f, trk, dir, rte)) return true;
     return false;
   }
 
@@ -343,12 +354,46 @@
   <div class="flex flex-row flex-wrap gap-y-2 justify-around items-center w-full min-h-[3.5rem] border-blue-10 border-b-2 text-white py-3 font-regular font-light">
     <div class="flex flex-row items-center justify-start 2xl:scale-100 xl:scale-85">
       <div class="px-0.5 hover:cursor-default">
-        <div class="flex items-center justify-between min-w-5 2xl:h-9 xl:h-8 px-1 border-2 border-r-blue-8 border-b-blue-8 border-l-blue-0 border-t-blue-0">
-          <Checkbox identifier={"mine"} label={"TRKD"} title={"Tracked: only the flights you are tracking at your position"} bind:checked={showMine} />
-          <Checkbox identifier={"eb"} label={"EB"} title={"Eastbound flights"} bind:checked={showEb} />
-          <Checkbox identifier={"wb"} label={"WB"} title={"Westbound flights"} bind:checked={showWb} />
-          <Checkbox identifier={"rr"} label={"RR"} title={"Random routings only"} bind:checked={showRr} />
-          <Checkbox identifier={"tango"} label={"TANGO"} title={"Shanwick Tango routes only"} bind:checked={showTango} />
+        <div class="relative">
+          <button class="flex items-center gap-2 2xl:h-9 xl:h-8 px-3 border-2 border-r-blue-8 border-b-blue-8 border-l-blue-0 border-t-blue-0 {filtersActive > 0 ? 'bg-blue-10 text-black font-bold' : 'bg-blue-2'}" title="Choose which flights are listed: tracking, direction, route" aria-expanded={filtersOpen} on:click={() => (filtersOpen = !filtersOpen)}>
+            Filters{filtersActive > 0 ? " (" + filtersActive + ")" : ""} <span class="text-xs">{filtersOpen ? "▲" : "▼"}</span>
+          </button>
+          {#if filtersOpen}
+            <div class="absolute left-0 top-full mt-1 z-40 w-72 bg-blue-2 border-2 border-blue-10 shadow-lg text-sm" role="dialog" aria-label="Filters">
+              <div class="flex flex-row items-center px-3 py-1 bg-blue-3 font-bold">
+                <span>Filters</span>
+                <button class="ml-auto px-2 border border-blue-6 hover:bg-blue-4" on:click={() => (filtersOpen = false)}>Close</button>
+              </div>
+              <div class="p-3 flex flex-col gap-2">
+                <label class="flex items-center justify-between gap-2" title="Which flights by who is tracking them">Tracking
+                  <select class="text-black w-44" bind:value={fTrk}>
+                    <option value="ALL">All flights</option>
+                    <option value="MINE">Tracked by me</option>
+                    <option value="TRACKED">Tracked by anyone</option>
+                    <option value="OTHERS">Tracked by someone else</option>
+                    <option value="UNTRACKED">Untracked</option>
+                  </select>
+                </label>
+                <label class="flex items-center justify-between gap-2" title="Eastbound or westbound">Direction
+                  <select class="text-black w-44" bind:value={fDir}>
+                    <option value="ALL">Both directions</option>
+                    <option value="EB">Eastbound</option>
+                    <option value="WB">Westbound</option>
+                  </select>
+                </label>
+                <label class="flex items-center justify-between gap-2" title="NAT tracks, random routings or Shanwick Tango routes">Route
+                  <select class="text-black w-44" bind:value={fRte}>
+                    <option value="ALL">All routes</option>
+                    <option value="TRACKS">NAT tracks only</option>
+                    <option value="RR">Random routings</option>
+                    <option value="TANGO">Tango routes</option>
+                  </select>
+                </label>
+                <div class="text-xs opacity-80">The choices narrow each other, so Untracked and Eastbound lists the untracked eastbound flights. The list updates as you choose and the panel stays open until you close it.</div>
+                <button class="self-start px-2 py-0.5 border border-blue-6 hover:bg-blue-4" on:click={() => { fTrk = fDir = fRte = "ALL"; }}>Clear filters</button>
+              </div>
+            </div>
+          {/if}
         </div>
       </div>
     </div>
@@ -494,7 +539,7 @@
           <div class="px-2 py-1 opacity-70 select-none">No pending requests</div>
         {/if}
         {#each pendingList as p}
-          <div class="flex flex-row px-2 py-0.5 border-b border-blue-4 hover:cursor-pointer {visualOn && dataHandler.isNatTrakAlert(p.callsign) && tickN >= 0 ? 'nt-flash text-black' : ''}"
+          <div class="flex flex-row px-2 py-0.5 border-b border-blue-4 hover:cursor-pointer {visualOn && dataHandler.isNatTrakAlert(p.callsign) && tickN >= 0 ? 'nt-blink' : ''}"
             title="Click to open natTrak and select the aircraft"
             on:click={() => pickRequest(p.callsign, true)}>
             <div class="w-1/5 font-bold">{p.callsign}</div>
@@ -598,7 +643,7 @@
             comm={ac.Comm}
             cpdlc={ac.Cpdlc}
             cpdlcAlert={visualOn && (($cpdlcStatus.unread?.[ac.Callsign] ?? 0) > 0 || $cpdlcAttention.has(ac.Callsign)) && tickN >= 0}
-            concOverdue={visualOn && tickN >= 0 && dataHandler.concOverdueFix(ac) !== ""}
+            concOverdue={$overdueOn && visualOn && tickN >= 0 && dataHandler.concOverdueFix(ac) !== ""}
             warning={(dataHandler.conflicts.get(ac.Callsign) ?? []).join("; ")}
             updatedBy={ac.UpdatedBy}
             updatedAt={ac.UpdatedAt}
@@ -621,5 +666,11 @@
     0%, 100% { background-color: #ef4444; }
     50% { background-color: #fde047; }
   }
-  @media (prefers-reduced-motion: reduce) { :global(.nt-flash) { animation: none; background-color: #fde047; } }
+  /* natTrak pending request: plainly on, off, on, off (yellow with black text, then the normal strip), no colour fade */
+  :global(.nt-blink) { animation: ntblink 1s steps(1, end) infinite; }
+  @keyframes -global-ntblink {
+    0% { background-color: #fde047; color: #000; }
+    50% { background-color: transparent; }
+  }
+  @media (prefers-reduced-motion: reduce) { :global(.nt-flash) { animation: none; background-color: #fde047; } :global(.nt-blink) { animation: none; background-color: #fde047; color: #000; } }
 </style>

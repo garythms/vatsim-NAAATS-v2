@@ -4,6 +4,7 @@
   import { onMount, onDestroy } from "svelte";
   import * as sess from "../../typescript/fdd/session";
   import { playAutoRclChime } from "../../typescript/fdd/cpdlc";
+  import { rclToneOn } from "../../typescript/fdd/alertprefs";
   import { ta } from "../../typescript/fdd/trackaudio";
   const { session, rclAuto, rclPanelOpen, rclWarnLive } = sess;
 
@@ -46,7 +47,7 @@
   async function postpone(): Promise<void> { busy = true; msg = await sess.rclAnswer("postpone"); busy = false; }
   $: countdown = amSender && $rclAuto.on && left !== null && !sending;
   let chimed: boolean = false;                                           // one chime each time the countdown appears
-  $: if (countdown && !chimed) { chimed = true; playAutoRclChime(); } else if (!countdown) chimed = false;
+  $: if (countdown && !chimed) { chimed = true; if ($rclToneOn) playAutoRclChime(); } else if (!countdown) chimed = false;
   let hidden: boolean = false;                                           // Close always works, even while "sending"
   $: if (!(sending && amSender)) hidden = false;
   $: show = ((sending && amSender) && !hidden) || $rclPanelOpen;

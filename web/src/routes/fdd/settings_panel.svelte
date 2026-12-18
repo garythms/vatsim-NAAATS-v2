@@ -4,6 +4,9 @@
   import * as sess from "../../typescript/fdd/session";
   import * as app from "../../typescript/fdd/app";
   import { whatsNewOpen } from "../../typescript/fdd/whatsnew";
+  import * as ap from "../../typescript/fdd/alertprefs";
+  import { handoffSoundOn, setHandoffSound, chime as handoffChime } from "../../typescript/fdd/handoff";
+  import { playAutoRclChime } from "../../typescript/fdd/cpdlc";
   import SelcalOceanic from "./selcal_oceanic.svelte";
   import { mode, modes, setMode } from "../../typescript/fdd/theme";
   import { presenceOn, setPresenceOn } from "../../typescript/fdd/presence";
@@ -12,7 +15,10 @@
   let setupAgain = app.inApp() && app.setupAgainGet();
 
   const { settingsOpen } = st;
-  const { session } = sess;
+  const { session, rclAuto } = sess;
+  const { rclToneOn, handoffOn, overdueOn, overdueToneOn } = ap;
+  let rclMsg: string = "";
+  async function setRclFeature(on: boolean): Promise<void> { rclMsg = await sess.setRclAuto(on); }
 
   type Opt = { key: string; label: string; help: string; choices?: { v: string; t: string }[] };
   const yesNo = [{ v: "1", t: "On" }, { v: "0", t: "Off" }];
@@ -150,6 +156,38 @@
         <div class="text-xs opacity-80 mt-1">{modes.find((m) => m.v === $mode)?.help} Saved on this computer only.</div>
       </div>
       <SelcalOceanic />
+      <div class="mx-3 mb-3 p-2 border border-blue-6 bg-blue-3 text-sm">
+        <div class="font-bold">Automatic features and their alert tones</div>
+        <div class="text-xs opacity-80 mb-2">Each one can be switched off, and each has its own tone you can switch off without losing the feature. These apply at once and are kept on this computer (Auto RCL itself is shared by everyone, so only a controller who can edit can change it). Volume is set with the Volume link.</div>
+        <div class="mb-3">
+          <div class="font-bold">Auto RCL</div>
+          <div class="text-xs opacity-80">Every 10 minutes, sends the RCL reminder to flights 30 to 60 minutes from oceanic entry that have not asked for clearance, typed from the oceanic controller's EuroScope. The tone is the two-note chime during the 10 second countdown before it starts typing.</div>
+          <div class="flex flex-row flex-wrap items-center gap-4 mt-1">
+            <label>Feature <select class="text-black px-1" disabled={!sess.canEdit($session)} value={$rclAuto.on ? "1" : "0"} on:change={(e) => setRclFeature(e.currentTarget.value === "1")}><option value="1">On</option><option value="0">Off</option></select></label>
+            <label>Tone <select class="text-black px-1" value={$rclToneOn ? "1" : "0"} on:change={(e) => ap.setRclTone(e.currentTarget.value === "1")}><option value="1">On</option><option value="0">Off</option></select></label>
+            <button class="px-2 border border-blue-6 hover:bg-blue-4" on:click={() => playAutoRclChime(true)}>Test tone</button>
+          </div>
+          {#if rclMsg}<div class="text-yellow-300 text-xs mt-1">{rclMsg}</div>{/if}
+        </div>
+        <div class="mb-3">
+          <div class="font-bold">Handoff</div>
+          <div class="text-xs opacity-80">A card pops up when an aircraft you are tracking comes within 30 NM of your boundary (or reaches it with nobody online to take it), with the transfer and UNICOM buttons. Switching it off also stops the automatic handoff. The tone is the two rising notes when a card appears.</div>
+          <div class="flex flex-row flex-wrap items-center gap-4 mt-1">
+            <label>Feature <select class="text-black px-1" value={$handoffOn ? "1" : "0"} on:change={(e) => ap.setHandoffOn(e.currentTarget.value === "1")}><option value="1">On</option><option value="0">Off</option></select></label>
+            <label>Tone <select class="text-black px-1" value={$handoffSoundOn ? "1" : "0"} on:change={(e) => setHandoffSound(e.currentTarget.value === "1")}><option value="1">On</option><option value="0">Off</option></select></label>
+            <button class="px-2 border border-blue-6 hover:bg-blue-4" on:click={() => handoffChime(true)}>Test tone</button>
+          </div>
+        </div>
+        <div>
+          <div class="font-bold">Overdue</div>
+          <div class="text-xs opacity-80">Flags flights that are overdue a position report (Concorde, or flights switched on for voice reports): the "N overdue" count at the top and the flashing strip. The tone is three short low beeps when a flight newly becomes overdue.</div>
+          <div class="flex flex-row flex-wrap items-center gap-4 mt-1">
+            <label>Feature <select class="text-black px-1" value={$overdueOn ? "1" : "0"} on:change={(e) => ap.setOverdueOn(e.currentTarget.value === "1")}><option value="1">On</option><option value="0">Off</option></select></label>
+            <label>Tone <select class="text-black px-1" value={$overdueToneOn ? "1" : "0"} on:change={(e) => ap.setOverdueTone(e.currentTarget.value === "1")}><option value="1">On</option><option value="0">Off</option></select></label>
+            <button class="px-2 border border-blue-6 hover:bg-blue-4" on:click={() => ap.playOverdueTone(true)}>Test tone</button>
+          </div>
+        </div>
+      </div>
       {#if app.inApp()}
         <div class="mx-3 mb-3 p-2 border border-blue-6 bg-blue-3 text-sm">
           <div class="font-bold">Discord status</div>
