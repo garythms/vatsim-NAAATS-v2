@@ -28,6 +28,7 @@ class Base(unittest.TestCase):
         self.t = [datetime(2026, 10, 23, 12, 0, tzinfo=timezone.utc).timestamp()]
         self.dist = [None]
         self.rcl = r.RclAuto(self.store, self.q, self.net, self.nat, lambda route, pos: self.dist[0], ("CZQO", "EGGX"), now=lambda: self.t[0], start=False)
+        self.rcl.confirm_first = False                 # most tests are about the rules, not the first-round question
         self.rec = {"callsign": "BAW1", "route": "A B", "routeEtas": "1300 1330", "trackedBy": ""}
         self.net.flights = [self.rec]
         self.net.pos["BAW1"] = (51.0, -8.0)
@@ -561,3 +562,79 @@ class PostponeAndRadioTests(Base):
         self.poll()
         self.rcl.set_radio_busy("CZQO_FSS", True)
         self.assertEqual(self.rcl.tick(), "BAW1")
+
+
+class FakeContact:
+    def __init__(self): self.calls = ["AAL9", "DLH4"]
+    def aircraft(self, position): return list(self.calls)
+
+
+class StartupAndContactTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.rcl.confirm_first = True
+        self.rcl.contact = FakeContact()
+
+    def settle(self):
+        self.poll()
+        self.t[0] += 1
+
+    def test_first_round_waits_for_a_yes_and_lists_both(self):
+        self.settle(); self.assertIsNone(self.rcl.tick())
+        su = self.rcl.status()["startup"]
+        self.assertTrue(su["ask"])
+        self.assertEqual(su["rcl"], ["BAW1"])
+        self.assertEqual(su["contact"], ["AAL9", "DLH4"])
+        self.assertEqual(su["seconds"], r.EST_RCL_SECONDS + 2 * r.EST_CONTACT_SECONDS)
+        self.t[0] += 120
+        self.poll(); self.assertIsNone(self.rcl.tick())                 # still nothing without the Yes
+        self.assertEqual(self.q.pending_for("CZQO_CTR"), [])
+
+    def test_yes_sends_contact_me_first_then_the_reminders(self):
+        self.settle(); self.rcl.tick()
+        self.rcl.startup_answer(True)
+        self.poll(); self.assertIsNone(self.rcl.tick())                 # contact messages are queued, the reminder waits for them
+        got = self.q.pending_for("CZQO_CTR")
+        self.assertEqual([c["type"] for c in got], ["contactme", "contactme"])
+        self.assertEqual([c["callsign"] for c in got], ["AAL9", "DLH4"])
+        for c in got: self.q.done(c["id"], True, "ok")
+        self.t[0] += 3
+        self.poll(); self.assertEqual(self.rcl.tick(), "BAW1")          # now the RCL reminder
+        self.assertFalse(self.rcl.status()["startup"]["ask"])
+
+    def test_postpone_asks_again_later(self):
+        self.settle(); self.rcl.tick()
+        self.rcl.startup_answer(False)
+        self.assertFalse(self.rcl.status()["startup"]["ask"])
+        self.t[0] += r.POSTPONE_SECONDS - 5
+        self.poll(); self.rcl.tick()
+        self.assertFalse(self.rcl.status()["startup"]["ask"])
+        self.t[0] += 10
+        self.poll(); self.rcl.tick()
+        self.assertTrue(self.rcl.status()["startup"]["ask"])
+
+    def test_nothing_to_send_means_no_question(self):
+        self.net.flights = []
+        self.rcl.contact.calls = []
+        self.settle(); self.rcl.tick()
+        self.assertFalse(self.rcl.status()["startup"]["ask"])
+        self.assertEqual(self.rcl.startup, "go")
+
+    def test_contact_me_repeats_each_round_for_new_aircraft_only(self):
+        self.rcl.startup = "go"
+        self.settle(); self.rcl.tick()                                    # first round: both are called
+        first = [c for c in self.q.pending_for("CZQO_CTR") if c["type"] == "contactme"]
+        self.assertEqual([c["callsign"] for c in first], ["AAL9", "DLH4"])
+        for c in first: self.q.done(c["id"], True, "ok")
+        self.rcl.contact.calls = ["AAL9", "DLH4", "SAS7"]                # one more arrives
+        self.t[0] += r.SCAN_SECONDS + 1
+        self.poll(); self.rcl.tick()
+        second = [c for c in self.q.pending_for("CZQO_CTR") if c["type"] == "contactme"]
+        self.assertEqual([c["callsign"] for c in second], ["SAS7"])
+
+    def test_telex_hook_gets_the_new_aircraft(self):
+        got = []
+        self.rcl.contact_hook = lambda pos, calls: got.append((pos, calls))
+        self.rcl.startup = "go"
+        self.settle(); self.rcl.tick()
+        self.assertEqual(got, [("CZQO_CTR", ["AAL9", "DLH4"])])

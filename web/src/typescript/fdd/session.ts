@@ -209,6 +209,7 @@ export type RclAuto = {
   startingCount?: number;                 // how many reminders that batch holds
   sending: number;                        // collected and not yet typed
   batch: { total: number; done: number; failed: string[] };
+  startup?: { ask: boolean; rcl?: string[]; contact?: string[]; seconds?: number };   // the first-round box: what will be sent and roughly how long it takes
   paused?: boolean;                       // postponed by the controller
   pausedSeconds?: number | null;          // until it starts again (null = until Run now is pressed)
   radioBusy?: boolean;                    // the sender's TrackAudio shows someone talking: typing waits
@@ -267,6 +268,12 @@ export async function rclAnswer(action: "stop" | "postpone"): Promise<string> {
 // Postpone Auto RCL (minutes, or null = until Run now), end that, or run the check now
 export async function rclControl(action: "pause" | "resume" | "run", minutes: number | null = null): Promise<string> {
   const r = await post("/rcl/auto", action === "pause" ? { action, minutes } : { action });
+  if (r.ok) { rclAuto.update((old) => ({ ...old, ...r.data })); return ""; }
+  return r.data.error ?? "could not do that";
+}
+// The first-round box: go ahead (true) or ask again in 5 minutes (false)
+export async function rclStartup(go: boolean): Promise<string> {
+  const r = await post("/rcl/auto", { action: go ? "startup_yes" : "startup_later" });
   if (r.ok) { rclAuto.update((old) => ({ ...old, ...r.data })); return ""; }
   return r.data.error ?? "could not do that";
 }
