@@ -114,6 +114,30 @@ class CloseTests(unittest.TestCase):
         self.assertEqual(c.status("NAT_FSS"), {"state": "idle"})
         self.assertFalse(c.postpone("NAT_FSS"))
 
+class OrderTests(unittest.TestCase):
+    def test_euroscope_message_is_queued_before_the_cpdlc_messages(self):
+        c, q, clock, calls = make()
+        order = []
+        orig = q.add
+        q.add = lambda *a, **k: (order.append("closemsg"), orig(*a, **k))[1]
+        c.begin("NAT_FSS", "tok", "x")
+        clock.t += 11
+        c.tick()
+        self.assertEqual(order, ["closemsg"])
+        self.assertEqual(len(calls), 4)                                # the CPDLC messages still follow
+
+    def test_euroscope_message_is_queued_even_when_the_cpdlc_step_breaks(self):
+        c, q, clock, calls = make()
+        class Boom(FakeStation):
+            def send(self, *a, **k): raise KeyError("unexpected")
+        st = Boom(calls)
+        c.get_station = lambda tok: st
+        c.begin("NAT_FSS", "tok", "x")
+        clock.t += 11
+        c.tick()
+        self.assertEqual([x["type"] for x in q.pending_for("NAT_FSS")], ["closemsg"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

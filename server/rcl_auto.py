@@ -59,6 +59,8 @@ POSTPONE_SECONDS = 300         # one press of "postpone" moves the next check th
 VOICE_HOLD_SECONDS = 6          # while the sender's TrackAudio says someone is talking (reported every 2 s), nothing is queued; the report counts for this long
 VOICE_QUIET_SECONDS = 2         # and nothing is queued until the frequency has been quiet this long
 MAX_PAUSE_MINUTES = 240
+EST_RCL_SECONDS = 4             # rough time EuroScope needs for one RCL reminder (typed, then a rest): only used for the estimate on the start-up box
+EST_CONTACT_SECONDS = 5         # and for one Contact Me
 PACE_SECONDS = 2                # a reminder is typed no sooner than this after the one before it finished: EuroScope gets a rest between messages instead of a typed burst
 STALL_SECONDS = 60            # released flights with nothing in flight and no progress for this long: the batch is abandoned
 BY = "AUTO"
@@ -123,6 +125,13 @@ def oca_state(pos, eastbound):
 class RclAuto:
     def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True):
         self.store, self.queue, self.network, self.natrak = store, queue, network, natrak
+        self.contact = None               # ContactAll: Contact Me goes out before the RCL reminders, in every round
+        self.contact_hook = None          # callable(position, callsigns): tells pilots on telex quietly as well
+        self.contacted = set()            # aircraft already sent Contact Me in this session (each is called once)
+        self.confirm_first = True         # the first round of a session waits for the controller's Yes on the start-up box
+        self.startup = "waiting"          # waiting (box shown or about to be) | hold (postponed) | go
+        self.startup_hold = 0.0
+        self.startup_lists = None         # {"rcl": [...], "contact": [...]} for the box
         self.paused_until = 0.0           # postponed by the controller: nothing is checked or queued until then (inf = until they press Run now)
         self.busy_at = {}                 # position -> when its TrackAudio last said someone was talking (the FDD reports it every 2 seconds)
         self.next_send = 0.0              # no reminder is queued before this time (PACE_SECONDS after the last one finished)
@@ -300,6 +309,45 @@ class RclAuto:
             return True
         return not ((sc == "gander" and d is False) or (sc == "shanwick" and d is True))
 
+    def startup_answer(self, go):
+        """The sender's Yes (go ahead with the first round) or Postpone (ask again in POSTPONE_SECONDS)."""
+        with self.lock:
+            if go:
+                self.startup = "go"
+                self.next_scan = 0.0
+                self.preview = 0
+            else:
+                self.startup = "hold"
+                self.startup_hold = self.now() + POSTPONE_SECONDS
+        self.wake.set()
+        log.info("Auto RCL: start-up box answered %s", "yes" if go else "postponed")
+
+    def contact_busy(self, sender):
+        """True while Contact Me messages for this sender are still waiting to be typed: the RCL reminders follow them."""
+        try:
+            with self.queue.lock:
+                return any(c["type"] == "contactme" and c["target"] == (sender or "").upper() and c["state"] in ("pending", "delivered") for c in self.queue.items.values())
+        except Exception:
+            return False
+
+    def contact_round(self, sender):
+        """Queue Contact Me for the aircraft in the sender's airspace that have not been called yet. Returns the callsigns."""
+        if not self.contact:
+            return []
+        calls = [c for c in self.contact.aircraft(sender) if c not in self.contacted]
+        for cs in calls:
+            self.queue.add(sender.upper(), "contactme", cs, {"text": ".contactme"}, by="Auto contact me"[:60])
+            self.contacted.add(cs)
+        if calls:
+            log.info("Auto contact me: %d aircraft sent Contact Me via %s", len(calls), sender)
+            self.activity = self.now()
+            if self.contact_hook:
+                try:
+                    self.contact_hook(sender, calls)
+                except Exception:
+                    log.exception("Auto contact me telex failed")
+        return calls
+
     def pause(self, minutes=None):
         """Postpone Auto RCL for this many minutes, or (None) until the controller presses Run now. Whatever is already being typed carries on."""
         with self.lock:
@@ -348,9 +396,15 @@ class RclAuto:
         if self.sender_since is not None:
             wait = max(0, int(self.sender_since + START_DELAY_SECONDS - self.now()))
         sender = self.sender() or ""
+        su = None
+        with self.lock:
+            lists = self.startup_lists
+            if self.confirm_first and self.startup == "waiting" and lists and (lists["rcl"] or lists["contact"]):
+                su = {"ask": True, "rcl": list(lists["rcl"]), "contact": list(lists["contact"]),
+                      "seconds": len(lists["rcl"]) * EST_RCL_SECONDS + len(lists["contact"]) * EST_CONTACT_SECONDS}
         pu = self.paused_until
         paused = bool(pu) and self.now() < pu
-        return {"paused": paused, "pausedSeconds": (max(0, int(pu - self.now())) if paused and pu != float("inf") else None),
+        return {"startup": su or {"ask": False}, "paused": paused, "pausedSeconds": (max(0, int(pu - self.now())) if paused and pu != float("inf") else None),
                 "radioBusy": bool(sender) and self.now() < self.radio_busy_until(sender),
                 "on": self.enabled, "sender": sender, "inflight": n, "error": self.last_error, "startsInSeconds": wait,
                 "sending": sending, "batch": batch, "nextCheckSeconds": max(0, int(self.next_scan - self.now())) if self.enabled and sender else None,
@@ -487,6 +541,7 @@ class RclAuto:
         if not sender:
             if self.sender_since is not None and t - self.sender_last > SENDER_GAP_RESET:
                 self.sender_since, self.baselined, self.next_scan, self.scanned = None, False, 0.0, False      # the session ended: start fresh next time
+                self.startup, self.startup_lists, self.contacted = "waiting", None, set()
             return None
         self.sender_last = t
         if self.sender_since is None:
@@ -496,6 +551,35 @@ class RclAuto:
             return None                                              # let the session settle first
         if not self.baselined:
             self.take_baseline()
+        if self.confirm_first and self.startup != "go":
+            if self.startup == "hold":
+                if t < self.startup_hold:
+                    self.preview = 0
+                    return None
+                self.startup = "waiting"
+            hid = self.store.dismissed_set()
+            rr = {}
+            for rec in self.candidates():
+                k = str(rec.get("callsign", "")).upper()
+                if k and k not in rr:
+                    rr[k] = rec
+            ac = self.acked()
+            f, v = set(), set()
+            for cs, rec in rr.items():
+                if cs in hid or not re.fullmatch(r"[A-Z0-9]{2,8}", cs):
+                    continue
+                if not self.already_sent(cs) and self.due(rec):
+                    f.add(cs)
+                elif cs not in ac and not self.voice_sent(cs) and self.due(rec, late=True):
+                    v.add(cs)
+            cl = [c for c in (self.contact.aircraft(sender) if self.contact else []) if c not in self.contacted]
+            with self.lock:
+                self.startup_lists = {"rcl": sorted(f | v), "contact": cl}
+            if not (f or v or cl):
+                self.startup = "go"                                 # nothing to send now: no question to ask
+            else:
+                self.preview = 0
+                return None                                         # the start-up box is on the sender's screen
         if self.paused_until:
             if t < self.paused_until:
                 self.preview = 0
@@ -522,13 +606,14 @@ class RclAuto:
         acked = self.acked()
         if t < self.next_scan and self.next_scan - t <= WARN_SECONDS + TICK_SECONDS:
             a, b = collect()
-            self.preview = len(a) + len(b)                           # the sender's "starting in 10 seconds" pop-up shows only when there is something to send
+            self.preview = len(a) + len(b) + (len([c for c in self.contact.aircraft(sender) if c not in self.contacted]) if self.contact else 0)                           # the sender's "starting in 10 seconds" pop-up shows only when there is something to send
         elif t < self.next_scan:
             self.preview = 0
         if t >= self.next_scan:                                     # the 10-minute check: collect everything that is due now
             self.next_scan = t + SCAN_SECONDS
             self.preview = 0
             self.scanned = True
+            self.contact_round(sender)
             found, voice = collect()
             with self.lock:
                 self.scan_due |= found | voice
@@ -558,6 +643,8 @@ class RclAuto:
             if t < tr["next"]:
                 continue
             to_send.append((cs, rec, tr, voice_kind, tkey))
+        if to_send and self.contact_busy(sender):
+            return None                                              # Contact Me goes first: the reminders follow when those are typed
         if to_send and t < self.next_send:
             return None                                              # pace the messages: the next one waits its turn
         if to_send and t < self.radio_busy_until(sender):
@@ -641,6 +728,8 @@ class RclAuto:
             to_quiet = (self.radio_busy_until(snd) - self.now()) if snd else 0
             if 0 < to_quiet < wait:
                 wait = to_quiet + 0.2
+            if self.contact_busy(snd or ""):
+                wait = min(wait, 2)
             to_pace = self.next_send - self.now()
             if 0 < to_pace < wait:
                 wait = to_pace + 0.2                                  # the next paced message goes out as soon as its turn comes

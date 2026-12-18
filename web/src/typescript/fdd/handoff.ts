@@ -3,6 +3,7 @@
  *  (Aircraft.Handoff). At 30 nm a card pops up with a chime and the transfer controls; with nobody online it waits until the aircraft is
  *  at the boundary and then says it is leaving oceanic airspace (UNICOM). Dismissing a card keeps it away for that aircraft.
  */
+import { handoffOn } from "./alertprefs";
 import { writable, get } from "svelte/store";
 import * as sounds from "./sounds";
 import * as dataHandler from "./data";
@@ -116,6 +117,7 @@ export function dismiss(callsign: string): void {
 
 /** Call every couple of seconds with your position callsign (e.g. CZQO_A_CTR). */
 export function update(position: string): void {
+  if (!get(handoffOn)) { handoffCards.set([]); return; }       // switched off in Settings: no cards and no automatic handoff
   const me = (position ?? "").toUpperCase();
   const cards: HandoffCard[] = [];
   const seen = new Set<string>();

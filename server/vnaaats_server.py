@@ -2864,6 +2864,12 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         rcl.postpone()
                         log.info("Auto RCL REQ: %s postponed the next check", sess["position"])
                         return self._send(200, rcl.status())
+                    if str(body.get("action", "")) in ("startup_yes", "startup_later"):   # the first-round box: go ahead, or ask again in 5 minutes
+                        who = rcl.sender()
+                        if not who or sess["position"].upper() != who:
+                            return self._send(403, {"error": "only %s can answer: their EuroScope types the messages" % (who or "the oceanic controller who is online")})
+                        rcl.startup_answer(str(body.get("action", "")) == "startup_yes")
+                        return self._send(200, rcl.status())
                     if str(body.get("action", "")) == "voice":          # this controller's TrackAudio: someone is talking (or not): hold the typing
                         rcl.set_radio_busy(sess["position"], bool(body.get("busy")))
                         return self._send(200, {"ok": True})
@@ -3381,8 +3387,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     sess = self._session()
                     if not sess or not contactall or not sess["position"] or sess["position"] == "OBSERVER":
                         return self._send(200, {"ask": False})
-                    on = bool(cpdlc and cpdlc.get(self._token()))
-                    return self._send(200, contactall.status(self._token(), sess["position"], on and (rcl.first_round_done() if rcl else True)))   # only after the first Auto RCL batch has gone out
+                    return self._send(200, {"ask": False})        # Contact Me is now part of the start-up box and the 10 minute rounds (see rcl_auto)
                 if p == "/rcl/auto":
                     return self._send(200, rcl.status() if rcl else {"on": False, "sender": "", "inflight": 0, "error": "not available"})
                 if p == "/cpdlc/templates":
@@ -3701,6 +3706,9 @@ def main():
         log.info("Automatic RCL REQ reminders are available (%s)", "ON" if rcl.enabled else "switched off on the display")
     closer = pos_close_mod.PositionClose(queue, lambda tok: cpdlc.get(tok) if cpdlc else None) if queue else None
     contactall = contact_all_mod.ContactAll(queue, network, store, OCEANIC_PREFIXES) if queue and network else None
+    if rcl is not None and contactall is not None:
+        rcl.contact = contactall                       # Contact Me goes out before the RCL reminders, in every 10 minute round
+        rcl.contact_hook = lambda pos, calls: threading.Thread(target=lambda: [contactme_telex(cpdlc, network, pos, c) for c in calls], daemon=True).start()
     logs = adminlog_mod.LogHub(os.environ.get("VNAAATS_ADMIN_TOKEN", ""), os.environ.get("VNAAATS_LOG_DIR", os.path.join(HERE, "logs")))
     hook = os.environ.get("VNAAATS_ADMIN_WEBHOOK", "").strip()
     if hook:
