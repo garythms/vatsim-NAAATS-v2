@@ -2864,6 +2864,23 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         rcl.postpone()
                         log.info("Auto RCL REQ: %s postponed the next check", sess["position"])
                         return self._send(200, rcl.status())
+                    if str(body.get("action", "")) == "voice":          # this controller's TrackAudio: someone is talking (or not): hold the typing
+                        rcl.set_radio_busy(sess["position"], bool(body.get("busy")))
+                        return self._send(200, {"ok": True})
+                    if str(body.get("action", "")) in ("pause", "resume", "run"):        # postpone it for a while or until run by hand, end that, or run it now
+                        who = rcl.sender()
+                        if not who or sess["position"].upper() != who:
+                            return self._send(403, {"error": "only %s can do that: their EuroScope types the messages" % (who or "the oceanic controller who is online")})
+                        act = str(body.get("action", ""))
+                        if act == "pause":
+                            m = body.get("minutes")
+                            rcl.pause(int(m) if isinstance(m, (int, float)) and not isinstance(m, bool) and m > 0 else None)
+                        elif act == "resume":
+                            rcl.resume()
+                        else:
+                            rcl.run_now()
+                        log.info("Auto RCL REQ: %s %s", sess["position"], act)
+                        return self._send(200, rcl.status())
                     if str(body.get("action", "")) == "stop":           # the Stop button while reminders are being typed
                         who = rcl.sender()
                         if not who or sess["position"].upper() != who:
