@@ -277,7 +277,6 @@ void CMenuBar::RenderBar(CDC* dc, Graphics* g, CRadarScreen* screen, string asel
 	CCommonRenders::RenderTextInput(dc, screen, { offsetX, dc->GetTextExtent("ABCD").cy + 35 }, textInputs[TXT_SEARCH].Width, 20, & textInputs[TXT_SEARCH]);
 
 	// Clean up
-	DeleteObject(&brush);
 
 	// Restore
 	dc->RestoreDC(sDC);

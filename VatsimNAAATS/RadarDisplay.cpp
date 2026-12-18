@@ -2507,6 +2507,7 @@ void CRadarDisplay::CursorStateUpdater(void* args)
 				refreshTimer = clock();
 			}
 
+			Sleep(5);   // the loop used to run flat out (no pause at all): it only has to look every 40 ms
 		}
 
 		// Check if the app is still active

@@ -314,8 +314,6 @@ void CAcTargets::RenderTarget(Graphics* g, CDC* dc, CRadarScreen* screen, CRadar
 			g->DrawLine(&pen2, acPoint.x, acPoint.y, ptlPoint.x, ptlPoint.y);
 
 		// Cleanup
-		DeleteObject(&pen);
-		DeleteObject(&pen2);
 	}
 
 	// Draw halos
@@ -373,8 +371,6 @@ void CAcTargets::RenderTarget(Graphics* g, CDC* dc, CRadarScreen* screen, CRadar
 		
 
 		// Cleanup
-		DeleteObject(&pen);
-		DeleteObject(&pen2);
 	}
 	
 	// Restore context
@@ -384,18 +380,6 @@ void CAcTargets::RenderTarget(Graphics* g, CDC* dc, CRadarScreen* screen, CRadar
 	RenderVoiceReport(g, dc, screen, acFP, fp);
 
 	// Deallocate
-	DeleteObject(&orangeBrush);
-	DeleteObject(&yellowBrush);
-	DeleteObject(&redBrush);
-	DeleteObject(&whiteBrush);
-	DeleteObject(&blueBrush);
-	DeleteObject(&gContainer);
-	DeleteObject(&acPoint);
-	DeleteObject(&bluePen);
-	DeleteObject(&whitePen);
-	DeleteObject(&orangePen);
-	DeleteObject(&redPen);
-	DeleteObject(&yellowPen);
 
 	// Compute render time and store it
 	clock_t t = clock();
@@ -740,8 +724,6 @@ POINT CAcTargets::RenderTag(Graphics* g, CDC* dc, CRadarScreen* screen, CRadarTa
 
 		// Clean up
 		DeleteObject(pen);
-		DeleteObject(&white);
-		DeleteObject(&textColour);
 
 		// Compute render time and store it
 		clock_t t = clock();
@@ -889,5 +871,4 @@ void CAcTargets::RenderSelectionHalo(Graphics* g, CRadarScreen* screen, CRadarTa
 	g->DrawEllipse(&pen, temp);
 
 	// Cleanup
-	DeleteObject(&pen);
 }
