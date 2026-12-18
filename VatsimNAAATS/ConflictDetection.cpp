@@ -56,9 +56,6 @@ void CConflictDetection::RBLTool(CDC* dc, Graphics* g, CRadarScreen* screen, str
 	dc->RestoreDC(iDC);
 
 	// Clean up
-	DeleteObject(&orangePen);
-	DeleteObject(&yellowPen);
-	DeleteObject(&redPen);
 }
 
 void CConflictDetection::SepTool(CDC* dc, Graphics* g, CRadarScreen* screen, string targetA, string targetB) {
@@ -174,9 +171,6 @@ void CConflictDetection::SepTool(CDC* dc, Graphics* g, CRadarScreen* screen, str
 	dc->RestoreDC(iDC);
 
 	// Clean up
-	DeleteObject(&orangePen);
-	DeleteObject(&yellowPen);
-	DeleteObject(&redPen);
 }
 
 void CConflictDetection::PIVTool(CRadarScreen* screen, string targetA, string targetB) {
@@ -475,10 +469,6 @@ void CConflictDetection::RenderPIV(CDC* dc, Graphics* g, CRadarScreen* screen, s
 	}
 
 	// Cleanup
-	DeleteObject(&pen);
-	DeleteObject(&yellowPen);
-	DeleteObject(&redPen);
-	DeleteObject(&brush);
 	
 	// Restore context
 	dc->RestoreDC(iDC);

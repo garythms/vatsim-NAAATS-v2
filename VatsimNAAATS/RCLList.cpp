@@ -35,4 +35,6 @@ void CRCLList::RenderList(Graphics* g, CDC* dc, CRadarScreen* screen) {
 	// Get object area and add object to screen
 	CRect area(topleft.x, topleft.y, topleft.x + LIST_RCLS_WIDTH, topleft.y + 14);
 	screen->AddScreenObject(LIST_RCLS, "", area, true, "");
+
+	dc->RestoreDC(sDC);
 }
