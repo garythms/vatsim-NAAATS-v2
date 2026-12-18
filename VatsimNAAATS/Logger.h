@@ -24,6 +24,12 @@ class CLogger
 		// Generate the log file
 		static void InstantiateLogFile();
 
+		// Crash catcher: when EuroScope dies from an error nobody caught, write where it happened (error code, address, module,
+		// the last step the plugin recorded) at the end of vNAAATS.log. The next start sends that to the server with the rest of the tail.
+		static void InstallCrashCatcher();
+		// Remember what the plugin is doing now (cheap, no lock). A string literal for what, optional detail such as a callsign.
+		static void Step(const char* what, const char* detail = nullptr);
+
 		// Admin log: a copy of the log lines is sent to the vNAAATS server (see vnaaats.cfg: remotelog=0/1/2)
 		static string RemoteUrl;                  // full POST address incl. ?code=KEY, empty = not sending
 		static int RemoteMode;                    // 0 off, 1 warnings and errors only (default), 2 everything
