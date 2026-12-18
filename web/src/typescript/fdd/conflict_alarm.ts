@@ -116,6 +116,7 @@ export function whyText(x: Conflict): string {
   const fl = (n: number) => "FL" + n;
   const dv = Math.abs(x.levelA - x.levelB);
   const level = dv < 5 ? "both at " + fl(x.levelA) + " (same level)" : fl(x.levelA) + " and " + fl(x.levelB) + " (" + dv * 100 + " ft apart)";
-  const rel = x.relation === "SAME" ? "flying the same way and closing" : x.relation === "OPP" ? "flying head-on, opposite directions" : "on crossing routes";
+  const closing = x.nm < x.nowNm - 1;            // the closest point is closer than they are now
+  const rel = x.relation === "SAME" ? (closing ? "flying the same way and closing" : "flying the same way, not closing (the gap is steady or growing)") : x.relation === "OPP" ? "flying head-on, opposite directions" : "on crossing routes";
   return level + ", " + rel + (x.tier === "C" ? ". Below the separation minimum." : ". Close to the separation minimum, not yet below it.");
 }
