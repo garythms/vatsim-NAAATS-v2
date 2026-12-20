@@ -130,7 +130,7 @@ def contact_me_telex_text(name, freq=""):
         f = ""
     if f == "199.998" or not f:
         f = ""
-    return "PLEASE CONTACT %s ON VOICE%s" % ((name or "THE CONTROLLER").upper(), " " + f if f else "")
+    return "PLEASE CONTACT %s ON VOICE%s ** CALLSIGN ONLY **" % ((name or "THE CONTROLLER").upper(), " " + f if f else "")
 MSG_SQUAWK = "SQUAWK 2000 WITHIN 10 MINS AFTER THE OCEANIC ENTRY POINT"      # sent to every pilot who is accepted onto CPDLC (the plugin no longer sets the code itself)
 SQUAWK_MSG = os.environ.get("VNAAATS_CPDLC_SQUAWK_MSG", "off").lower() == "on"      # off: the squawk instruction now comes with the "fly current flight plan" message after the request is processed
 MSG_UNICOM = "THERE IS NO FURTHER ATC AVAILABLE. SERVICE TERMINATED. MONITOR ADVISORY ON 122.800"

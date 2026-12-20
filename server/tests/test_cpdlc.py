@@ -354,8 +354,8 @@ class AutomationTests(unittest.TestCase):
         self.assertFalse(c.left_oca_area(52, -5, None))        # direction unknown: kept
 
     def test_contact_me_text(self):
-        self.assertEqual(c.contact_me_telex_text("Shanwick Radio", "127.9"), "PLEASE CONTACT SHANWICK RADIO ON VOICE 127.900")
-        self.assertEqual(c.contact_me_telex_text("Gander", ""), "PLEASE CONTACT GANDER ON VOICE")
+        self.assertEqual(c.contact_me_telex_text("Shanwick Radio", "127.9"), "PLEASE CONTACT SHANWICK RADIO ON VOICE 127.900 ** CALLSIGN ONLY **")
+        self.assertEqual(c.contact_me_telex_text("Gander", ""), "PLEASE CONTACT GANDER ON VOICE ** CALLSIGN ONLY **")
 
     def test_near_oceanic(self):
         tracks = [{"route": [{"latitude": 52, "longitude": -15}, {"latitude": 52, "longitude": -30}]}]
