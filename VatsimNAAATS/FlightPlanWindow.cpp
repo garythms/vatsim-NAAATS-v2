@@ -51,11 +51,11 @@ void CFlightPlanWindow::MakeWindowItems() {
 	windowButtons[BTN_MANENTRY] = CWinButton(BTN_MANENTRY, WIN_FLTPLN, "ManEntry", CInputState::DISABLED);
 	windowButtons[BTN_PROBE] = CWinButton(BTN_PROBE, WIN_FLTPLN, "Probe", CInputState::DISABLED);
 	windowButtons[BTN_DELETE] = CWinButton(BTN_DELETE, WIN_FLTPLN, "Delete", CInputState::DISABLED);
-	windowButtons[BTN_ADS] = CWinButton(BTN_ADS, WIN_FLTPLN, "ADS", CInputState::DISABLED);
+	windowButtons[BTN_ADS] = CWinButton(BTN_ADS, WIN_FLTPLN, "Decorr", CInputState::INACTIVE);       // was an unused placeholder: breaks the link EuroScope made between this flight plan and a radar track
 	windowButtons[BTN_READBK] = CWinButton(BTN_READBK, WIN_FLTPLN, "ReadBK", CInputState::DISABLED);
 	windowButtons[BTN_MSG] = CWinButton(BTN_MSG, WIN_FLTPLN, "Message", CInputState::DISABLED);
 	windowButtons[BTN_HIST] = CWinButton(BTN_HIST, WIN_FLTPLN, "History", CInputState::INACTIVE);
-	windowButtons[BTN_SAVE] = CWinButton(BTN_SAVE, WIN_FLTPLN, "Save", CInputState::DISABLED);
+	windowButtons[BTN_SAVE] = CWinButton(BTN_SAVE, WIN_FLTPLN, "Correl", CInputState::INACTIVE);      // was an unused placeholder: EuroScope's own list to link this flight plan to a track again
 	windowButtons[BTN_ATCR] = CWinButton(BTN_ATCR, WIN_FLTPLN, "ATC/", CInputState::DISABLED);
 	windowButtons[BTN_ATCR_CPY] = CWinButton(BTN_ATCR_CPY, WIN_FLTPLN, "ATC/", CInputState::DISABLED);
 	windowButtons[BTN_MSG_REMOVE] = CWinButton(BTN_MSG_REMOVE, WIN_FLTPLN, "Remove", CInputState::DISABLED);
@@ -2490,6 +2490,32 @@ void CFlightPlanWindow::ButtonUp(int id, CRadarScreen* screen) {
 
 			// Flag
 			stateSetManually = true;
+		}
+		if (id == BTN_ADS) { // Decorrelate: EuroScope will not link this flight plan to a track by itself afterwards
+			CPlugIn* plugin = screen->GetPlugIn();
+			CFlightPlan es = plugin->FlightPlanSelect(primedPlan->Callsign.c_str());
+			if (!es.IsValid()) {
+				plugin->DisplayUserMessage("vNAAATS", "Decorrelate", (primedPlan->Callsign + ": EuroScope has no flight plan for it.").c_str(), true, true, true, false, false);
+			}
+			else if (!es.GetCorrelatedRadarTarget().IsValid()) {
+				plugin->DisplayUserMessage("vNAAATS", "Decorrelate", (primedPlan->Callsign + " is not linked to a radar track.").c_str(), true, true, true, false, false);
+			}
+			else {
+				string track = es.GetCorrelatedRadarTarget().GetCallsign();
+				es.Uncorrelate();
+				CLogger::Log(CLogType::NORM, "Decorrelated flight plan " + primedPlan->Callsign + " from radar track " + track + ".", "CFlightPlanWindow::ButtonUp");
+				plugin->DisplayUserMessage("vNAAATS", "Decorrelate", (primedPlan->Callsign + " is no longer linked to track " + track + ". Use Correl to link it to the right one.").c_str(), true, true, true, false, false);
+			}
+		}
+		if (id == BTN_SAVE) { // Correlate: EuroScope's own "pick the track" list for this flight plan
+			CPlugIn* plugin = screen->GetPlugIn();
+			CFlightPlan es = plugin->FlightPlanSelect(primedPlan->Callsign.c_str());
+			if (es.IsValid()) {
+				plugin->SetASELAircraft(es);
+				POINT pt = { 300, 300 };
+				RECT area = { 300, 300, 360, 315 };
+				plugin->StartTagFunction(primedPlan->Callsign.c_str(), NULL, 0, "", NULL, TAG_ITEM_FUNCTION_CORRELATE_POPUP, pt, area);
+			}
 		}
 		if (id == BTN_DELETE) {
 			IsCopyMade = false; // Delete copy
