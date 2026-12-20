@@ -33,12 +33,15 @@ NATMSG_AUTO = ("*THIS IS AN AUTOMATED MESSAGE* - Your flight plan has you enteri
                "You are required to send a request for oceanic clearance (RCL), between 90 and 30 minutes before your oceanic entry point. "
                "Include in this request the highest flight level you can accept (MAX FL). "
                "This can be sent via CPDLC, or via nattrak.vatsim.net. "
-               "Set Squawk 2000 within 10 mins after the oceanic entry point and contact the oceanic controller at the oceanic entry point with your Callsign only on first contact. "
+               "Set Squawk 2000 within 10 mins after the oceanic entry point. "
+               "If you are on UNICOM, contact the oceanic controller at the oceanic entry point with your Callsign only on first contact. "
+               "If you are with a domestic controller, remain with them and wait until they hand you over before contacting oceanic. "
                "Further details and assistance can be found at https://ganderoceanic.ca/")
 
 # Auto RCL, for a flight that is already under 30 minutes from its oceanic entry point with no request: it has to get its clearance by voice
 VOICEMSG_AUTO = ("*THIS IS AN AUTOMATED MESSAGE* - You are currently less than 30 mins from your Oceanic Entry Point (OEP). "
-                 "You are required to contact %s%s and obtain a voice clearance prior to entry.")
+                 "You are required to contact %s%s and obtain a voice clearance prior to entry. "
+                 "If you are with a domestic controller, remain with them and wait until they hand you over before contacting oceanic. If you are on UNICOM, contact them now.")
 STATION_OK = re.compile(r"[A-Za-z0-9 _.\-]{1,40}")
 
 
