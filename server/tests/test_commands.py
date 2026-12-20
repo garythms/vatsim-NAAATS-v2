@@ -488,3 +488,18 @@ class TmiAndEntryPointTests(unittest.TestCase):
         now = datetime(2026, 12, 20, 15, tzinfo=timezone.utc).timestamp()
         self.assertEqual(v.current_tmi(tracks, now), "355")      # the next eastbound system starts on the 21st = day 355
         self.assertEqual(v.current_tmi([], now), "")
+
+
+class HandoffListTests(unittest.TestCase):
+    def tail(self, by):
+        return cm.contact_tail("domestic", by, "133.500", "Gander Radio", "128.100", "TUDEP")
+
+    def test_these_hand_over_to_oceanic(self):
+        for by in ("MONCTON_CTR", "GANDER_CTR", "MONTREAL_CTR", "SHANNON_CTR", "MADRID_CTR", "BREST_CTR", "SCOTTISH_CTR", "LON_W_CTR"):
+            self.assertIn("remain with them until they advise you to contact oceanic", self.tail(by), by)
+
+    def test_others_do_not(self):
+        for by in ("BOS_CTR", "NY_CTR", "LON_E_CTR"):
+            t = self.tail(by)
+            self.assertIn("follow their instructions", t, by)
+            self.assertIn("contact Gander Radio on 128.100 at TUDEP", t, by)

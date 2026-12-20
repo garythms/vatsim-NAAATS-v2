@@ -51,11 +51,25 @@ CONTACT_GENERIC = ("If you are on UNICOM, contact the oceanic controller at the 
 NATMSG_AUTO = NATMSG_HEAD + CONTACT_GENERIC + NATMSG_FOOT
 
 
+# Domestic controllers that hand aircraft over to oceanic (by callsign start). Any other domestic controller does not, so its pilots are not told to wait for a handoff to oceanic
+HANDOFF_OCEANIC = re.compile(r"(MONCTON|CZQM|GANDER|CZQX|MONTREAL|CZUL|SHANNON|EISN|MADRID|LECM|BREST|LFRR|SCOTTISH|EGPX|LON(?:DON)?_W|EGTT_W)", re.I)
+
+
+def hands_off_to_oceanic(callsign):
+    return bool(HANDOFF_OCEANIC.match(callsign or ""))
+
+
 def contact_tail(comm_kind, comm_by, comm_freq, station, freq, fix):
     """The "who to talk to" sentence, made for this aircraft when we know who it is talking to (from its tuned frequencies):
     with a domestic controller online it stays with them; with nobody it is told to call the oceanic station at its entry point."""
     if comm_kind == "domestic" and re.fullmatch(r"[A-Za-z0-9_]{3,20}", comm_by or ""):
         f = " on " + comm_freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", comm_freq or "") else ""
+        if not hands_off_to_oceanic(comm_by):
+            if STATION_OK.fullmatch(station or ""):
+                of = " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq or "") and freq != "199.998" else ""
+                at = " at " + fix if re.fullmatch(r"[A-Z0-9]{2,7}", fix or "") else " at the oceanic entry point"
+                return "You are with %s%s: follow their instructions. They do not hand over to oceanic, so once you are leaving their control contact %s%s%s with your Callsign only on first contact. " % (comm_by.replace("_", " "), f, station, of, at)
+            return CONTACT_GENERIC
         return "You are with %s%s: remain with them until they advise you to contact oceanic. " % (comm_by.replace("_", " "), f)
     if comm_kind in ("unicom", "none") and STATION_OK.fullmatch(station or ""):
         f = " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq or "") and freq != "199.998" else ""
