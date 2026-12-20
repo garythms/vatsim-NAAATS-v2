@@ -422,3 +422,36 @@ class ScratchTests(unittest.TestCase):
         self.assertTrue(self.store.set_scratch("baw1", "HI", "Plugin"))
         self.assertEqual(self.store.get("BAW1")["scratch"], "HI")
         self.assertFalse(self.store.set_scratch("NOPE1", "HI", "Plugin"))
+
+
+class ContactTailTests(unittest.TestCase):
+    def text(self, **kw):
+        body = {"type": "natmsg", "callsign": "BAW1", "auto": True, "station": "Gander Radio", "freq": "128.100", "fix": "TUDEP"}
+        body.update(kw)
+        return cm.clean_command(body)[2]["text"]
+
+    def test_with_a_domestic_controller_it_stays_with_them(self):
+        t = self.text(comm_kind="domestic", comm_by="MONCTON_CTR", comm_freq="133.500")
+        self.assertIn("You are with MONCTON CTR on 133.500: remain with them until they advise you to contact oceanic.", t)
+        self.assertNotIn("Gander Radio", t)
+        self.assertTrue(t.endswith("https://ganderoceanic.ca/"))
+
+    def test_on_unicom_or_nobody_it_is_told_who_to_call_and_where(self):
+        for kind in ("unicom", "none"):
+            t = self.text(comm_kind=kind)
+            self.assertIn("There is no domestic controller online for you, so contact Gander Radio on 128.100 at TUDEP with your Callsign only on first contact.", t)
+
+    def test_unknown_gets_both_cases(self):
+        t = self.text()
+        self.assertIn("If you are on UNICOM", t)
+        self.assertIn("If you are with a domestic controller", t)
+
+    def test_the_voice_clearance_message_follows_the_same_rule(self):
+        t = self.text(voice=True, comm_kind="domestic", comm_by="CZUL_CTR", comm_freq="132.000")
+        self.assertIn("You are required to contact Gander Radio on 128.100 and obtain a voice clearance prior to entry. You are with CZUL CTR on 132.000: remain with them until they advise you to contact oceanic.", t)
+        t = self.text(voice=True, comm_kind="unicom")
+        self.assertIn("There is no domestic controller online for you, so contact Gander Radio on 128.100 at TUDEP", t)
+
+    def test_junk_in_the_comm_fields_is_ignored(self):
+        t = self.text(comm_kind="domestic", comm_by="X;DROP TABLE", comm_freq="9")
+        self.assertIn("If you are with a domestic controller", t)

@@ -638,3 +638,14 @@ class StartupAndContactTests(Base):
         self.rcl.startup = "go"
         self.settle(); self.rcl.tick()
         self.assertEqual(got, [("CZQO_CTR", ["AAL9", "DLH4"])])
+
+
+class CommAwareMessageTests(Base):
+    def test_the_message_follows_who_the_pilot_is_talking_to(self):
+        self.net.comm_for = lambda cs: {"kind": "domestic", "by": "CZUL_CTR", "freq": "132.000"}
+        self.first_scan_done() if hasattr(self, "first_scan_done") else None
+        self.t[0] += r.SCAN_SECONDS + 5
+        self.poll()
+        self.assertEqual(self.rcl.tick(), "BAW1")
+        txt = self.q.pending_for("CZQO_CTR")[-1]["args"]["text"]
+        self.assertIn("You are with CZUL CTR on 132.000", txt)

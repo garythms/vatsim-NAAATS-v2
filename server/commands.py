@@ -29,20 +29,39 @@ NATMSG = ("Hello, you will soon be entering oceanic airspace. Please send your o
           "between 90 and 30 minutes before your oceanic entry point, and include the highest level you can accept (MAX FL). Squawk 2000 within 10 mins after the oceanic entry point.")
 
 # The Auto RCL version: says it is automated and points to the website. The RCL REQ button on the FDD sends this one too, so a pilot gets the same message either way
-NATMSG_AUTO = ("*THIS IS AN AUTOMATED MESSAGE* - Your flight plan has you entering the NAT Oceanic Airspace. "
+NATMSG_HEAD = ("*THIS IS AN AUTOMATED MESSAGE* - Your flight plan has you entering the NAT Oceanic Airspace. "
                "You are required to send a request for oceanic clearance (RCL), between 90 and 30 minutes before your oceanic entry point. "
                "Include in this request the highest flight level you can accept (MAX FL). "
                "This can be sent via CPDLC, or via nattrak.vatsim.net. "
-               "Set Squawk 2000 within 10 mins after the oceanic entry point. "
-               "If you are on UNICOM, contact the oceanic controller at the oceanic entry point with your Callsign only on first contact. "
-               "If you are with a domestic controller, remain with them and wait until they hand you over before contacting oceanic. "
-               "Further details and assistance can be found at https://ganderoceanic.ca/")
+               "Set Squawk 2000 within 10 mins after the oceanic entry point. ")
+NATMSG_FOOT = "Further details and assistance can be found at https://ganderoceanic.ca/"
+# When we do not know who the pilot is talking to, both cases are explained
+CONTACT_GENERIC = ("If you are on UNICOM, contact the oceanic controller at the oceanic entry point with your Callsign only on first contact. "
+                   "If you are with a domestic controller, remain with them and wait until they hand you over before contacting oceanic. ")
+NATMSG_AUTO = NATMSG_HEAD + CONTACT_GENERIC + NATMSG_FOOT
+
+
+def contact_tail(comm_kind, comm_by, comm_freq, station, freq, fix):
+    """The "who to talk to" sentence, made for this aircraft when we know who it is talking to (from its tuned frequencies):
+    with a domestic controller online it stays with them; with nobody it is told to call the oceanic station at its entry point."""
+    if comm_kind == "domestic" and re.fullmatch(r"[A-Za-z0-9_]{3,20}", comm_by or ""):
+        f = " on " + comm_freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", comm_freq or "") else ""
+        return "You are with %s%s: remain with them until they advise you to contact oceanic. " % (comm_by.replace("_", " "), f)
+    if comm_kind in ("unicom", "none") and STATION_OK.fullmatch(station or ""):
+        f = " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq or "") and freq != "199.998" else ""
+        at = " at " + fix if re.fullmatch(r"[A-Z0-9]{2,7}", fix or "") else " at the oceanic entry point"
+        return "There is no domestic controller online for you, so contact %s%s%s with your Callsign only on first contact. " % (station, f, at)
+    return CONTACT_GENERIC
+
 
 # Auto RCL, for a flight that is already under 30 minutes from its oceanic entry point with no request: it has to get its clearance by voice
 VOICEMSG_AUTO = ("*THIS IS AN AUTOMATED MESSAGE* - You are currently less than 30 mins from your Oceanic Entry Point (OEP). "
-                 "You are required to contact %s%s and obtain a voice clearance prior to entry. "
-                 "If you are with a domestic controller, remain with them and wait until they hand you over before contacting oceanic. If you are on UNICOM, contact them now.")
+                 "You are required to contact %s%s and obtain a voice clearance prior to entry. ")
 STATION_OK = re.compile(r"[A-Za-z0-9 _.\-]{1,40}")
+
+
+def contact_tail_for(body, station, freq):
+    return contact_tail(str(body.get("comm_kind", "")), str(body.get("comm_by", "")), str(body.get("comm_freq", "")), station, freq, str(body.get("fix", "")).upper())
 
 
 PLAN_ICAO = re.compile(r"[A-Z0-9]{3,4}")
@@ -139,9 +158,12 @@ def clean_command(body):
         station = str(body.get("station", "")).strip()
         if body.get("voice") and STATION_OK.fullmatch(station):
             freq = str(body.get("freq", "")).strip()
-            args = {"text": ".msg " + cs + " " + VOICEMSG_AUTO % (station, " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq) and freq != "199.998" else "")}
+            tail = contact_tail_for(body, station, freq)
+            if tail == CONTACT_GENERIC:
+                tail = "If you are with a domestic controller, remain with them and wait until they hand you over before contacting oceanic. If you are on UNICOM, contact them now."
+            args = {"text": ".msg " + cs + " " + VOICEMSG_AUTO % (station, " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq) and freq != "199.998" else "") + tail.strip()}
         else:
-            args = {"text": ".msg " + cs + " " + NATMSG_AUTO}
+            args = {"text": ".msg " + cs + " " + NATMSG_HEAD + contact_tail_for(body, str(body.get("station", "")).strip(), str(body.get("freq", "")).strip()) + NATMSG_FOOT}
     elif typ in ("planget", "highlight", "takeover"):      # highlight: the plugin circles the aircraft in white for a few seconds
         args = {}
     elif typ == "planset":

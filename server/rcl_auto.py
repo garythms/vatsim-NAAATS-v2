@@ -651,8 +651,20 @@ class RclAuto:
             return None                                              # somebody is talking on the sender's TrackAudio: wait until it is quiet
         for cs, rec, tr, voice_kind, tkey in to_send:
             body = {"type": "natmsg", "callsign": cs, "auto": True}
+            # Who is the pilot talking to? A domestic controller is told to stay with them; with nobody online they are told which oceanic station to call, where, and on what frequency
+            body.update({"station": cpdlc_mod.station_display_name(sender) or sender, "freq": self.sender_freq(sender)})
+            try:
+                cm = self.network.comm_for(cs) if self.network and hasattr(self.network, "comm_for") else None
+                if cm:
+                    body.update({"comm_kind": cm.get("kind", ""), "comm_by": cm.get("by", ""), "comm_freq": cm.get("freq", "")})
+                now_dt2 = datetime.fromtimestamp(t, timezone.utc)
+                fx = entry_info(rec.get("route", ""), rec.get("routeEtas", ""), now_dt2.hour * 60 + now_dt2.minute)[1]
+                if fx:
+                    body["fix"] = str(fx).upper()
+            except Exception:
+                log.exception("Auto RCL: could not work out who %s is talking to", cs)
             if voice_kind:
-                body.update({"voice": True, "station": cpdlc_mod.station_display_name(sender) or sender, "freq": self.sender_freq(sender)})
+                body["voice"] = True
             typ, _, args, err = commands_mod.clean_command(body)
             if err:
                 continue
