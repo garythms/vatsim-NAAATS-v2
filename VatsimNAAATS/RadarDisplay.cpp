@@ -830,7 +830,7 @@ void CRadarDisplay::RunRemoteCommands()
 					CController me = plugin->ControllerMyself();
 					if (me.IsValid() && me.GetPrimaryFrequency() > 100.0) snprintf(fb, sizeof(fb), "%.3f", me.GetPrimaryFrequency());
 					job->Callsign = cmd.Callsign;
-					job->ChatMsg = string("Please contact me on ") + fb + ".";
+					job->ChatMsg = string("Please contact me on ") + fb + " ** CALLSIGN ONLY **";
 					job->Click = false; job->HomeContact = false;
 				}
 				else if (job->Click && CDataHandler::HomeContact) { job->HomeContact = true; job->Click = false; }   // hover + Home instead of typing and clicking
