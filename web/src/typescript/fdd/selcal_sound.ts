@@ -106,8 +106,8 @@ function schedule(ctx: AudioContext, pulses: [[number, number], [number, number]
   });
 }
 
-/** How long .selcal waits after the tones start, in ms: 0 when the setting is off. The tones start first, as in real life, and the command follows a second later. */
-export const SELCAL_LEAD_MS = 1000;
+/** How long .selcal waits after the tones start, in ms: 0 when the setting is off. The tones start first, as in real life, and the command follows 2.5 seconds later. */
+export const SELCAL_LEAD_MS = 2500;
 export function selcalTonesMs(): number {
   return get(selcalMode) === "off" ? 0 : SELCAL_LEAD_MS;
 }
