@@ -3060,6 +3060,13 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         base = next((f for f in network.all() if f.get("callsign") == cs), None)
                     by = "%s (%s)" % (sess["position"], sess["name"])
                     rec = store.edit(cs, changes, by[:60], base)
+                    if rec and "route" in changes:
+                        # EuroScope's flight plan has to follow (other controllers read it there): the controller tracking the aircraft is asked to amend it
+                        tb = str(rec.get("trackedBy", "")).strip()
+                        if tb and tb.upper() != "NATTRAK":
+                            typ2, cs2, args2, err2 = commands_mod.clean_command({"type": "routeset", "callsign": cs, "route": changes["route"]})
+                            if not err2:
+                                queue.add(tb, typ2, cs2, args2, by=by[:60])
                     return self._send(200, rec) if rec else self._send(404, {"error": "unknown flight"})
                 return self._send(404, {"error": "unknown endpoint"})
             except Exception as e:

@@ -12,7 +12,7 @@ import re
 import threading
 import time
 
-TYPES = ("track", "untrack", "transfer", "selcal", "contactme", "natmsg", "planget", "planset", "highlight", "takeover")   # planget/planset/selcal/contactme/natmsg are typed into EuroScope by the plugin (autotype=1)
+TYPES = ("track", "untrack", "transfer", "selcal", "contactme", "natmsg", "planget", "planset", "routeset", "highlight", "takeover")   # planget/planset/selcal/contactme/natmsg are typed into EuroScope by the plugin (autotype=1)
 TTL_SECONDS = 60           # an unclaimed command is dropped after this (old clicks must not fire minutes later)
 KEEP_SECONDS = 600         # finished commands stay readable this long
 SELCAL_OK = re.compile(r"[A-Z0-9]{4}")   # VATSIM pilots can use any four letters or numbers
@@ -210,6 +210,11 @@ def clean_command(body):
             args = {"text": ".msg " + cs + " " + natmsg_head(str(body.get("fix", "")).upper(), str(body.get("tmi", ""))) + contact_tail_for(body, str(body.get("station", "")).strip(), str(body.get("freq", "")).strip()) + NATMSG_FOOT}
     elif typ in ("planget", "highlight", "takeover"):      # highlight: the plugin circles the aircraft in white for a few seconds
         args = {}
+    elif typ == "routeset":                  # only the route: the FDD route edit, passed to the controller tracking the aircraft so EuroScope has it too
+        route = " ".join(str(body.get("route", "")).upper().split())
+        if not route or not PLAN_ROUTE.fullmatch(route):
+            return None, None, None, "route is empty or has characters that are not allowed"
+        args = {"text": route}
     elif typ == "planset":
         plan, err = clean_plan(body.get("plan"))
         if err:

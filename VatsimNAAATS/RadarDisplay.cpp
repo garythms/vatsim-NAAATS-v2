@@ -874,6 +874,16 @@ void CRadarDisplay::RunRemoteCommands()
 				j["trackedBy"] = trackedBy;
 				CDataHandler::ReportRemoteResult(cmd.Id, true, j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
 			}
+			else if (cmd.Type == "routeset") {
+				// The route was changed on the FDD: put it into EuroScope's flight plan too, so other controllers see it. Only the tracking controller can.
+				if (!mine) { CDataHandler::ReportRemoteResult(cmd.Id, false, "Track " + cmd.Callsign + " first - only the tracking controller can change its route in EuroScope"); continue; }
+				CFlightPlanData fd = es.GetFlightPlanData();
+				string want = cmd.Text;
+				if (want != string(fd.GetRoute() ? fd.GetRoute() : "") && !fd.SetRoute(want.c_str())) { CDataHandler::ReportRemoteResult(cmd.Id, false, "EuroScope refused the new route for " + cmd.Callsign); continue; }
+				if (!fd.AmendFlightPlan()) { CDataHandler::ReportRemoteResult(cmd.Id, false, "EuroScope did not send the amended route"); continue; }
+				CLogger::Log(CLogType::NORM, "Route for " + cmd.Callsign + " amended from the FDD.", "CRadarDisplay::RunRemoteCommands");
+				CDataHandler::ReportRemoteResult(cmd.Id, true, "Route for " + cmd.Callsign + " amended in EuroScope");
+			}
 			else if (cmd.Type == "planset") {
 				// Only the controller tracking the aircraft may change its flight plan
 				if (!mine) { CDataHandler::ReportRemoteResult(cmd.Id, false, "Track " + cmd.Callsign + " first - only the tracking controller can change its flight plan"); continue; }
