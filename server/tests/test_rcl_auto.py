@@ -649,3 +649,21 @@ class CommAwareMessageTests(Base):
         self.assertEqual(self.rcl.tick(), "BAW1")
         txt = self.q.pending_for("CZQO_CTR")[-1]["args"]["text"]
         self.assertIn("You are with CZUL CTR on 132.000", txt)
+
+
+class ThroughOceanicTests(unittest.TestCase):
+    """A flight that has come out of oceanic airspace is "past" wherever it is, however far south or north of the area."""
+
+    def test_westbound_now_over_the_us_or_canada(self):
+        self.assertEqual(r.oca_state((40.5, -73.8), False), "past")       # New York
+        self.assertEqual(r.oca_state((28.0, -80.5), False), "past")       # Florida
+        self.assertEqual(r.oca_state((64.0, -60.0), False), "past")
+
+    def test_eastbound_now_over_europe(self):
+        self.assertEqual(r.oca_state((40.0, -4.0), True), "past")         # Spain
+        self.assertEqual(r.oca_state((52.0, 0.0), True), "past")
+
+    def test_still_before(self):
+        self.assertEqual(r.oca_state((45.0, -70.0), True), "before")      # eastbound, still over Canada
+        self.assertEqual(r.oca_state((50.0, 5.0), False), "before")       # westbound, still over Europe
+        self.assertEqual(r.oca_state((50.0, -30.0), True), "inside")

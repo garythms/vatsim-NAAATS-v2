@@ -278,9 +278,24 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 		size_t sp = text.find(' ', 5);
 		if (sp != string::npos && sp + 1 < text.size()) { head = text.substr(0, sp + 1); tail = text.substr(sp + 1); }
 	}
+	string saved; bool hadText = false; bool ownClip = false; DWORD ourSeq = 0;
+	auto restoreClip = [&]() {
+		if (!ownClip) return;
+		ownClip = false;
+		if (GetClipboardSequenceNumber() != ourSeq) return;       // the controller copied something else meanwhile: leave that alone
+		if (OpenClipboard(NULL)) {
+			EmptyClipboard();
+			if (hadText) {
+				int wn = MultiByteToWideChar(CP_UTF8, 0, saved.c_str(), -1, NULL, 0);
+				HGLOBAL gm = GlobalAlloc(GMEM_MOVEABLE, (size_t)wn * sizeof(wchar_t));
+				if (gm) { wchar_t* d = (wchar_t*)GlobalLock(gm); if (d) { MultiByteToWideChar(CP_UTF8, 0, saved.c_str(), -1, d, wn); GlobalUnlock(gm); if (!SetClipboardData(CF_UNICODETEXT, gm)) GlobalFree(gm); } else GlobalFree(gm); }
+			}
+			CloseClipboard();
+		}
+	};
 	if (!typeChars(head)) return false;
 	if (!tail.empty()) {
-		string saved; bool hadText = false;
+		// (saved clipboard is declared above, so every way out can put it back)
 		bool ok = false;
 		if (OpenClipboard(NULL)) {
 			HANDLE h = GetClipboardData(CF_UNICODETEXT);
@@ -294,8 +309,9 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 			}
 			CloseClipboard();
 		}
+		ownClip = ok; ourSeq = GetClipboardSequenceNumber();
 		if (ok) {
-			if (!esInFront()) { why = interrupted; return false; }
+			if (!esInFront()) { restoreClip(); why = interrupted; return false; }
 		}
 		if (!ok) {
 			CLogger::Log(CLogType::WARN, "pastemessage: could not use the clipboard, typing the message instead", "TypeIntoEuroScope");
@@ -309,21 +325,15 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 			INPUT cu = c; cu.ki.dwFlags = KEYEVENTF_KEYUP; in.push_back(cu);
 			send(in);
 			Sleep(quick ? 150 : 300);             // let EuroScope take the paste before the clipboard is changed back
-			if (OpenClipboard(NULL)) {
-				EmptyClipboard();
-				if (hadText) {
-					int wn = MultiByteToWideChar(CP_UTF8, 0, saved.c_str(), -1, NULL, 0);
-					HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (size_t)wn * sizeof(wchar_t));
-					if (g) { wchar_t* d = (wchar_t*)GlobalLock(g); if (d) { MultiByteToWideChar(CP_UTF8, 0, saved.c_str(), -1, d, wn); GlobalUnlock(g); if (!SetClipboardData(CF_UNICODETEXT, g)) GlobalFree(g); } else GlobalFree(g); }
-				}
-				CloseClipboard();
-			}
 			CLogger::Log(CLogType::NORM, "Pasted " + to_string(tail.size()) + " characters with Ctrl+V after \"" + head + "\"", "TypeIntoEuroScope");
 		}
 	}
 	Sleep(quick ? 120 : 300);
-	if (!esInFront()) { why = interrupted; return false; }
+	if (!esInFront()) { restoreClip(); why = interrupted; return false; }
 	key(VK_RETURN); send(in);
+	// The controller's own clipboard is put back only now, after Enter: EuroScope takes the paste from the clipboard when it gets round to it, and putting the old text back
+	// too early made it paste (and send) whatever the controller had copied instead of the message
+	if (ownClip) { Sleep(quick ? 400 : 500); restoreClip(); }
 	return true;
 }
 
