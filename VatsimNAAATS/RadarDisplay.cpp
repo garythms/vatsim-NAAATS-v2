@@ -459,12 +459,8 @@ static void TypeThread(void* arg) {
 		CLogger::Log(CLogType::NORM, string("Typing into EuroScope (command #") + to_string(job->Id) + (job->ClickFreq ? ", RCL message" : "") + (job->HomeContact ? ", Contact Me by Home key" : "") + "): " + job->Text.substr(0, 60), "TypeThread");
 		bool typedOk = false;
 		if (!job->ChatMsg.empty()) {
-			// chatcontact=1: open a private chat with the pilot (.chat CALLSIGN + Enter), then type the Contact Me message into the same command line
-			typedOk = TypeIntoEuroScope(".chat " + job->Callsign, why, false, true);
-			if (typedOk) {
-				Sleep(900);                       // EuroScope opens the chat and keeps the command line
-				typedOk = TypeIntoEuroScope(job->ChatMsg, why, false, true);
-			}
+			// chatcontact=1: the Contact Me message goes to the pilot as a private message in one line (.msg CALLSIGN text)
+			typedOk = TypeIntoEuroScope(".msg " + job->Callsign + " " + job->ChatMsg, why, false, true);
 			if (typedOk) {
 				CDataHandler::ReportRemoteResult(job->Id, true, "Contact Me chat message sent to " + job->Callsign + " (EuroScope gives no confirmation)");
 				Sleep(1200);
@@ -840,7 +836,8 @@ void CRadarDisplay::RunRemoteCommands()
 					CController me = plugin->ControllerMyself();
 					if (me.IsValid() && me.GetPrimaryFrequency() > 100.0) snprintf(fb, sizeof(fb), "%.3f", me.GetPrimaryFrequency());
 					job->Callsign = cmd.Callsign;
-					job->ChatMsg = string("Please contact me on ") + fb + " ** CALLSIGN ONLY **";
+					string who = (me.IsValid() && me.GetCallsign() && me.GetCallsign()[0]) ? string(me.GetCallsign()) : string("me");
+					job->ChatMsg = string("*THIS IS AN AUTOMATED MESSAGE* - Please contact ") + who + " on " + fb + " ** CALLSIGN ONLY **";
 					job->Click = false; job->HomeContact = false;
 				}
 				else if (job->Click && CDataHandler::HomeContact) { job->HomeContact = true; job->Click = false; }   // hover + Home instead of typing and clicking
