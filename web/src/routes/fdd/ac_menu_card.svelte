@@ -115,7 +115,7 @@
   async function typeIn(body: Record<string, string | number>, text: string): Promise<void> {
     copied = "";
     if (body.type === "selcal") {
-      // The tones go first and finish, then .selcal is typed: in real life the pilot hears the tones before anything else, so they must not answer before the tones end
+      // The tones start first and .selcal follows a second later: in real life the pilot hears the tones before anything else
       playSelcal(String(body.selcal));
       const wait = selcalTonesMs();
       if (wait > 0) { busy = true; note = "Sending the SELCAL tones..."; await new Promise((r) => setTimeout(r, wait)); }

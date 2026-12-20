@@ -106,9 +106,10 @@ function schedule(ctx: AudioContext, pulses: [[number, number], [number, number]
   });
 }
 
-/** How long the tones take (two pulses and the gap), in ms, plus a moment: 0 when the setting is off. The .selcal command waits this long so the pilot hears the tones first, as in real life. */
+/** How long .selcal waits after the tones start, in ms: 0 when the setting is off. The tones start first, as in real life, and the command follows a second later. */
+export const SELCAL_LEAD_MS = 1000;
 export function selcalTonesMs(): number {
-  return get(selcalMode) === "off" ? 0 : Math.round((PULSE_S * 2 + GAP_S) * 1000) + 300;
+  return get(selcalMode) === "off" ? 0 : SELCAL_LEAD_MS;
 }
 
 let actx: AudioContext | null = null;
