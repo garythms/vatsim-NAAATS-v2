@@ -126,6 +126,7 @@ class RclAuto:
     def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True):
         self.store, self.queue, self.network, self.natrak = store, queue, network, natrak
         self.contact = None               # ContactAll: Contact Me goes out before the RCL reminders, in every round
+        self.tmi_hook = None              # callable() -> the NAT TMI as 3 digits (or ""), for the reminder
         self.contact_hook = None          # callable(position, callsigns): tells pilots on telex quietly as well
         self.contacted = set()            # aircraft already sent Contact Me in this session (each is called once)
         self.confirm_first = True         # the first round of a session waits for the controller's Yes on the start-up box
@@ -661,6 +662,8 @@ class RclAuto:
                 fx = entry_info(rec.get("route", ""), rec.get("routeEtas", ""), now_dt2.hour * 60 + now_dt2.minute)[1]
                 if fx:
                     body["fix"] = str(fx).upper()
+                if self.tmi_hook:
+                    body["tmi"] = str(self.tmi_hook() or "")
             except Exception:
                 log.exception("Auto RCL: could not work out who %s is talking to", cs)
             if voice_kind:
