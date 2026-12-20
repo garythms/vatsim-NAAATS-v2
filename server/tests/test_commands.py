@@ -463,7 +463,7 @@ class TmiAndEntryPointTests(unittest.TestCase):
 
     def text(self, **kw):
         b = dict(self.BODY); b.update(kw)
-        return commands.clean_command(b)[2]["text"]
+        return cm.clean_command(b)[2]["text"]
 
     def test_rcl_names_entry_point_and_tmi(self):
         t = self.text(fix="TUDEP", tmi="355")
@@ -480,7 +480,7 @@ class TmiAndEntryPointTests(unittest.TestCase):
         self.assertIn("Oceanic Entry Point (OEP). ", self.text(voice=True))
 
     def test_current_tmi_like_the_website(self):
-        import vnaaats_server as v
+        v = s
         from datetime import datetime, timezone
         ts = lambda d, h: str(int(datetime(2026, 12, d, h, tzinfo=timezone.utc).timestamp()))
         tracks = [{"direction": 1, "validFrom": ts(20, 11), "validTo": ts(20, 19)},
