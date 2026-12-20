@@ -432,8 +432,7 @@ class ContactTailTests(unittest.TestCase):
 
     def test_with_a_domestic_controller_it_stays_with_them(self):
         t = self.text(comm_kind="domestic", comm_by="MONCTON_CTR", comm_freq="133.500")
-        self.assertIn("You are with MONCTON CTR on 133.500: remain with them until they advise you to contact oceanic.", t)
-        self.assertNotIn("Gander Radio", t)
+        self.assertIn("You are with MONCTON CTR on 133.500: remain with them until advised by ATC to contact Gander Radio on 128.100.", t)
         self.assertTrue(t.endswith("https://ganderoceanic.ca/"))
 
     def test_on_unicom_or_nobody_it_is_told_who_to_call_and_where(self):
