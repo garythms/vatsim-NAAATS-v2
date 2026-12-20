@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { playSelcal, selcalMode, selcalNote } from "../../typescript/fdd/selcal_sound";
+  import { playSelcal, selcalMode, selcalNote, selcalTonesMs } from "../../typescript/fdd/selcal_sound";
   import { createEventDispatcher } from "svelte";
   import * as dataHandler from "../../typescript/fdd/data";
   import * as sess from "../../typescript/fdd/session";
@@ -114,13 +114,17 @@
   // Ask the plugin to type the command into EuroScope. If that does not work, copy it instead and say so.
   async function typeIn(body: Record<string, string | number>, text: string): Promise<void> {
     copied = "";
+    if (body.type === "selcal") {
+      // The tones go first and finish, then .selcal is typed: in real life the pilot hears the tones before anything else, so they must not answer before the tones end
+      playSelcal(String(body.selcal));
+      const wait = selcalTonesMs();
+      if (wait > 0) { busy = true; note = "Sending the SELCAL tones..."; await new Promise((r) => setTimeout(r, wait)); }
+    }
     await send(body);
     if (note.charAt(0) === "\u2716") {
       const why = note;
       await copy(text);
       note = why + " - the command was copied instead, so paste it in.";
-    } else if (body.type === "selcal") {
-      playSelcal(String(body.selcal));             // typed into EuroScope: play what the pilot hears, as the SELCAL setting says
     }
   }
 

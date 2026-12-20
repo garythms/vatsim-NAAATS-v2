@@ -106,6 +106,11 @@ function schedule(ctx: AudioContext, pulses: [[number, number], [number, number]
   });
 }
 
+/** How long the tones take (two pulses and the gap), in ms, plus a moment: 0 when the setting is off. The .selcal command waits this long so the pilot hears the tones first, as in real life. */
+export function selcalTonesMs(): number {
+  return get(selcalMode) === "off" ? 0 : Math.round((PULSE_S * 2 + GAP_S) * 1000) + 300;
+}
+
 let actx: AudioContext | null = null;
 /** A made-up SELCAL: four different tones picked at random, for a code that has no tones of its own (a repeated letter, or I, N, O). */
 function randomPulses(): [[number, number], [number, number]] {
