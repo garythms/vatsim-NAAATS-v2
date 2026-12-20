@@ -496,7 +496,7 @@ class HandoffListTests(unittest.TestCase):
 
     def test_these_hand_over_to_oceanic(self):
         for by in ("MONCTON_CTR", "GANDER_CTR", "MONTREAL_CTR", "SHANNON_CTR", "MADRID_CTR", "BREST_CTR", "SCOTTISH_CTR", "LON_W_CTR"):
-            self.assertIn("remain with them until they advise you to contact oceanic", self.tail(by), by)
+            self.assertIn("remain with them until advised by ATC to contact Gander Radio on 128.100.", self.tail(by), by)
 
     def test_others_do_not(self):
         for by in ("BOS_CTR", "NY_CTR", "LON_E_CTR"):
