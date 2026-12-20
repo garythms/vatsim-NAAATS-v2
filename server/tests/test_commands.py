@@ -448,7 +448,8 @@ class ContactTailTests(unittest.TestCase):
 
     def test_the_voice_clearance_message_follows_the_same_rule(self):
         t = self.text(voice=True, comm_kind="domestic", comm_by="CZUL_CTR", comm_freq="132.000")
-        self.assertIn("You are required to contact Gander Radio on 128.100 and obtain a voice clearance prior to entry. You are with CZUL CTR on 132.000: remain with them until they advise you to contact oceanic.", t)
+        self.assertIn("You are requested to contact Gander Radio on 128.100 to obtain a voice clearance prior to entry, however please ask CZUL CTR for a frequency change first before calling.", t)
+        self.assertNotIn("You are required to contact", t)
         t = self.text(voice=True, comm_kind="unicom")
         self.assertIn("There is no domestic controller online for you, so contact Gander Radio on 128.100 at TUDEP", t)
 

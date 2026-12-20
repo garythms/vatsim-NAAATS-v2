@@ -55,8 +55,8 @@ def contact_tail(comm_kind, comm_by, comm_freq, station, freq, fix):
 
 
 # Auto RCL, for a flight that is already under 30 minutes from its oceanic entry point with no request: it has to get its clearance by voice
-VOICEMSG_AUTO = ("*THIS IS AN AUTOMATED MESSAGE* - You are currently less than 30 mins from your Oceanic Entry Point (OEP). "
-                 "You are required to contact %s%s and obtain a voice clearance prior to entry. ")
+VOICEMSG_HEAD = "*THIS IS AN AUTOMATED MESSAGE* - You are currently less than 30 mins from your Oceanic Entry Point (OEP). "
+VOICEMSG_AUTO = (VOICEMSG_HEAD + "You are required to contact %s%s and obtain a voice clearance prior to entry. ")
 STATION_OK = re.compile(r"[A-Za-z0-9 _.\-]{1,40}")
 
 
@@ -158,6 +158,12 @@ def clean_command(body):
         station = str(body.get("station", "")).strip()
         if body.get("voice") and STATION_OK.fullmatch(station):
             freq = str(body.get("freq", "")).strip()
+            vf = " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq) and freq != "199.998" else ""
+            dom = str(body.get("comm_by", ""))
+            if str(body.get("comm_kind", "")) == "domestic" and re.fullmatch(r"[A-Za-z0-9_]{3,20}", dom):
+                # with a domestic controller: call oceanic only after asking them for the frequency change
+                args = {"text": ".msg " + cs + " " + VOICEMSG_HEAD + "You are requested to contact %s%s to obtain a voice clearance prior to entry, however please ask %s for a frequency change first before calling." % (station, vf, dom.replace("_", " "))}
+                return typ, cs, args, None
             tail = contact_tail_for(body, station, freq)
             if tail == CONTACT_GENERIC:
                 tail = "If you are with a domestic controller, remain with them and wait until they hand you over before contacting oceanic. If you are on UNICOM, contact them now."
