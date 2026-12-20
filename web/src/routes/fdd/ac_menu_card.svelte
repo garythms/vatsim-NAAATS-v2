@@ -128,15 +128,9 @@
     }
   }
 
-  // Contact Me: the .contactme request goes out (the server also telexes a pilot who is on telex), and when the flight plan has a SELCAL the
-  // SELCAL call follows straight after, so the pilot is alerted in every way we have. A failure of the first stops the second.
+  // Contact Me: only the .contactme request goes out (the server also telexes a pilot who is on telex). No SELCAL tones and no .selcal: use the SELCAL button for that.
   async function contactMe(): Promise<void> {
     await typeIn({ type: "contactme" }, m.contactMeCommand(callsign));
-    if (note.charAt(0) === "\u2716" || !selcal || !m.validSelcal(selcal)) return;
-    const first = note;
-    await new Promise((r) => setTimeout(r, 1500));
-    await typeIn({ type: "selcal", selcal: selcal.toUpperCase() }, m.selcalCommand(selcal));
-    note = (first ? first + "  " : "") + (note.charAt(0) === "\u2716" ? note : "\u2714 SELCAL " + selcal.toUpperCase() + " sent");
   }
 
   async function copy(text: string): Promise<void> {
