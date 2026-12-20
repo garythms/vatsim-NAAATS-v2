@@ -164,6 +164,11 @@ def clean_command(body):
                 # with a domestic controller: call oceanic only after asking them for the frequency change
                 args = {"text": ".msg " + cs + " " + VOICEMSG_HEAD + "You are requested to contact %s%s to obtain a voice clearance prior to entry, however please ask %s for a frequency change first before calling." % (station, vf, dom.replace("_", " "))}
                 return typ, cs, args, None
+            if str(body.get("comm_kind", "")) in ("unicom", "none") and STATION_OK.fullmatch(station):
+                fx = str(body.get("fix", "")).upper()
+                at = fx if re.fullmatch(r"[A-Z0-9]{2,7}", fx) else "your oceanic entry point"
+                args = {"text": ".msg " + cs + " " + VOICEMSG_HEAD + "There is no domestic controller online for you. You are required to contact %s%s at %s and obtain a voice clearance prior to entry, with your Callsign only on first contact." % (station, vf, at)}
+                return typ, cs, args, None
             tail = contact_tail_for(body, station, freq)
             if tail == CONTACT_GENERIC:
                 tail = "If you are with a domestic controller, remain with them and wait until they hand you over before contacting oceanic. If you are on UNICOM, contact them now."

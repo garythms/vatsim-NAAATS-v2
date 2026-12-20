@@ -451,7 +451,7 @@ class ContactTailTests(unittest.TestCase):
         self.assertIn("You are requested to contact Gander Radio on 128.100 to obtain a voice clearance prior to entry, however please ask CZUL CTR for a frequency change first before calling.", t)
         self.assertNotIn("You are required to contact", t)
         t = self.text(voice=True, comm_kind="unicom")
-        self.assertIn("There is no domestic controller online for you, so contact Gander Radio on 128.100 at TUDEP", t)
+        self.assertIn("You are required to contact Gander Radio on 128.100 at TUDEP and obtain a voice clearance prior to entry, with your Callsign only on first contact.", t)
 
     def test_junk_in_the_comm_fields_is_ignored(self):
         t = self.text(comm_kind="domestic", comm_by="X;DROP TABLE", comm_freq="9")
