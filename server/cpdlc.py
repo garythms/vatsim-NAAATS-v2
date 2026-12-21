@@ -950,6 +950,18 @@ def parse_stations(text):
     return out
 
 
+def rcl_requested(db_path, callsign, since, now=time.time):
+    """True when this aircraft has asked for its oceanic clearance by CPDLC at any station since `since` seconds ago (open, answered or dismissed)."""
+    try:
+        db = sqlite3.connect(db_path)
+        try:
+            return db.execute("SELECT 1 FROM cpdlc_rcl WHERE callsign=? AND ts > ? LIMIT 1", (str(callsign).upper(), now() - since)).fetchone() is not None
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return False
+
+
 class CpdlcHub:
     def __init__(self, db_path, url=DEFAULT_URL, auto_accept=True, stations=None, make_client=None, is_session_alive=None, now=time.time, start_threads=True, locate=None, facts=None):
         self.db_path, self.url, self.auto_accept, self.now = db_path, url, auto_accept, now
@@ -965,6 +977,9 @@ class CpdlcHub:
         self.locked_until = {}   # station callsign -> time before which nobody may log on (after a forced log-out)
         self.kicked = {}         # web session token -> station it was removed from
         self.enabled = True
+
+    def rcl_requested(self, callsign, since=RCL_KEEP_SECONDS):
+        return rcl_requested(self.db_path, callsign, since, self.now)
 
     def station_for(self, position):
         pos = (position or "").upper()

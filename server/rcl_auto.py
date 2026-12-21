@@ -150,6 +150,7 @@ class RclAuto:
         self.lock = threading.Lock()
         self.pollers = {}          # position callsign -> time its plugin last asked for commands
         self.inflight = {}         # flight callsign -> {"cid", "ts", "base", "sender"}
+        self.cpdlc_rcl = None      # callsign -> True when the flight has sent an RCL request by CPDLC (set by the server)
         self.tries = {}            # flight callsign -> {"n": attempts, "next": earliest next try}
         self.enabled = True
         self.last_error = ""
@@ -493,6 +494,8 @@ class RclAuto:
             return False                                    # reminded already
         if self.natrak and cs in self.natrak.by_callsign():
             return False
+        if self.cpdlc_rcl and self.cpdlc_rcl(cs):
+            return False                                    # it has already asked for its clearance by CPDLC: no reminder to send
         by = str(rec.get("trackedBy", "")).upper()
         if by and by.startswith(self.prefixes + ("NATTRAK",)):
             return False
