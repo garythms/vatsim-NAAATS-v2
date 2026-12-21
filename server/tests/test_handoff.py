@@ -37,9 +37,19 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(h.hint(east, (55, -35), [{"callsign": "NAT_1_FSS"}])["fix"], "DOGAL")
         self.assertEqual(h.hint(east, (55, -35), [{"callsign": "EGGX_CTR"}])["fix"], "30W")      # separate centres: still handed over
 
-    def test_14w_track_end_points_go_to_shannon(self):
-        r = h.hint([("A", 52.5, -30), ("RILED", 52.5, -14)], (52.5, -20), SHANNON)
-        self.assertEqual((r["facility"], r["fix"], r["controller"]), ("EISN", "RILED", "EISN_N_CTR"))
+    def test_14w_landfall_points_are_domestic_not_exits(self):
+        for fix in ("GISTI", "RILED", "XETBO", "LEKVA", "ELSOX", "EPUNA", "ATSUR"):
+            self.assertNotIn(fix, h.EXIT_FACILITY)
+
+    def test_track_ending_exit_then_landfall_hands_off_at_the_exit(self):
+        r = h.hint([("A", 52, -30), ("LIMRI", 52, -15), ("RILED", 52, -14)], (52, -17), SHANNON)
+        self.assertEqual((r["facility"], r["fix"], r["controller"]), ("EISN", "LIMRI", "EISN_N_CTR"))
+        r = h.hint([("A", 52, -30), ("MALOT", 52, -15), ("GISTI", 52, -14)], (52, -17), SHANNON)
+        self.assertEqual((r["facility"], r["fix"]), ("EISN", "MALOT"))
+
+    def test_route_naming_only_the_landfall_hands_off_at_the_landfall(self):
+        r = h.hint([("A", 52, -30), ("52/20", 52, -20), ("RILED", 52, -14)], (52, -25), SHANNON)
+        self.assertEqual((r["facility"], r["fix"]), ("EISN", "RILED"))
 
     def test_nobody_online_means_unicom(self):
         r = h.hint(ROUTE, (55, -11), [])

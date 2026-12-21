@@ -35,9 +35,10 @@ EXIT_FACILITY = {}
 EXIT_FACILITY.update(_facs("BIRD", "RATSU"))                                         # the RATSU triangle is Reykjavik East
 EXIT_FACILITY.update(_facs("EGPX", "ATSIX BALIX ERAKA GOMUP MIMKU NIBOG"))
 EXIT_FACILITY.update(_facs("EISN", "SUNOT PIKIL RESNO DOGAL MALOT LIMRI DINIM SOMAX BEDRA OMOKO TAMEL LASNO"))   # includes the NOTA and SOTA
-# GISTI is not here: NAT Doc 007 ends an eastbound track with the oceanic exit point (e.g. MALOT) followed by a named point inside domestic airspace (e.g. GISTI),
-# so the handoff has to go at MALOT, not after it.
-EXIT_FACILITY.update(_facs("EISN", "XETBO RILED LEKVA ELSOX EPUNA ATSUR"))           # the eastbound NAT track end points at 14W (50N to 53N), same band as the Shannon exits above - still to check against the procedures (they may be domestic points like GISTI)
+# GISTI RILED XETBO LEKVA ELSOX EPUNA ATSUR are not here: they are Shannon's domestic landfall points at 14W, which follow the oceanic exit point at the end of an eastbound
+# track (AIP Ireland ENR 2.2 "domestic Landfall points ... associated with the Oceanic Exit points", ENR 4.4 "Oceanic Landfall Point. FRA (I)";
+# NAT Doc 007 2.2.1: the track ends with the oceanic exit point, then a named point inside domestic airspace). The handoff goes at the exit point, not after it.
+LANDFALL = frozenset("GISTI RILED XETBO LEKVA ELSOX EPUNA ATSUR".split())     # Shannon's domestic landfall points at 14W (all Shannon)
 EXIT_FACILITY.update(_facs("LFRR", "ETIKI SEPAL SIVIR REGHI LAPEX RIVAX"))          # Brest (BOTA)
 EXIT_FACILITY.update(_facs("LECM", "BEGAS"))
 EXIT_FACILITY.update(_facs("LPPO", "GONAN PASAS DIXIS"))
@@ -107,10 +108,12 @@ def next_handoff(points, pos, skip_30w=False):
             fac = "CZQO" if b[2] < a[2] else "EGGX"                      # moving west: to Gander; moving east: to Shanwick
             events.append((_along(points, seg, t, i, f), fac, "30W"))
             break
-    last = points[-1]
-    fac = EXIT_FACILITY.get(last[0].upper())
+    name, end_i = points[-1][0].upper(), len(points) - 2
+    if name in LANDFALL and len(points) >= 3 and points[-2][0].upper() in EXIT_FACILITY:
+        name, end_i = points[-2][0].upper(), len(points) - 3          # the track ends "... MALOT GISTI": the handoff is at the exit point MALOT, not at the landfall after it
+    fac = EXIT_FACILITY.get(name) or ("EISN" if name in LANDFALL else None)       # a route that names only the landfall: hand off there (about 1 degree late)
     if fac:
-        events.append((_along(points, seg, t, len(points) - 2, 1.0), fac, last[0].upper()))
+        events.append((_along(points, seg, t, end_i, 1.0), fac, name))
     if not events:
         return None
     nm, fac, fix = min(events)
