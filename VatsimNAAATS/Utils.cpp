@@ -1193,6 +1193,41 @@ double CUtils::GetPathAngle(double hdg1, double hdg2) {
 	return theta;
 }
 
+void CUtils::GreatCircleLeg(CPosition a, CPosition b, vector<CPosition>& out, double stepNM) {
+	out.clear();
+	double la = ToRadians(a.m_Latitude), lo = ToRadians(a.m_Longitude);
+	double lb = ToRadians(b.m_Latitude), lq = ToRadians(b.m_Longitude);
+	double ax = cos(la) * cos(lo), ay = cos(la) * sin(lo), az = sin(la);
+	double bx = cos(lb) * cos(lq), by = cos(lb) * sin(lq), bz = sin(lb);
+	double dot = ax * bx + ay * by + az * bz;
+	if (dot > 1.0) dot = 1.0;
+	if (dot < -1.0) dot = -1.0;
+	double ang = acos(dot);                              // the angle between the two points, in radians
+	double nm = ang * 180.0 / M_PI * 60.0;
+	if (stepNM < 1.0) stepNM = 1.0;
+	int n = (int)ceil(nm / stepNM);
+	if (n < 1) n = 1;
+	if (n > 300) n = 300;
+	// The same point twice, or opposite sides of the earth: no single great circle, so a plain line
+	if (sin(ang) < 1e-9) {
+		out.push_back(a);
+		out.push_back(b);
+		return;
+	}
+	for (int i = 0; i <= n; i++) {
+		if (i == 0) { out.push_back(a); continue; }
+		if (i == n) { out.push_back(b); continue; }
+		double f = (double)i / n;
+		double wa = sin((1.0 - f) * ang) / sin(ang);
+		double wb = sin(f * ang) / sin(ang);
+		double x = wa * ax + wb * bx, y = wa * ay + wb * by, z = wa * az + wb * bz;
+		CPosition p;
+		p.m_Latitude = ToDegrees(atan2(z, sqrt(x * x + y * y)));
+		p.m_Longitude = ToDegrees(atan2(y, x));
+		out.push_back(p);
+	}
+}
+
 CPosition CUtils::GetPointDistanceBearing(CPosition position, int distanceMetres, int heading) {
 
 	// Get distance in nautical miles
