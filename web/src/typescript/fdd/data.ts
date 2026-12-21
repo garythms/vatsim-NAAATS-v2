@@ -767,7 +767,7 @@ export function trafficView(ac: Aircraft, ahead: number, behind: number, scope: 
   return { show: true, faded: st === "gone" || past || handedOff };
 }
 
-export const REQUEST_AHEAD_MIN = 120;
+export const REQUEST_AHEAD_MIN = 60;
 export function requestNear(ac: Aircraft): boolean {
   const sp = etaSpan(ac);
   if (!sp) return ac.DistNm == null || ac.DistNm <= NO_TIME_RANGE_NM * 3;   // no times: judged by distance to the route (unknown = show)
@@ -789,7 +789,7 @@ export function inTrafficWindow(ac: Aircraft, ahead: number, behind: number): bo
   if (ac.Cpdlc || ac.Manual) return true;
   if (oceanicHold(ac)) return true;
   if (ac.Offline === true) return false;     // not on the VATSIM network any more
-  // A clearance request shows from earlier than the normal window (pilots ask 90 minutes out), but not from the runway at the other end
+  // A clearance request shows on the same 60 minute window (pilots may ask up to 90 minutes out; limited to 60 here), but not from the runway at the other end
   if (natTrakData.get(ac.Callsign.toUpperCase())?.status === "PENDING") return requestNear(ac);
   const sp = etaSpan(ac);
   // No times at all: use how far the pilot is from the route (VATSIM feed). Unknown position = show.
