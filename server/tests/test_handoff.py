@@ -11,6 +11,10 @@ class HandoffTests(unittest.TestCase):
         r = h.hint(ROUTE, (55, -11), SHANNON)
         self.assertEqual((r["facility"], r["fix"], r["controller"], r["soon"], r["unicom"]), ("EISN", "DOGAL", "EISN_N_CTR", True, False))
 
+    def test_gisti_is_domestic_and_malot_is_the_exit(self):
+        self.assertEqual(h.EXIT_FACILITY.get("MALOT"), "EISN")
+        self.assertNotIn("GISTI", h.EXIT_FACILITY)
+
     def test_not_soon_when_far(self):
         r = h.hint(ROUTE, (55, -25), SHANNON)
         self.assertFalse(r["soon"])
