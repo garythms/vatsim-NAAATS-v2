@@ -201,7 +201,20 @@
     return out;
   }
   $: groups = buildGroups(tickN, windowMode, filter, fTrk, fDir, fRte, search, groupBy, sortBy, $hidden, $espicked, $session.position);
-  $: hiddenCount = (tickN >= 0 && windowMode === "WINDOW") ? (() => { let n = 0; dataHandler.networkAircraft.forEach((m) => m.forEach((ac: any) => { if (ac.Relevant && utils.isRecent(ac.LastUpdated) && !dataHandler.trafficView(ac, WIN_AHEAD, WIN_BEHIND, dataHandler.scopeForPosition($session.position)).show) n++; })); return n; })() : 0;
+  // Flights that are on the network but not listed, and why: hidden by this person, by the Filters, or outside the time window (first reason that applies)
+  $: hiddenInfo = (() => {
+    const r = { usr: 0, flt: 0, win: 0 };
+    if (tickN < 0) return r;
+    dataHandler.networkAircraft.forEach((m, track) => m.forEach((ac: any) => {
+      if (isPicked(ac) || !ac.Relevant || !utils.isRecent(ac.LastUpdated)) return;
+      if ($hidden[ac.Callsign.toUpperCase()]) r.usr++;
+      else if (!typeMatch(ac, track, fTrk, fDir, fRte)) r.flt++;
+      else if (windowMode === "WINDOW" && !dataHandler.trafficView(ac, WIN_AHEAD, WIN_BEHIND, dataHandler.scopeForPosition($session.position)).show) r.win++;
+    }));
+    return r;
+  })();
+  $: hiddenCount = hiddenInfo.usr + hiddenInfo.flt + hiddenInfo.win;
+  $: hiddenWhy = [hiddenInfo.flt ? hiddenInfo.flt + " hidden by the Filters" : "", hiddenInfo.win ? hiddenInfo.win + " outside the time window" : "", hiddenInfo.usr ? hiddenInfo.usr + " hidden by you (Hidden list)" : ""].filter(Boolean).join(", ");
   // Number of fix columns: the longest route among the shown flights and track headers, so every row lines up
   $: cols = Math.min(10, Math.max(5, ...groups.map((g) => Math.max(g.track && g.track !== "RR" ? (dataHandler.currentNatTracks.get(g.track)?.Route.length ?? 0) : 0, ...g.rows.map((r: any) => r.RouteEtas.length)))));
   $: shownCount = groups.reduce((n, g) => n + g.rows.length, 0);
@@ -282,7 +295,7 @@
   let tone: string = dataHandler.tone;
   function refreshNatTrak(): void {
     const all: any[] = [...dataHandler.natTrakData.values()];
-    pendingList = all.filter((d) => d.status === "PENDING" && !dataHandler.isNatTrakIgnored(d.callsign));
+    pendingList = all.filter((d) => d.status === "PENDING" && !dataHandler.isNatTrakIgnored(d.callsign) && (windowMode !== "WINDOW" || dataHandler.requestWanted(d.callsign)));
     clearedList = all.filter((d) => d.status !== "PENDING").sort((a, b) => String(b.clearance_issued).localeCompare(String(a.clearance_issued)));
     alertCount = pendingList.filter((d) => dataHandler.isNatTrakAlert(d.callsign)).length;
     soundOn = dataHandler.soundOn;
@@ -356,7 +369,7 @@
       <div class="px-0.5 hover:cursor-default">
         <div class="relative">
           <button class="flex items-center gap-2 2xl:h-9 xl:h-8 px-3 border-2 border-r-blue-8 border-b-blue-8 border-l-blue-0 border-t-blue-0 {filtersActive > 0 ? 'bg-blue-10 text-black font-bold' : 'bg-blue-2'}" title="Choose which flights are listed: tracking, direction, route" aria-expanded={filtersOpen} on:click={() => (filtersOpen = !filtersOpen)}>
-            Filters{filtersActive > 0 ? " (" + filtersActive + ")" : ""} <span class="text-xs">{filtersOpen ? "▲" : "▼"}</span>
+            Filters{filtersActive > 0 ? " (" + filtersActive + ")" : ""}{hiddenInfo.flt > 0 ? " \u00b7 " + hiddenInfo.flt + " hidden" : ""} <span class="text-xs">{filtersOpen ? "▲" : "▼"}</span>
           </button>
           {#if filtersOpen}
             <div class="absolute left-0 top-full mt-1 z-40 w-72 bg-blue-2 border-2 border-blue-10 shadow-lg text-sm" role="dialog" aria-label="Filters">
@@ -507,7 +520,7 @@
       </select>
     {/if}
     <div class="flex-1"></div>
-    <span class="opacity-80" title={hiddenCount > 0 ? hiddenCount + " flights are outside the time window" : ""}><b>{shownCount}</b> shown{#if hiddenCount > 0} &middot; <b>{hiddenCount}</b> hidden{/if}</span>
+    <span class="opacity-80" title={hiddenWhy}><b>{shownCount}</b> shown{#if hiddenCount > 0} &middot; <b>{hiddenCount}</b> hidden{/if}</span>
     {#if addMsg}<span class="text-yellow-300">{addMsg}</span>{/if}
     <input class="px-2 py-0.5 w-64 text-black uppercase" placeholder={sess.canEdit($session) ? "Search or add: callsign / fix" : "Search callsign / fix"} bind:value={search} on:keydown={searchKey}
       title="Type to search the list. If the flight is not on the list, press Enter or Add to add a flight that is on VATSIM by its callsign." />
@@ -625,7 +638,8 @@
             type={ac.Type}
             assignedLevel={ac.AssignedLevel}
             blockLevel={dataHandler.currentNatTracks.get(ac.Track)?.BlockLevel ?? ""}
-            assignedMach={ac.AssignedMach}
+            assignedMach={ac.AssignedMach > 0 ? ac.AssignedMach : dataHandler.natTrakMach(ac.Callsign)}
+            machFromNatTrak={!(ac.AssignedMach > 0) && dataHandler.natTrakMach(ac.Callsign) > 0}
             track={ac.Track}
             route={ac.Route}
             routeEtas={ac.RouteEtas}

@@ -969,6 +969,15 @@ class NotifierTests(unittest.TestCase):
         self.assertEqual(sent[0]["allowed_mentions"], {"parse": ["everyone"]})
         self.assertIn("CZQO_CTR", sent[0]["content"])
 
+    def test_resource_samples_are_not_warnings_and_show_growth(self):
+        n, sent = self.make()
+        mk = lambda mem, h: "[WARN 10:00:00.1] [Resources] EuroScope resources: memory %d MB (peak %d MB), handles %d, GDI objects 300, USER objects 80, threads 20" % (mem, mem + 5, h)
+        n.note("CZQO_CTR", "2.9.13", [mk(400, 1000), mk(450, 1400), mk(520, 1900), "[WARN 10:00:01.1] something odd"])
+        t = n.summary_text()["content"]
+        self.assertIn("4 lines - 1 warnings - 0 errors (plus 3 routine resource samples)", t)
+        self.assertIn("warning 1x", t)
+        self.assertIn("\u26a0 CZQO_CTR: memory 520 MB (+120), handles 1900 (+900)", t)
+
     def test_ping_user_pings_only_that_person(self):
         n, sent = self.make(ping_user="<@123456789012345678>")
         n.note("A", "1", ["[ERR 1] boom"])

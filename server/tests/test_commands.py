@@ -422,3 +422,92 @@ class ScratchTests(unittest.TestCase):
         self.assertTrue(self.store.set_scratch("baw1", "HI", "Plugin"))
         self.assertEqual(self.store.get("BAW1")["scratch"], "HI")
         self.assertFalse(self.store.set_scratch("NOPE1", "HI", "Plugin"))
+
+
+class ContactTailTests(unittest.TestCase):
+    def text(self, **kw):
+        body = {"type": "natmsg", "callsign": "BAW1", "auto": True, "station": "Gander Radio", "freq": "128.100", "fix": "TUDEP"}
+        body.update(kw)
+        return cm.clean_command(body)[2]["text"]
+
+    def test_with_a_domestic_controller_it_stays_with_them(self):
+        t = self.text(comm_kind="domestic", comm_by="MONCTON_CTR", comm_freq="133.500")
+        self.assertIn("You are with MONCTON CTR on 133.500: remain with them until advised by ATC to contact Gander Radio on 128.100.", t)
+        self.assertTrue(t.endswith("https://ganderoceanic.ca/"))
+
+    def test_on_unicom_or_nobody_it_is_told_who_to_call_and_where(self):
+        for kind in ("unicom", "none"):
+            t = self.text(comm_kind=kind)
+            self.assertIn("There is no domestic controller online for you, so contact Gander Radio on 128.100 at TUDEP with your Callsign only on first contact.", t)
+
+    def test_unknown_gets_both_cases(self):
+        t = self.text()
+        self.assertIn("If you are on UNICOM", t)
+        self.assertIn("If you are with a domestic controller", t)
+
+    def test_the_voice_clearance_message_follows_the_same_rule(self):
+        t = self.text(voice=True, comm_kind="domestic", comm_by="CZUL_CTR", comm_freq="132.000")
+        self.assertIn("You are requested to contact Gander Radio on 128.100 to obtain a voice clearance prior to entry, however please ask CZUL CTR for a frequency change first before calling.", t)
+        self.assertNotIn("You are required to contact", t)
+        t = self.text(voice=True, comm_kind="unicom")
+        self.assertIn("You are required to contact Gander Radio on 128.100 at TUDEP and obtain a voice clearance prior to entry, with your Callsign only on first contact.", t)
+
+    def test_junk_in_the_comm_fields_is_ignored(self):
+        t = self.text(comm_kind="domestic", comm_by="X;DROP TABLE", comm_freq="9")
+        self.assertIn("If you are with a domestic controller", t)
+
+
+class TmiAndEntryPointTests(unittest.TestCase):
+    BODY = {"type": "natmsg", "callsign": "BAW1", "auto": True, "station": "Gander Radio", "freq": "128.100"}
+
+    def text(self, **kw):
+        b = dict(self.BODY); b.update(kw)
+        return cm.clean_command(b)[2]["text"]
+
+    def test_rcl_names_entry_point_and_tmi(self):
+        t = self.text(fix="TUDEP", tmi="355")
+        self.assertIn("entering the NAT Oceanic Airspace at TUDEP.", t)
+        self.assertIn("The current NAT TMI is 355.", t)
+
+    def test_unknown_values_leave_the_wording_alone(self):
+        t = self.text(tmi="x5")
+        self.assertIn("entering the NAT Oceanic Airspace. ", t)
+        self.assertNotIn("TMI", t)
+
+    def test_voice_names_entry_point(self):
+        self.assertIn("Oceanic Entry Point (OEP) TUDEP.", self.text(voice=True, fix="TUDEP"))
+        self.assertIn("Oceanic Entry Point (OEP). ", self.text(voice=True))
+
+    def test_current_tmi_like_the_website(self):
+        v = s
+        from datetime import datetime, timezone
+        ts = lambda d, h: str(int(datetime(2026, 12, d, h, tzinfo=timezone.utc).timestamp()))
+        tracks = [{"direction": 1, "validFrom": ts(20, 11), "validTo": ts(20, 19)},
+                  {"direction": 2, "validFrom": ts(21, 1), "validTo": ts(21, 9)}]
+        now = datetime(2026, 12, 20, 15, tzinfo=timezone.utc).timestamp()
+        self.assertEqual(v.current_tmi(tracks, now), "355")      # the next eastbound system starts on the 21st = day 355
+        self.assertEqual(v.current_tmi([], now), "")
+
+
+class HandoffListTests(unittest.TestCase):
+    def tail(self, by):
+        return cm.contact_tail("domestic", by, "133.500", "Gander Radio", "128.100", "TUDEP")
+
+    def test_these_hand_over_to_oceanic(self):
+        for by in ("MONCTON_CTR", "GANDER_CTR", "MONTREAL_CTR", "SHANNON_CTR", "MADRID_CTR", "BREST_CTR", "SCOTTISH_CTR", "LON_W_CTR"):
+            self.assertIn("remain with them until advised by ATC to contact Gander Radio on 128.100.", self.tail(by), by)
+
+    def test_others_do_not(self):
+        for by in ("BOS_CTR", "NY_CTR", "LON_E_CTR"):
+            t = self.tail(by)
+            self.assertIn("do not leave the domestic frequency until advised by the domestic controller. If sent to UNICOM before reaching your Oceanic Entry Point, contact Gander Radio at TUDEP on 128.100.", t, by)
+
+
+class RouteSetTests(unittest.TestCase):
+    def test_route_is_cleaned_and_sent_as_text(self):
+        typ, cs, args, err = cm.clean_command({"type": "routeset", "callsign": "BAW1", "route": " tudep  natc  hoist "})
+        self.assertEqual((typ, cs, args["text"], err), ("routeset", "BAW1", "TUDEP NATC HOIST", None))
+
+    def test_empty_or_odd_route_is_refused(self):
+        self.assertIsNotNone(cm.clean_command({"type": "routeset", "callsign": "BAW1", "route": ""})[3])
+        self.assertIsNotNone(cm.clean_command({"type": "routeset", "callsign": "BAW1", "route": "A;B"})[3])

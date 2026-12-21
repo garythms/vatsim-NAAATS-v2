@@ -638,3 +638,47 @@ class StartupAndContactTests(Base):
         self.rcl.startup = "go"
         self.settle(); self.rcl.tick()
         self.assertEqual(got, [("CZQO_CTR", ["AAL9", "DLH4"])])
+
+
+class CommAwareMessageTests(Base):
+    def test_the_message_follows_who_the_pilot_is_talking_to(self):
+        self.net.comm_for = lambda cs: {"kind": "domestic", "by": "CZUL_CTR", "freq": "132.000"}
+        self.first_scan_done() if hasattr(self, "first_scan_done") else None
+        self.t[0] += r.SCAN_SECONDS + 5
+        self.poll()
+        self.assertEqual(self.rcl.tick(), "BAW1")
+        txt = self.q.pending_for("CZQO_CTR")[-1]["args"]["text"]
+        self.assertIn("You are with CZUL CTR on 132.000", txt)
+
+
+class NatFssAndOtherOceanicTests(Base):
+    def test_nat_fss_is_gander_radio_eastbound_and_shanwick_radio_otherwise(self):
+        self.assertEqual(self.rcl.station_for("NAT_FSS", {"direction": True, "track": "A"}), "Gander Radio")
+        self.assertEqual(self.rcl.station_for("NAT_FSS", {"direction": False, "track": "A"}), "Shanwick Radio")
+        self.assertEqual(self.rcl.station_for("NAT_FSS", {"direction": True, "track": "T9"}), "Shanwick Radio")      # Tango routes are Shanwick's in both directions
+        self.assertNotIn("Shanwick", self.rcl.station_for("CZQO_CTR", {"direction": False, "track": "A"}))             # a single-OCA position keeps its own name
+
+    def test_flights_with_santa_maria_bodo_reykjavik_or_new_york_are_left_alone(self):
+        for by in ("LPPO_FSS", "ENOB_CTR", "BIRD_FSS", "KZWY_CTR"):
+            self.net.comm_for = lambda cs, by=by: {"kind": "oceanic", "by": by, "freq": "127.000"}
+            self.assertFalse(self.rcl.due(self.rec), by)
+        self.net.comm_for = lambda cs: {"kind": "domestic", "by": "CZUL_CTR", "freq": "132.000"}
+        self.assertTrue(self.rcl.due(self.rec))
+
+
+class ThroughOceanicTests(unittest.TestCase):
+    """A flight that has come out of oceanic airspace is "past" wherever it is, however far south or north of the area."""
+
+    def test_westbound_now_over_the_us_or_canada(self):
+        self.assertEqual(r.oca_state((40.5, -73.8), False), "past")       # New York
+        self.assertEqual(r.oca_state((28.0, -80.5), False), "past")       # Florida
+        self.assertEqual(r.oca_state((64.0, -60.0), False), "past")
+
+    def test_eastbound_now_over_europe(self):
+        self.assertEqual(r.oca_state((40.0, -4.0), True), "past")         # Spain
+        self.assertEqual(r.oca_state((52.0, 0.0), True), "past")
+
+    def test_still_before(self):
+        self.assertEqual(r.oca_state((45.0, -70.0), True), "before")      # eastbound, still over Canada
+        self.assertEqual(r.oca_state((50.0, 5.0), False), "before")       # westbound, still over Europe
+        self.assertEqual(r.oca_state((50.0, -30.0), True), "inside")

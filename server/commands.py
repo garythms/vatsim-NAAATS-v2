@@ -12,7 +12,7 @@ import re
 import threading
 import time
 
-TYPES = ("track", "untrack", "transfer", "selcal", "contactme", "natmsg", "planget", "planset", "highlight", "takeover")   # planget/planset/selcal/contactme/natmsg are typed into EuroScope by the plugin (autotype=1)
+TYPES = ("track", "untrack", "transfer", "selcal", "contactme", "natmsg", "planget", "planset", "routeset", "highlight", "takeover")   # planget/planset/selcal/contactme/natmsg are typed into EuroScope by the plugin (autotype=1)
 TTL_SECONDS = 60           # an unclaimed command is dropped after this (old clicks must not fire minutes later)
 KEEP_SECONDS = 600         # finished commands stay readable this long
 SELCAL_OK = re.compile(r"[A-Z0-9]{4}")   # VATSIM pilots can use any four letters or numbers
@@ -29,17 +29,72 @@ NATMSG = ("Hello, you will soon be entering oceanic airspace. Please send your o
           "between 90 and 30 minutes before your oceanic entry point, and include the highest level you can accept (MAX FL). Squawk 2000 within 10 mins after the oceanic entry point.")
 
 # The Auto RCL version: says it is automated and points to the website. The RCL REQ button on the FDD sends this one too, so a pilot gets the same message either way
-NATMSG_AUTO = ("*THIS IS AN AUTOMATED MESSAGE* - Your flight plan has you entering the NAT Oceanic Airspace. "
+NATMSG_HEAD = ("*THIS IS AN AUTOMATED MESSAGE* - Your flight plan has you entering the NAT Oceanic Airspace. "
                "You are required to send a request for oceanic clearance (RCL), between 90 and 30 minutes before your oceanic entry point. "
                "Include in this request the highest flight level you can accept (MAX FL). "
                "This can be sent via CPDLC, or via nattrak.vatsim.net. "
-               "Set Squawk 2000 within 10 mins after the oceanic entry point and contact the oceanic controller at the oceanic entry point with your Callsign only on first contact. "
-               "Further details and assistance can be found at https://ganderoceanic.ca/")
+               "Set Squawk 2000 within 10 mins after the oceanic entry point. ")
+def natmsg_head(fix="", tmi=""):
+    """NATMSG_HEAD made for this aircraft: names its oceanic entry point and gives the NAT TMI, when known."""
+    h = NATMSG_HEAD
+    at = " at " + fix if re.fullmatch(r"[A-Z0-9]{2,7}", fix or "") else ""
+    h = h.replace("entering the NAT Oceanic Airspace. ", "entering the NAT Oceanic Airspace" + at + ". ", 1)
+    if re.fullmatch(r"\d{3}", tmi or ""):
+        h = h.replace("This can be sent via CPDLC", "The current NAT TMI is " + tmi + ". This can be sent via CPDLC", 1)
+    return h
+
+
+NATMSG_FOOT = "Further details and assistance can be found at https://ganderoceanic.ca/"
+# When we do not know who the pilot is talking to, both cases are explained
+CONTACT_GENERIC = ("If you are on UNICOM, contact the oceanic controller at the oceanic entry point with your Callsign only on first contact. "
+                   "If you are with a domestic controller, remain with them and wait until they hand you over before contacting oceanic. ")
+NATMSG_AUTO = NATMSG_HEAD + CONTACT_GENERIC + NATMSG_FOOT
+
+
+# Domestic controllers that hand aircraft over to oceanic (by callsign start). Any other domestic controller does not, so its pilots are not told to wait for a handoff to oceanic
+HANDOFF_OCEANIC = re.compile(r"(MONCTON|CZQM|GANDER|CZQX|MONTREAL|CZUL|SHANNON|EISN|MADRID|LECM|BREST|LFRR|SCOTTISH|EGPX|LON(?:DON)?_W|EGTT_W)", re.I)
+
+
+def hands_off_to_oceanic(callsign):
+    return bool(HANDOFF_OCEANIC.match(callsign or ""))
+
+
+def contact_tail(comm_kind, comm_by, comm_freq, station, freq, fix):
+    """The "who to talk to" sentence, made for this aircraft when we know who it is talking to (from its tuned frequencies):
+    with a domestic controller online it stays with them; with nobody it is told to call the oceanic station at its entry point."""
+    if comm_kind == "domestic" and re.fullmatch(r"[A-Za-z0-9_]{3,20}", comm_by or ""):
+        f = " on " + comm_freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", comm_freq or "") else ""
+        if not hands_off_to_oceanic(comm_by):
+            if STATION_OK.fullmatch(station or ""):
+                of = " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq or "") and freq != "199.998" else ""
+                at = " at " + fix if re.fullmatch(r"[A-Z0-9]{2,7}", fix or "") else " at the oceanic entry point"
+                return "You are with %s%s: do not leave the domestic frequency until advised by the domestic controller. If sent to UNICOM before reaching your Oceanic Entry Point, contact %s%s%s. " % (comm_by.replace("_", " "), f, station, at, of)
+            return CONTACT_GENERIC
+        if STATION_OK.fullmatch(station or ""):
+            of = " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq or "") and freq != "199.998" else ""
+            return "You are with %s%s: remain with them until advised by ATC to contact %s%s. " % (comm_by.replace("_", " "), f, station, of)
+        return "You are with %s%s: remain with them until they advise you to contact oceanic. " % (comm_by.replace("_", " "), f)
+    if comm_kind in ("unicom", "none") and STATION_OK.fullmatch(station or ""):
+        f = " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq or "") and freq != "199.998" else ""
+        at = " at " + fix if re.fullmatch(r"[A-Z0-9]{2,7}", fix or "") else " at the oceanic entry point"
+        return "There is no domestic controller online for you, so contact %s%s%s with your Callsign only on first contact. " % (station, f, at)
+    return CONTACT_GENERIC
+
 
 # Auto RCL, for a flight that is already under 30 minutes from its oceanic entry point with no request: it has to get its clearance by voice
-VOICEMSG_AUTO = ("*THIS IS AN AUTOMATED MESSAGE* - You are currently less than 30 mins from your Oceanic Entry Point (OEP). "
-                 "You are required to contact %s%s and obtain a voice clearance prior to entry.")
+def voice_head(body):
+    fx = str(body.get("fix", "")).upper()
+    h = VOICEMSG_HEAD
+    return h.replace("(OEP). ", "(OEP) " + fx + ". ", 1) if re.fullmatch(r"[A-Z0-9]{2,7}", fx) else h
+
+
+VOICEMSG_HEAD = "*THIS IS AN AUTOMATED MESSAGE* - You are currently less than 30 mins from your Oceanic Entry Point (OEP). "
+VOICEMSG_AUTO = (VOICEMSG_HEAD + "You are required to contact %s%s and obtain a voice clearance prior to entry. ")
 STATION_OK = re.compile(r"[A-Za-z0-9 _.\-]{1,40}")
+
+
+def contact_tail_for(body, station, freq):
+    return contact_tail(str(body.get("comm_kind", "")), str(body.get("comm_by", "")), str(body.get("comm_freq", "")), station, freq, str(body.get("fix", "")).upper())
 
 
 PLAN_ICAO = re.compile(r"[A-Z0-9]{3,4}")
@@ -136,11 +191,30 @@ def clean_command(body):
         station = str(body.get("station", "")).strip()
         if body.get("voice") and STATION_OK.fullmatch(station):
             freq = str(body.get("freq", "")).strip()
-            args = {"text": ".msg " + cs + " " + VOICEMSG_AUTO % (station, " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq) and freq != "199.998" else "")}
+            vf = " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq) and freq != "199.998" else ""
+            dom = str(body.get("comm_by", ""))
+            if str(body.get("comm_kind", "")) == "domestic" and re.fullmatch(r"[A-Za-z0-9_]{3,20}", dom):
+                # with a domestic controller: call oceanic only after asking them for the frequency change
+                args = {"text": ".msg " + cs + " " + voice_head(body) + "You are requested to contact %s%s to obtain a voice clearance prior to entry, however please ask %s for a frequency change first before calling." % (station, vf, dom.replace("_", " "))}
+                return typ, cs, args, None
+            if str(body.get("comm_kind", "")) in ("unicom", "none") and STATION_OK.fullmatch(station):
+                fx = str(body.get("fix", "")).upper()
+                at = fx if re.fullmatch(r"[A-Z0-9]{2,7}", fx) else "your oceanic entry point"
+                args = {"text": ".msg " + cs + " " + voice_head(body) + "There is no domestic controller online for you. You are required to contact %s%s at %s and obtain a voice clearance prior to entry, with your Callsign only on first contact." % (station, vf, at)}
+                return typ, cs, args, None
+            tail = contact_tail_for(body, station, freq)
+            if tail == CONTACT_GENERIC:
+                tail = "If you are with a domestic controller, remain with them and wait until they hand you over before contacting oceanic. If you are on UNICOM, contact them now."
+            args = {"text": ".msg " + cs + " " + voice_head(body) + VOICEMSG_AUTO[len(VOICEMSG_HEAD):] % (station, " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq) and freq != "199.998" else "") + tail.strip()}
         else:
-            args = {"text": ".msg " + cs + " " + NATMSG_AUTO}
+            args = {"text": ".msg " + cs + " " + natmsg_head(str(body.get("fix", "")).upper(), str(body.get("tmi", ""))) + contact_tail_for(body, str(body.get("station", "")).strip(), str(body.get("freq", "")).strip()) + NATMSG_FOOT}
     elif typ in ("planget", "highlight", "takeover"):      # highlight: the plugin circles the aircraft in white for a few seconds
         args = {}
+    elif typ == "routeset":                  # only the route: the FDD route edit, passed to the controller tracking the aircraft so EuroScope has it too
+        route = " ".join(str(body.get("route", "")).upper().split())
+        if not route or not PLAN_ROUTE.fullmatch(route):
+            return None, None, None, "route is empty or has characters that are not allowed"
+        args = {"text": route}
     elif typ == "planset":
         plan, err = clean_plan(body.get("plan"))
         if err:

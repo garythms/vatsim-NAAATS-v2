@@ -278,9 +278,24 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 		size_t sp = text.find(' ', 5);
 		if (sp != string::npos && sp + 1 < text.size()) { head = text.substr(0, sp + 1); tail = text.substr(sp + 1); }
 	}
+	string saved; bool hadText = false; bool ownClip = false; DWORD ourSeq = 0;
+	auto restoreClip = [&]() {
+		if (!ownClip) return;
+		ownClip = false;
+		if (GetClipboardSequenceNumber() != ourSeq) return;       // the controller copied something else meanwhile: leave that alone
+		if (OpenClipboard(NULL)) {
+			EmptyClipboard();
+			if (hadText) {
+				int wn = MultiByteToWideChar(CP_UTF8, 0, saved.c_str(), -1, NULL, 0);
+				HGLOBAL gm = GlobalAlloc(GMEM_MOVEABLE, (size_t)wn * sizeof(wchar_t));
+				if (gm) { wchar_t* d = (wchar_t*)GlobalLock(gm); if (d) { MultiByteToWideChar(CP_UTF8, 0, saved.c_str(), -1, d, wn); GlobalUnlock(gm); if (!SetClipboardData(CF_UNICODETEXT, gm)) GlobalFree(gm); } else GlobalFree(gm); }
+			}
+			CloseClipboard();
+		}
+	};
 	if (!typeChars(head)) return false;
 	if (!tail.empty()) {
-		string saved; bool hadText = false;
+		// (saved clipboard is declared above, so every way out can put it back)
 		bool ok = false;
 		if (OpenClipboard(NULL)) {
 			HANDLE h = GetClipboardData(CF_UNICODETEXT);
@@ -294,8 +309,9 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 			}
 			CloseClipboard();
 		}
+		ownClip = ok; ourSeq = GetClipboardSequenceNumber();
 		if (ok) {
-			if (!esInFront()) { why = interrupted; return false; }
+			if (!esInFront()) { restoreClip(); why = interrupted; return false; }
 		}
 		if (!ok) {
 			CLogger::Log(CLogType::WARN, "pastemessage: could not use the clipboard, typing the message instead", "TypeIntoEuroScope");
@@ -309,21 +325,15 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 			INPUT cu = c; cu.ki.dwFlags = KEYEVENTF_KEYUP; in.push_back(cu);
 			send(in);
 			Sleep(quick ? 150 : 300);             // let EuroScope take the paste before the clipboard is changed back
-			if (OpenClipboard(NULL)) {
-				EmptyClipboard();
-				if (hadText) {
-					int wn = MultiByteToWideChar(CP_UTF8, 0, saved.c_str(), -1, NULL, 0);
-					HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (size_t)wn * sizeof(wchar_t));
-					if (g) { wchar_t* d = (wchar_t*)GlobalLock(g); if (d) { MultiByteToWideChar(CP_UTF8, 0, saved.c_str(), -1, d, wn); GlobalUnlock(g); if (!SetClipboardData(CF_UNICODETEXT, g)) GlobalFree(g); } else GlobalFree(g); }
-				}
-				CloseClipboard();
-			}
 			CLogger::Log(CLogType::NORM, "Pasted " + to_string(tail.size()) + " characters with Ctrl+V after \"" + head + "\"", "TypeIntoEuroScope");
 		}
 	}
 	Sleep(quick ? 120 : 300);
-	if (!esInFront()) { why = interrupted; return false; }
+	if (!esInFront()) { restoreClip(); why = interrupted; return false; }
 	key(VK_RETURN); send(in);
+	// The controller's own clipboard is put back only now, after Enter: EuroScope takes the paste from the clipboard when it gets round to it, and putting the old text back
+	// too early made it paste (and send) whatever the controller had copied instead of the message
+	if (ownClip) { Sleep(quick ? 400 : 500); restoreClip(); }
 	return true;
 }
 
@@ -449,12 +459,8 @@ static void TypeThread(void* arg) {
 		CLogger::Log(CLogType::NORM, string("Typing into EuroScope (command #") + to_string(job->Id) + (job->ClickFreq ? ", RCL message" : "") + (job->HomeContact ? ", Contact Me by Home key" : "") + "): " + job->Text.substr(0, 60), "TypeThread");
 		bool typedOk = false;
 		if (!job->ChatMsg.empty()) {
-			// chatcontact=1: open a private chat with the pilot (.chat CALLSIGN + Enter), then type the Contact Me message into the same command line
-			typedOk = TypeIntoEuroScope(".chat " + job->Callsign, why, false, true);
-			if (typedOk) {
-				Sleep(900);                       // EuroScope opens the chat and keeps the command line
-				typedOk = TypeIntoEuroScope(job->ChatMsg, why, false, true);
-			}
+			// chatcontact=1: the Contact Me message goes to the pilot as a private message in one line (.msg CALLSIGN text)
+			typedOk = TypeIntoEuroScope(".msg " + job->Callsign + " " + job->ChatMsg, why, false, true);
 			if (typedOk) {
 				CDataHandler::ReportRemoteResult(job->Id, true, "Contact Me chat message sent to " + job->Callsign + " (EuroScope gives no confirmation)");
 				Sleep(1200);
@@ -830,7 +836,8 @@ void CRadarDisplay::RunRemoteCommands()
 					CController me = plugin->ControllerMyself();
 					if (me.IsValid() && me.GetPrimaryFrequency() > 100.0) snprintf(fb, sizeof(fb), "%.3f", me.GetPrimaryFrequency());
 					job->Callsign = cmd.Callsign;
-					job->ChatMsg = string("Please contact me on ") + fb + ".";
+					string who = (me.IsValid() && me.GetCallsign() && me.GetCallsign()[0]) ? string(me.GetCallsign()) : string("me");
+					job->ChatMsg = string("*THIS IS AN AUTOMATED MESSAGE* - Please contact ") + who + " on " + fb + " ** CALLSIGN ONLY **";
 					job->Click = false; job->HomeContact = false;
 				}
 				else if (job->Click && CDataHandler::HomeContact) { job->HomeContact = true; job->Click = false; }   // hover + Home instead of typing and clicking
@@ -866,6 +873,16 @@ void CRadarDisplay::RunRemoteCommands()
 				j["mine"] = mine;
 				j["trackedBy"] = trackedBy;
 				CDataHandler::ReportRemoteResult(cmd.Id, true, j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+			}
+			else if (cmd.Type == "routeset") {
+				// The route was changed on the FDD: put it into EuroScope's flight plan too, so other controllers see it. Only the tracking controller can.
+				if (!mine) { CDataHandler::ReportRemoteResult(cmd.Id, false, "Track " + cmd.Callsign + " first - only the tracking controller can change its route in EuroScope"); continue; }
+				CFlightPlanData fd = es.GetFlightPlanData();
+				string want = cmd.Text;
+				if (want != string(fd.GetRoute() ? fd.GetRoute() : "") && !fd.SetRoute(want.c_str())) { CDataHandler::ReportRemoteResult(cmd.Id, false, "EuroScope refused the new route for " + cmd.Callsign); continue; }
+				if (!fd.AmendFlightPlan()) { CDataHandler::ReportRemoteResult(cmd.Id, false, "EuroScope did not send the amended route"); continue; }
+				CLogger::Log(CLogType::NORM, "Route for " + cmd.Callsign + " amended from the FDD.", "CRadarDisplay::RunRemoteCommands");
+				CDataHandler::ReportRemoteResult(cmd.Id, true, "Route for " + cmd.Callsign + " amended in EuroScope");
 			}
 			else if (cmd.Type == "planset") {
 				// Only the controller tracking the aircraft may change its flight plan

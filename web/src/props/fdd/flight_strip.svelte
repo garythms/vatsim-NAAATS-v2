@@ -12,6 +12,7 @@
   export let assignedLevel: number;
   export let blockLevel: string = ""; // on a Concorde track: the block level (e.g. FL470-600) replaces the single level
   export let assignedMach: number;
+  export let machFromNatTrak: boolean = false;   // the Mach on the strip is the one in natTrak, nobody has assigned one yet
   export let track: string;
   export let route: string[];
   export let routeEtas: string[];
@@ -124,7 +125,7 @@
     </div>
     <div class="whitespace-nowrap overflow-hidden select-none" style="font-size: 0.88em;">{departure}/{arrival}</div>
     <div class="select-none" title={blockLevel ? "Block level " + blockLevel : ""}>{blockLevel ? "BLK" : assignedLevel}</div>
-    <div class="select-none">{assignedMach > 0 ? "M" + String(assignedMach).padStart(3, "0") : ""}</div>
+    <div class="select-none" style={machFromNatTrak ? "opacity: 0.6; font-style: italic;" : ""} title={machFromNatTrak ? "Mach from natTrak, not assigned yet" : ""}>{assignedMach > 0 ? "M" + String(assignedMach).padStart(3, "0") : ""}</div>
     {#each Array(cols) as _, i}
       <div class="select-none">{routeEtas[i] !== undefined && routeEtas[i] != "--" ? routeEtas[i] : ""}</div>
     {/each}
@@ -143,6 +144,9 @@
   </div>
 </div>
 <style>
+  /* compact strips (Settings > Display): shorter rows and slightly smaller text */
+  :global([data-fdd-compact] .strip-grid) { height: 1.5rem !important; min-height: 1.5rem; font-size: 0.82rem; line-height: 1.5rem; }
+  :global([data-fdd-compact] .strip-grid > div) { line-height: 1.5rem; }
   /* a row that appears (new aircraft, track change) eases in instead of popping */
   :global(.strip-in) { animation: stripin 0.35s ease-out; }
   @keyframes -global-stripin { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }

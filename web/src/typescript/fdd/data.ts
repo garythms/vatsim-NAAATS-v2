@@ -570,6 +570,14 @@ export function isNatTrakAlert(callsign: string): boolean {
   return !!d && d.status === "PENDING" && !natTrakAcked.has(cs) && !isNatTrakIgnored(cs);
 }
 
+// The Mach natTrak holds for a flight, in hundredths (0.84 is 84), or 0 when there is none
+export function natTrakMach(callsign: string): number {
+  const d: any = natTrakData.get((callsign ?? "").toUpperCase());
+  const v: number = d ? Number(d.mach) : 0;
+  if (!v || v <= 0) return 0;
+  return Math.round(v < 10 ? v * 100 : v);
+}
+
 export async function natTrakFetch() : Promise<void> {
   try {
     const response: Response = await fetch(allNatTrakGet);
@@ -767,12 +775,30 @@ export function trafficView(ac: Aircraft, ahead: number, behind: number, scope: 
   return { show: true, faded: st === "gone" || past || handedOff };
 }
 
+export const REQUEST_AHEAD_MIN = 60;
+export function requestNear(ac: Aircraft): boolean {
+  const sp = etaSpan(ac);
+  if (!sp) return ac.DistNm == null || ac.DistNm <= NO_TIME_RANGE_NM * 3;   // no times: judged by distance to the route (unknown = show)
+  return sp.entry <= REQUEST_AHEAD_MIN && sp.exit >= -FADE_KEEP_MIN;
+}
+// Should this pending clearance request alert and appear in the requests box? Same idea as the list, so it follows the window
+export function requestWanted(callsign: string): boolean {
+  const cs = callsign.toUpperCase();
+  if (asel != null && asel.Callsign.toUpperCase() === cs) return true;
+  for (const m of networkAircraft.values()) {
+    const ac = m.get(cs) ?? [...m.values()].find((a) => a.Callsign.toUpperCase() === cs);
+    if (ac) return ac.Cpdlc || ac.Manual || oceanicHold(ac) || (ac.Offline !== true && requestNear(ac));
+  }
+  return true;   // not on the aircraft list: keep showing it
+}
+
 export function inTrafficWindow(ac: Aircraft, ahead: number, behind: number): boolean {
   if (asel != null && asel.Callsign === ac.Callsign) return true;
   if (ac.Cpdlc || ac.Manual) return true;
   if (oceanicHold(ac)) return true;
-  if (natTrakData.get(ac.Callsign.toUpperCase())?.status === "PENDING") return true;
   if (ac.Offline === true) return false;     // not on the VATSIM network any more
+  // A clearance request shows on the same 60 minute window (pilots may ask up to 90 minutes out; limited to 60 here), but not from the runway at the other end
+  if (natTrakData.get(ac.Callsign.toUpperCase())?.status === "PENDING") return requestNear(ac);
   const sp = etaSpan(ac);
   // No times at all: use how far the pilot is from the route (VATSIM feed). Unknown position = show.
   if (!sp) return ac.DistNm == null || ac.DistNm <= NO_TIME_RANGE_NM;

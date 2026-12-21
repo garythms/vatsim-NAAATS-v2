@@ -494,6 +494,29 @@ def convert_tracks(raw, fixes, unresolved):
     return out
 
 
+def current_tmi(tracks, now=None):
+    """The NAT TMI, worked out the way the Gander website does: for westbound and eastbound, take the track system in force now (or the next one),
+    and use the day of the year (Zulu) of the later of their start times, as 3 digits. "" when there are no tracks."""
+    now = time.time() if now is None else now
+    at = 0
+    for d in (1, 2):
+        wins = set()
+        for t in tracks or []:
+            try:
+                if t.get("direction") == d and float(t["validTo"]) > now:
+                    wins.add((float(t["validFrom"]), float(t["validTo"])))
+            except (KeyError, TypeError, ValueError):
+                continue
+        if not wins:
+            continue
+        lst = sorted(wins)
+        cur = [w for w in lst if w[0] <= now < w[1]]
+        at = max(at, (cur or lst)[0][0])
+    if not at:
+        return ""
+    return "%03d" % datetime.fromtimestamp(at, timezone.utc).timetuple().tm_yday
+
+
 class TrackCache:
     def __init__(self, fixes):
         self.fixes = fixes
@@ -3037,6 +3060,13 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         base = next((f for f in network.all() if f.get("callsign") == cs), None)
                     by = "%s (%s)" % (sess["position"], sess["name"])
                     rec = store.edit(cs, changes, by[:60], base)
+                    if rec and "route" in changes:
+                        # EuroScope's flight plan has to follow (other controllers read it there): the controller tracking the aircraft is asked to amend it
+                        tb = str(rec.get("trackedBy", "")).strip()
+                        if tb and tb.upper() != "NATTRAK":
+                            typ2, cs2, args2, err2 = commands_mod.clean_command({"type": "routeset", "callsign": cs, "route": changes["route"]})
+                            if not err2:
+                                queue.add(tb, typ2, cs2, args2, by=by[:60])
                     return self._send(200, rec) if rec else self._send(404, {"error": "unknown flight"})
                 return self._send(404, {"error": "unknown endpoint"})
             except Exception as e:
@@ -3708,6 +3738,7 @@ def main():
     contactall = contact_all_mod.ContactAll(queue, network, store, OCEANIC_PREFIXES) if queue and network else None
     if rcl is not None and contactall is not None:
         rcl.contact = contactall                       # Contact Me goes out before the RCL reminders, in every 10 minute round
+        rcl.tmi_hook = lambda: current_tmi(list(cache.tracks))
         rcl.contact_hook = lambda pos, calls: threading.Thread(target=lambda: [contactme_telex(cpdlc, network, pos, c) for c in calls], daemon=True).start()
     logs = adminlog_mod.LogHub(os.environ.get("VNAAATS_ADMIN_TOKEN", ""), os.environ.get("VNAAATS_LOG_DIR", os.path.join(HERE, "logs")))
     hook = os.environ.get("VNAAATS_ADMIN_WEBHOOK", "").strip()

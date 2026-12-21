@@ -111,21 +111,27 @@ def oca_state(pos, eastbound):
         lat, lon = float(pos[0]), float(pos[1])
     except (TypeError, ValueError, IndexError):
         return "before"
-    if lat < OCA_MIN_LAT or lat > OCA_MAX_LAT:
-        return "before"
-    if OCA_WEST_LON <= lon <= OCA_EAST_LON:
-        return "inside"
+    # Through it is judged by longitude alone: a flight that has come out of oceanic airspace and is descending into Florida, Iberia or Iceland is far
+    # outside the latitude band of the area, and used to count as "before" (so it was reminded hours after it had left)
     if eastbound is True and lon > OCA_EAST_LON:
         return "past"
     if eastbound is False and lon < OCA_WEST_LON:
         return "past"
+    if lat < OCA_MIN_LAT or lat > OCA_MAX_LAT:
+        return "before"
+    if OCA_WEST_LON <= lon <= OCA_EAST_LON:
+        return "inside"
     return "before"
 
+
+# Flights already talking to one of these oceanic centres are not ours to remind (Santa Maria, Bodo, Reykjavik, New York)
+OTHER_OCEANIC = ("LPPO", "ENOB", "BIRD", "KZWY")
 
 class RclAuto:
     def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True):
         self.store, self.queue, self.network, self.natrak = store, queue, network, natrak
         self.contact = None               # ContactAll: Contact Me goes out before the RCL reminders, in every round
+        self.tmi_hook = None              # callable() -> the NAT TMI as 3 digits (or ""), for the reminder
         self.contact_hook = None          # callable(position, callsigns): tells pilots on telex quietly as well
         self.contacted = set()            # aircraft already sent Contact Me in this session (each is called once)
         self.confirm_first = True         # the first round of a session waits for the controller's Yes on the start-up box
@@ -309,6 +315,17 @@ class RclAuto:
             return True
         return not ((sc == "gander" and d is False) or (sc == "shanwick" and d is True))
 
+    def station_for(self, sender, rec):
+        """The name the pilot is told to call. NAT_FSS covers both OCAs on one frequency, so it is Gander Radio for an eastbound flight and
+        Shanwick Radio for a westbound one or a Tango route (a flight with no known direction keeps the position's own name)."""
+        if str(sender).upper().startswith("NAT"):
+            if self.is_tango(rec):
+                return "Shanwick Radio"
+            d = rec.get("direction")
+            if isinstance(d, bool):
+                return "Gander Radio" if d else "Shanwick Radio"
+        return cpdlc_mod.station_display_name(sender) or sender
+
     def startup_answer(self, go):
         """The sender's Yes (go ahead with the first round) or Postpone (ask again in POSTPONE_SECONDS)."""
         with self.lock:
@@ -386,6 +403,43 @@ class RclAuto:
         ts = self.busy_at.get((position or "").upper())
         return ts + VOICE_HOLD_SECONDS if ts else 0.0
 
+    def message_body(self, cs, rec, sender, voice_kind, t):
+        """The natmsg command body for one aircraft: who it is talking to, where it enters oceanic airspace and the NAT TMI go into the wording."""
+        body = {"type": "natmsg", "callsign": cs, "auto": True}
+        # Who is the pilot talking to? A domestic controller is told to stay with them; with nobody online they are told which oceanic station to call, where, and on what frequency
+        body.update({"station": self.station_for(sender, rec), "freq": self.sender_freq(sender)})
+        try:
+            cm = self.network.comm_for(cs) if self.network and hasattr(self.network, "comm_for") else None
+            if cm:
+                body.update({"comm_kind": cm.get("kind", ""), "comm_by": cm.get("by", ""), "comm_freq": cm.get("freq", "")})
+            now_dt2 = datetime.fromtimestamp(t, timezone.utc)
+            fx = entry_info(rec.get("route", ""), rec.get("routeEtas", ""), now_dt2.hour * 60 + now_dt2.minute)[1]
+            if fx:
+                body["fix"] = str(fx).upper()
+            if self.tmi_hook:
+                body["tmi"] = str(self.tmi_hook() or "")
+        except Exception:
+            log.exception("Auto RCL: could not work out who %s is talking to", cs)
+        if voice_kind:
+            body["voice"] = True
+        return body
+
+    def previews(self, callsigns, sender):
+        """{callsign: the message it would get now} for the start-up box (hover to read)."""
+        out = {}
+        t = self.now()
+        for cs in callsigns:
+            try:
+                rec = self.store.get(cs) or next((f for f in (self.network.all() if self.network else []) if str(f.get("callsign", "")).upper() == cs), None)
+                if not rec:
+                    continue
+                typ, _, args, err = commands_mod.clean_command(self.message_body(cs, rec, sender, False, t))
+                if not err:
+                    out[cs] = re.sub(r"^\.msg \S+ ", "", args.get("text", ""))
+            except Exception:
+                continue
+        return out
+
     def status(self):
         self.housekeeping()
         with self.lock:
@@ -400,7 +454,7 @@ class RclAuto:
         with self.lock:
             lists = self.startup_lists
             if self.confirm_first and self.startup == "waiting" and lists and (lists["rcl"] or lists["contact"]):
-                su = {"ask": True, "rcl": list(lists["rcl"]), "contact": list(lists["contact"]),
+                su = {"ask": True, "rcl": list(lists["rcl"]), "contact": list(lists["contact"]), "previews": self.previews(list(lists["rcl"])[:40], sender),
                       "seconds": len(lists["rcl"]) * EST_RCL_SECONDS + len(lists["contact"]) * EST_CONTACT_SECONDS}
         pu = self.paused_until
         paused = bool(pu) and self.now() < pu
@@ -459,6 +513,12 @@ class RclAuto:
             return False                                    # still on the ground (the take-off run is faster than MIN_GROUNDSPEED) or just lifting off
         if cs in self.baseline and not late:
             return False
+        try:
+            cm = self.network.comm_for(cs) if hasattr(self.network, "comm_for") else None
+        except Exception:
+            cm = None
+        if cm and str(cm.get("by", "")).upper().startswith(OTHER_OCEANIC):
+            return False                                    # already with Santa Maria, Bodo, Reykjavik (BIRD) or New York oceanic: nothing for us to do
         if not self.in_scope(rec):
             return False                                    # the other direction: that OCA's controller deals with it
         if str(rec.get("departure", "")).upper() in NO_RCL_DEPARTURES:
@@ -650,9 +710,7 @@ class RclAuto:
         if to_send and t < self.radio_busy_until(sender):
             return None                                              # somebody is talking on the sender's TrackAudio: wait until it is quiet
         for cs, rec, tr, voice_kind, tkey in to_send:
-            body = {"type": "natmsg", "callsign": cs, "auto": True}
-            if voice_kind:
-                body.update({"voice": True, "station": cpdlc_mod.station_display_name(sender) or sender, "freq": self.sender_freq(sender)})
+            body = self.message_body(cs, rec, sender, voice_kind, t)
             typ, _, args, err = commands_mod.clean_command(body)
             if err:
                 continue

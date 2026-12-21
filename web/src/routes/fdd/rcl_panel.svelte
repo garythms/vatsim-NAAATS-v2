@@ -98,7 +98,10 @@
         {/if}
         {#if ($rclAuto.startup.rcl ?? []).length > 0}
           <div class="font-bold">RCL reminders: {$rclAuto.startup.rcl?.length} aircraft</div>
-          <div class="mb-2 text-xs opacity-90 break-words">{($rclAuto.startup.rcl ?? []).join(", ")}</div>
+          <div class="mb-2 text-xs opacity-90 break-words">
+            {#each $rclAuto.startup.rcl ?? [] as c, i}<span class="underline decoration-dotted cursor-help" title={($rclAuto.startup.previews ?? {})[c] ?? "Message text not available"}>{c}</span>{i < ($rclAuto.startup.rcl ?? []).length - 1 ? ", " : ""}{/each}
+            <div class="opacity-70 mt-0.5">Hover a callsign to read the message it will get.</div>
+          </div>
         {/if}
         <div class="mt-1">Contact Me goes first, then the RCL reminders. This will tie up the FDD and your EuroScope for about {Math.max(5, Math.round(($rclAuto.startup.seconds ?? 0) / 5) * 5)} seconds{($rclAuto.startup.seconds ?? 0) >= 90 ? " (about " + Math.round(($rclAuto.startup.seconds ?? 0) / 60) + " minutes)" : ""} (an estimate). EuroScope comes to the front while it types, so please do not change windows.</div>
         <div class="font-bold mt-2">Ready to proceed?</div>
@@ -132,7 +135,8 @@
       </div>
       <div class="p-3 text-sm">
         {#if sending && amSender}
-          <div class="font-bold text-base text-yellow-300">Sending reminder {Math.min(b.done + b.failed.length + 1, b.total)} of {b.total}...</div>
+          <div class="font-bold text-base text-yellow-300">Sending reminder {Math.min(b.done + b.failed.length + 1, b.total)} of {b.total}...{#if b.total - b.done - b.failed.length > 0} about {Math.max(1, (b.total - b.done - b.failed.length) * 4)} seconds left{/if}</div>
+          <div class="mt-1 h-2 w-full bg-blue-4" role="progressbar" aria-valuemin="0" aria-valuemax={b.total} aria-valuenow={b.done + b.failed.length}><div class="h-2 bg-yellow-300" style="width: {b.total ? Math.round(((b.done + b.failed.length) / b.total) * 100) : 0}%"></div></div>
           <div class="mt-1">EuroScope comes to the front for a moment and types each message. Please <b>do not change windows</b> until they have all been sent.</div>
           <button class="mt-2 px-3 py-1 border border-yellow-300" disabled={busy} on:click={stop}>Stop sending</button>
         {:else}

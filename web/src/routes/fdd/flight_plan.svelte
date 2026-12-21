@@ -208,7 +208,7 @@
         <EditInput
           label={"Spd"}
           width={"w-20"}
-          value={"M" + String(asel.AssignedMach).padStart(3, "0")}
+          value={"M" + String(asel.AssignedMach > 0 ? asel.AssignedMach : (dataHandler.natTrakMach(asel.Callsign) || asel.AssignedMach)).padStart(3, "0")}
           {editable}
           onCommit={(t) => save("mach", t)}
         />

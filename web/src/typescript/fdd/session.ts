@@ -209,7 +209,7 @@ export type RclAuto = {
   startingCount?: number;                 // how many reminders that batch holds
   sending: number;                        // collected and not yet typed
   batch: { total: number; done: number; failed: string[] };
-  startup?: { ask: boolean; rcl?: string[]; contact?: string[]; seconds?: number };   // the first-round box: what will be sent and roughly how long it takes
+  startup?: { ask: boolean; rcl?: string[]; contact?: string[]; seconds?: number; previews?: Record<string, string> };   // the first-round box: what will be sent and roughly how long it takes
   paused?: boolean;                       // postponed by the controller
   pausedSeconds?: number | null;          // until it starts again (null = until Run now is pressed)
   radioBusy?: boolean;                    // the sender's TrackAudio shows someone talking: typing waits

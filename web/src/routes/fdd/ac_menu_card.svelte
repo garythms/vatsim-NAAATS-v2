@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { playSelcal, selcalMode, selcalNote } from "../../typescript/fdd/selcal_sound";
+  import { playSelcal, selcalMode, selcalNote, selcalTonesMs } from "../../typescript/fdd/selcal_sound";
   import { createEventDispatcher } from "svelte";
   import * as dataHandler from "../../typescript/fdd/data";
   import * as sess from "../../typescript/fdd/session";
@@ -8,6 +8,8 @@
   import * as pr from "../../typescript/fdd/posreports";
   import * as m from "../../typescript/fdd/acmenu";
   import { hideStrip } from "../../typescript/fdd/hide";
+  import { espicked } from "../../typescript/fdd/esselect";
+  import { get } from "svelte/store";
 
   const { session } = sess;
   export let callsign: string;
@@ -49,7 +51,7 @@
     hopOnline = false; hopChecked = false; hopUnknown = false; telexText = ""; telexMsg = "";
     if (cs && !cp.isConnected(cs)) cp.hoppieOnline(cs).then((h) => { if (cs === callsign) { hopOnline = h.online === true && !h.cpdlc; hopUnknown = h.online === null; hopChecked = true; } });   // ask Hoppie first: the TELEX tab only appears if the pilot is online there
     level = ac && ac.AssignedLevel ? String(ac.AssignedLevel) : "";
-    mach = ac && ac.AssignedMach ? String(ac.AssignedMach).padStart(3, "0") : "";
+    mach = ac && ac.AssignedMach ? String(ac.AssignedMach).padStart(3, "0") : (dataHandler.natTrakMach(cs) ? String(dataHandler.natTrakMach(cs)).padStart(3, "0") : "");   // none assigned yet: start from the natTrak Mach
     selcal = ac && ac.Selcal && ac.Selcal !== "N/A" ? String(ac.Selcal) : "";
     scratch = ac && ac.Scratch ? String(ac.Scratch) : "";
     m.loadControllers().then((c) => { controllers = c; const h = ac?.Handoff; if (h && h.controller && c.some((x: any) => x.callsign === h.controller)) pickedCtrl = h.controller; });
@@ -114,25 +116,23 @@
   // Ask the plugin to type the command into EuroScope. If that does not work, copy it instead and say so.
   async function typeIn(body: Record<string, string | number>, text: string): Promise<void> {
     copied = "";
+    if (body.type === "selcal") {
+      // The tones start first and .selcal follows 2.5 seconds later: in real life the pilot hears the tones before anything else
+      playSelcal(String(body.selcal));
+      const wait = selcalTonesMs();
+      if (wait > 0) { busy = true; note = "Sending the SELCAL tones..."; await new Promise((r) => setTimeout(r, wait)); }
+    }
     await send(body);
     if (note.charAt(0) === "\u2716") {
       const why = note;
       await copy(text);
       note = why + " - the command was copied instead, so paste it in.";
-    } else if (body.type === "selcal") {
-      playSelcal(String(body.selcal));             // typed into EuroScope: play what the pilot hears, as the SELCAL setting says
     }
   }
 
-  // Contact Me: the .contactme request goes out (the server also telexes a pilot who is on telex), and when the flight plan has a SELCAL the
-  // SELCAL call follows straight after, so the pilot is alerted in every way we have. A failure of the first stops the second.
+  // Contact Me: only the .contactme request goes out (the server also telexes a pilot who is on telex). No SELCAL tones and no .selcal: use the SELCAL button for that.
   async function contactMe(): Promise<void> {
     await typeIn({ type: "contactme" }, m.contactMeCommand(callsign));
-    if (note.charAt(0) === "\u2716" || !selcal || !m.validSelcal(selcal)) return;
-    const first = note;
-    await new Promise((r) => setTimeout(r, 1500));
-    await typeIn({ type: "selcal", selcal: selcal.toUpperCase() }, m.selcalCommand(selcal));
-    note = (first ? first + "  " : "") + (note.charAt(0) === "\u2716" ? note : "\u2714 SELCAL " + selcal.toUpperCase() + " sent");
   }
 
   async function copy(text: string): Promise<void> {
@@ -178,6 +178,7 @@
   function hideThis(): void {
     const cs = callsign;
     hideStrip(cs);
+    if (get(espicked) === cs.toUpperCase()) espicked.set("");   // an aircraft clicked in EuroScope shows whatever Hide says: let go of it
     if (dataHandler.asel && dataHandler.asel.Callsign === cs) dataHandler.clearAsel();
     close();
   }
