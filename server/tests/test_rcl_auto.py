@@ -144,6 +144,26 @@ class RclTests(Base):
         self.assertEqual(cmds[0]["by"], "AUTO")
         self.assertTrue(cmds[0]["args"]["text"].startswith(".msg BAW1 *THIS IS AN AUTOMATED MESSAGE*"))
 
+    def test_flight_that_asked_by_cpdlc_gets_no_reminder(self):
+        self.poll()
+        self.rcl.cpdlc_rcl = lambda cs: cs == "BAW1"
+        self.assertIsNone(self.rcl.tick())
+        self.rcl.cpdlc_rcl = lambda cs: False
+        self.t[0] += r.SCAN_SECONDS + 1                                 # the next 10-minute check
+        self.poll()
+        self.assertEqual(self.rcl.tick(), "BAW1")
+
+    def test_cpdlc_rcl_lookup_uses_the_request_table(self):
+        import cpdlc, sqlite3
+        path = os.path.join(tempfile.mkdtemp(), "c.db")
+        db = sqlite3.connect(path)
+        db.execute("CREATE TABLE cpdlc_rcl (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, station TEXT NOT NULL, callsign TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'open')")
+        db.execute("INSERT INTO cpdlc_rcl (ts, station, callsign, text) VALUES (?, 'CZQO', 'BAW1212', 'REQUEST')", (self.t[0] - 600,))
+        db.commit(); db.close()
+        self.assertTrue(cpdlc.rcl_requested(path, "baw1212", 3600, lambda: self.t[0]))
+        self.assertFalse(cpdlc.rcl_requested(path, "BAW1212", 300, lambda: self.t[0]))
+        self.assertFalse(cpdlc.rcl_requested(path, "DAL1", 3600, lambda: self.t[0]))
+
     def test_sent_once_and_marked(self):
         self.poll()
         self.assertEqual(self.rcl.tick(), "BAW1")

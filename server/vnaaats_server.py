@@ -3737,6 +3737,8 @@ def main():
     if os.environ.get("VNAAATS_RCL_AUTO", "on").lower() != "off" and network:
         rcl = rcl_auto_mod.RclAuto(store, queue, network, natrak, lambda route, pos: route_distance_nm(route, pos, cache.fixes), OCEANIC_PREFIXES)
         log.info("Automatic RCL REQ reminders are available (%s)", "ON" if rcl.enabled else "switched off on the display")
+    if rcl is not None and cpdlc is not None:
+        rcl.cpdlc_rcl = cpdlc.rcl_requested               # a flight that has asked for its clearance by CPDLC gets no reminder
     closer = pos_close_mod.PositionClose(queue, lambda tok: cpdlc.get(tok) if cpdlc else None) if queue else None
     contactall = contact_all_mod.ContactAll(queue, network, store, OCEANIC_PREFIXES) if queue and network else None
     if rcl is not None and contactall is not None:
