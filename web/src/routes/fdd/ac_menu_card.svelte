@@ -8,6 +8,8 @@
   import * as pr from "../../typescript/fdd/posreports";
   import * as m from "../../typescript/fdd/acmenu";
   import { hideStrip } from "../../typescript/fdd/hide";
+  import { espicked } from "../../typescript/fdd/esselect";
+  import { get } from "svelte/store";
 
   const { session } = sess;
   export let callsign: string;
@@ -176,6 +178,7 @@
   function hideThis(): void {
     const cs = callsign;
     hideStrip(cs);
+    if (get(espicked) === cs.toUpperCase()) espicked.set("");   // an aircraft clicked in EuroScope shows whatever Hide says: let go of it
     if (dataHandler.asel && dataHandler.asel.Callsign === cs) dataHandler.clearAsel();
     close();
   }
