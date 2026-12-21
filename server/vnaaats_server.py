@@ -2012,6 +2012,9 @@ def rcl_enrich(reqs, natrak, store, network):
     return out
 
 
+# A route edited on the FDD is only the oceanic part of the route, but the plugin's routeset replaces the WHOLE EuroScope route with it (OTA690 lost its
+# departure and arrival fixes this way). Off until the plugin only swaps the oceanic part.
+ROUTE_TO_ES = os.environ.get("VNAAATS_ROUTE_TO_ES", "off").lower() == "on"
 TEMP_KEY_ISSUED = {}               # ip -> times a key was issued (limit: 10 an hour)
 TEMP_KEY_LOCK = threading.Lock()
 
@@ -3060,7 +3063,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         base = next((f for f in network.all() if f.get("callsign") == cs), None)
                     by = "%s (%s)" % (sess["position"], sess["name"])
                     rec = store.edit(cs, changes, by[:60], base)
-                    if rec and "route" in changes:
+                    if rec and "route" in changes and ROUTE_TO_ES:
                         # EuroScope's flight plan has to follow (other controllers read it there): the controller tracking the aircraft is asked to amend it
                         tb = str(rec.get("trackedBy", "")).strip()
                         if tb and tb.upper() != "NATTRAK":
