@@ -44,7 +44,6 @@ def natmsg_head(fix="", tmi=""):
     return h
 
 
-CPDLC_NOTE = "Do not connect to CPDLC station until you have established voice connection first. "
 NATMSG_FOOT = "Further details and assistance can be found at https://ganderoceanic.ca/"
 # When we do not know who the pilot is talking to, both cases are explained
 CONTACT_GENERIC = ("If you are on UNICOM, contact the oceanic controller at the oceanic entry point with your Callsign only on first contact. "
@@ -196,19 +195,19 @@ def clean_command(body):
             dom = str(body.get("comm_by", ""))
             if str(body.get("comm_kind", "")) == "domestic" and re.fullmatch(r"[A-Za-z0-9_]{3,20}", dom):
                 # with a domestic controller: call oceanic only after asking them for the frequency change
-                args = {"text": ".msg " + cs + " " + voice_head(body) + "You are requested to contact %s%s to obtain a voice clearance prior to entry, however please ask %s for a frequency change first before calling." % (station, vf, dom.replace("_", " ")) + " " + CPDLC_NOTE.strip()}
+                args = {"text": ".msg " + cs + " " + voice_head(body) + "You are requested to contact %s%s to obtain a voice clearance prior to entry, however please ask %s for a frequency change first before calling." % (station, vf, dom.replace("_", " "))}
                 return typ, cs, args, None
             if str(body.get("comm_kind", "")) in ("unicom", "none") and STATION_OK.fullmatch(station):
                 fx = str(body.get("fix", "")).upper()
                 at = fx if re.fullmatch(r"[A-Z0-9]{2,7}", fx) else "your oceanic entry point"
-                args = {"text": ".msg " + cs + " " + voice_head(body) + "There is no domestic controller online for you. You are required to contact %s%s at %s and obtain a voice clearance prior to entry, with your Callsign only on first contact." % (station, vf, at) + " " + CPDLC_NOTE.strip()}
+                args = {"text": ".msg " + cs + " " + voice_head(body) + "There is no domestic controller online for you. You are required to contact %s%s at %s and obtain a voice clearance prior to entry, with your Callsign only on first contact." % (station, vf, at)}
                 return typ, cs, args, None
             tail = contact_tail_for(body, station, freq)
             if tail == CONTACT_GENERIC:
                 tail = "If you are with a domestic controller, remain with them and wait until they hand you over before contacting oceanic. If you are on UNICOM, contact them now."
-            args = {"text": ".msg " + cs + " " + voice_head(body) + VOICEMSG_AUTO[len(VOICEMSG_HEAD):] % (station, " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq) and freq != "199.998" else "") + tail.strip() + " " + CPDLC_NOTE.strip()}
+            args = {"text": ".msg " + cs + " " + voice_head(body) + VOICEMSG_AUTO[len(VOICEMSG_HEAD):] % (station, " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq) and freq != "199.998" else "") + tail.strip()}
         else:
-            args = {"text": ".msg " + cs + " " + natmsg_head(str(body.get("fix", "")).upper(), str(body.get("tmi", ""))) + contact_tail_for(body, str(body.get("station", "")).strip(), str(body.get("freq", "")).strip()) + CPDLC_NOTE + NATMSG_FOOT}
+            args = {"text": ".msg " + cs + " " + natmsg_head(str(body.get("fix", "")).upper(), str(body.get("tmi", ""))) + contact_tail_for(body, str(body.get("station", "")).strip(), str(body.get("freq", "")).strip()) + NATMSG_FOOT}
     elif typ in ("planget", "highlight", "takeover"):      # highlight: the plugin circles the aircraft in white for a few seconds
         args = {}
     elif typ == "planset":

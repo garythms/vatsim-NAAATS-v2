@@ -665,14 +665,3 @@ class NatFssAndOtherOceanicTests(Base):
         self.net.comm_for = lambda cs: {"kind": "domestic", "by": "CZUL_CTR", "freq": "132.000"}
         self.assertTrue(self.rcl.due(self.rec))
 
-
-class CpdlcNoteTests(unittest.TestCase):
-    def test_both_messages_say_to_get_voice_first(self):
-        note = "Do not connect to CPDLC station until you have established voice connection first."
-        for body in ({"type": "natmsg", "callsign": "BAW1", "auto": True},
-                     {"type": "natmsg", "callsign": "BAW1", "auto": True, "voice": True, "station": "Gander Radio", "freq": "131.900"},
-                     {"type": "natmsg", "callsign": "BAW1", "auto": True, "voice": True, "station": "Gander Radio", "freq": "131.900", "comm_kind": "domestic", "comm_by": "CZUL_CTR"},
-                     {"type": "natmsg", "callsign": "BAW1", "auto": True, "voice": True, "station": "Gander Radio", "freq": "131.900", "comm_kind": "unicom"}):
-            typ, cs, args, err = cm.clean_command(body)
-            self.assertIsNone(err)
-            self.assertIn(note, args["text"], body)
