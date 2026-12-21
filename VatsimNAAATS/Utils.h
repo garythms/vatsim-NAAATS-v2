@@ -130,6 +130,10 @@ class CUtils { // TODO: refactor into namespace
 		// Get a point based on distance and a heading
 		static CPosition GetPointDistanceBearing(CPosition position, int distanceMetres, int heading);
 
+		// The points along the great circle from a to b, about stepNM apart, both ends included. Aircraft fly the great circle, so a long leg drawn as a straight
+		// line on the (flat) screen looks off the route; drawn through these points it follows it.
+		static void GreatCircleLeg(CPosition a, CPosition b, vector<CPosition>& out, double stepNM = 20.0);
+
 		// Get intersection of two vectors
 		static POINT GetIntersectionFromPointBearing(POINT position1, POINT position2, double bearing1, double bearing2);
 

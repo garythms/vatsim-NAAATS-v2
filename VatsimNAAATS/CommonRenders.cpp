@@ -326,6 +326,18 @@ void CCommonRenders::RenderScrollBar(CDC* dc, Graphics* g, CRadarScreen* screen,
 	dc->RestoreDC(sDC);
 }
 
+// One leg of a route or track drawn along its great circle (a straight screen line between two far apart points would not follow the path flown)
+static void DrawGreatCircleLeg(Graphics* g, Pen* pen, CRadarScreen* screen, CPosition from, CPosition to) {
+	vector<CPosition> pts;
+	CUtils::GreatCircleLeg(from, to, pts, 20.0);
+	POINT last = screen->ConvertCoordFromPositionToPixel(pts[0]);
+	for (size_t k = 1; k < pts.size(); k++) {
+		POINT next = screen->ConvertCoordFromPositionToPixel(pts[k]);
+		g->DrawLine(pen, last.x, last.y, next.x, next.y);
+		last = next;
+	}
+}
+
 void CCommonRenders::RenderTracks(CDC* dc, Graphics* g, CRadarScreen* screen, COverlayType type, CMenuBar* menubar) {
 	// Save context
 	int iDC = dc->SaveDC();
@@ -377,9 +389,8 @@ void CCommonRenders::RenderTracks(CDC* dc, Graphics* g, CRadarScreen* screen, CO
 		}
 
 		// Draw lines
-		for (int i = 0; i < kv.second.RouteRaw.size(); i++) {
-			g->DrawLine(&pen, pointCoord.x, pointCoord.y, screen->ConvertCoordFromPositionToPixel(kv.second.RouteRaw[i]).x, (screen->ConvertCoordFromPositionToPixel(kv.second.RouteRaw[i]).y));
-			pointCoord = screen->ConvertCoordFromPositionToPixel(kv.second.RouteRaw[i]);
+		for (int i = 1; i < kv.second.RouteRaw.size(); i++) {
+			DrawGreatCircleLeg(g, &pen, screen, kv.second.RouteRaw[i - 1], kv.second.RouteRaw[i]);
 		}
 	}
 
@@ -418,7 +429,7 @@ void CCommonRenders::RenderRoutes(CDC* dc, Graphics* g, CRadarScreen* screen) {
 		}
 
 		// Now we loop through each waypoint and draw the route
-		POINT lastPoint = screen->ConvertCoordFromPositionToPixel(route.at(0).PositionRaw);
+		CPosition lastPosition = route.at(0).PositionRaw;
 		for (int j = 0; j < route.size(); j++) {
 			// Get point, text rectangle & define y offset
 			string text = route.at(j).Fix; // To get TextExtent & check if AIRCRAFT
@@ -448,8 +459,8 @@ void CCommonRenders::RenderRoutes(CDC* dc, Graphics* g, CRadarScreen* screen) {
 			}
 			
 			// Draw line to
-			g->DrawLine(&pen, lastPoint.x, lastPoint.y, screen->ConvertCoordFromPositionToPixel(route.at(j).PositionRaw).x, (screen->ConvertCoordFromPositionToPixel(route.at(j).PositionRaw).y));
-			lastPoint = screen->ConvertCoordFromPositionToPixel(route.at(j).PositionRaw);
+			DrawGreatCircleLeg(g, &pen, screen, lastPosition, route.at(j).PositionRaw);
+			lastPosition = route.at(j).PositionRaw;
 		}
 	}
 
