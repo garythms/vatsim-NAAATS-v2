@@ -38,8 +38,8 @@
       </ul>
       <div class="px-3 pb-3 flex items-center gap-3">
         <button class="px-4 py-1 font-bold bg-blue-10 text-black" on:click={close}>Got it</button>
-        <a class="underline text-sm opacity-80" href="/manual" target="_blank">User manual</a>
-        <a class="underline text-sm opacity-80" href="https://github.com/garythms/vatsim-NAAATS-v2/blob/master/web/CHANGELOG.md" target="_blank" rel="noopener">Full list of changes</a>
+        <button class="underline text-sm opacity-80" on:click={() => app.openExternal("https://vnaaats.com/manual")}>User manual</button>
+        <button class="underline text-sm opacity-80" on:click={() => app.openExternal("https://github.com/garythms/vatsim-NAAATS-v2/blob/master/web/CHANGELOG.md")}>Full list of changes</button>
       </div>
     </div>
   </div>

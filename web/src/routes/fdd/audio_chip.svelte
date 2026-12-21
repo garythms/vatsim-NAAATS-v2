@@ -33,6 +33,7 @@
   async function pop(): Promise<void> { await popOut("audio"); open = false; }
 </script>
 
+<svelte:window on:keydown={(e) => { if (open && e.key === "Escape") open = false; }} />
 {#if !standalone}
 <div class="relative inline-block">
   <button class="tbtn border w-56 overflow-hidden whitespace-nowrap {rxPilot ? 'bg-green-700 border-green-300 font-bold' : $ta.tx ? 'bg-yellow-300 text-black border-yellow-300 font-bold' : $ta.link === 'up' ? 'bg-blue-3 border-blue-6' : 'bg-blue-3 border-blue-6 opacity-60'}"
@@ -40,6 +41,8 @@
     <span class="inline-block shrink-0 w-2 h-2 rounded-full {$ta.link === 'up' ? 'bg-green-300' : 'bg-gray-400'}"></span><span class="truncate">{text}</span>
   </button>
   {#if open}
+    <!-- a click anywhere else, or Escape, closes the list (the aircraft menu's dark overlay sits over this chip, so the chip itself cannot be clicked then) -->
+    <div class="fixed inset-0 z-40" on:click={() => (open = false)}></div>
     <div transition:fly={{ y: -6, duration: ms(140) }} class="absolute left-0 top-full mt-1 z-50 w-80 max-w-[95vw] border-2 border-blue-10 bg-blue-2 text-white shadow-lg font-regular text-sm">
       <svelte:self standalone={true} />
     </div>

@@ -768,7 +768,10 @@ export function trafficView(ac: Aircraft, ahead: number, behind: number, scope: 
   if (scope === "gander" && isTangoTrack(ac.Track) && !pinned && !tracked) return { show: false, faded: false };
   const st = scopeState(ac, scope);
   if (!pinned && !tracked && (st === "far")) return { show: false, faded: false };
-  if (!inTrafficWindow(ac, ahead, behind) && !(st === "gone" || st === "neighbour")) return { show: false, faded: false };
+  // Outside the time window only a flight an oceanic position has tracked (now or earlier) stays listed in the neighbour / gone states;
+  // a domestic flight with no NAT entry follows the window like any other.
+  const oceanicKnown: boolean = tracked || oceanicSeen.has(ac.Callsign.toUpperCase());
+  if (!inTrafficWindow(ac, ahead, behind) && !((st === "gone" || st === "neighbour") && oceanicKnown)) return { show: false, faded: false };
   const sp = etaSpan(ac);
   const past: boolean = !!sp && sp.exit < 0;
   const handedOff: boolean = !tracked && oceanicSeen.has(ac.Callsign.toUpperCase());
