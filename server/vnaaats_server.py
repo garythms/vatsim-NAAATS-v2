@@ -2077,6 +2077,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
         rec["voiceModePlan"] = planned                                                                  # what the flight plan says
         rec["voiceModeSet"] = mine is not None                                                          # a controller changed it
         rec["distNm"] = route_distance_nm(rec.get("route", ""), network.position(rec.get("callsign", "")) if network else None, cache.fixes)
+        rec["handoffHeld"] = cpdlc.held_for(rec.get("callsign", "")) if cpdlc else None        # CPDLC contact message waiting for the receiving controller to accept the handoff
         rec["handoff"] = None                                                # the next boundary, how far, and who is online to take it
         try:
             hp = network.position(rec.get("callsign", "")) if network else None
@@ -3710,6 +3711,14 @@ def main():
                                    stations=cpdlc_mod.parse_stations(os.environ.get("VNAAATS_CPDLC_STATIONS", "")),
                                    is_session_alive=lambda t: auth.get(t) is not None)
         threading.Thread(target=lambda: [cpdlc.reap() or time.sleep(30) for _ in iter(int, 1)], daemon=True).start()
+        def handoff_hold_loop():                           # confirmed handoffs: send the CPDLC contact message once the receiving controller has accepted
+            while True:
+                time.sleep(3)
+                try:
+                    cpdlc.release_held(lambda cs: (store.get(cs) or {}).get("trackedBy", ""))
+                except Exception:
+                    log.exception("held handoff check failed")
+        threading.Thread(target=handoff_hold_loop, daemon=True).start()
         def vacate_loop():                                 # FDD closed and not reopened within 3 minutes: sign the controller out of FDD and CPDLC
             while True:
                 time.sleep(20)

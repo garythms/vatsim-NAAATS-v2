@@ -379,6 +379,7 @@ export async function populateAllAircraft() : Promise<void> {
             Cpdlc: objArr[i]?.cpdlc ?? false,
             DistNm: objArr[i]?.distNm ?? null,
             Handoff: objArr[i]?.handoff ?? null,
+            HandoffHeld: objArr[i]?.handoffHeld ?? null,
             NtSent: objArr[i]?.ntSent ?? false,
             ContactMeAt: objArr[i]?.cmAt ? Number(objArr[i]?.cmAt) * 1000 : 0,
             ContactMeFirst: objArr[i]?.cmFirst ? Number(objArr[i]?.cmFirst) * 1000 : (objArr[i]?.cmAt ? Number(objArr[i]?.cmAt) * 1000 : 0),
