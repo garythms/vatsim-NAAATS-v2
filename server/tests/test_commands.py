@@ -500,8 +500,7 @@ class HandoffListTests(unittest.TestCase):
     def test_others_do_not(self):
         for by in ("BOS_CTR", "NY_CTR", "LON_E_CTR"):
             t = self.tail(by)
-            self.assertIn("follow their instructions", t, by)
-            self.assertIn("contact Gander Radio on 128.100 at TUDEP", t, by)
+            self.assertIn("do not leave the domestic frequency until advised by the domestic controller. If sent to UNICOM before reaching your Oceanic Entry Point, contact Gander Radio at TUDEP on 128.100.", t, by)
 
 
 class RouteSetTests(unittest.TestCase):

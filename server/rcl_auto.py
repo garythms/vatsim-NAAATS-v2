@@ -124,6 +124,9 @@ def oca_state(pos, eastbound):
     return "before"
 
 
+# Flights already talking to one of these oceanic centres are not ours to remind (Santa Maria, Bodo, Reykjavik, New York)
+OTHER_OCEANIC = ("LPPO", "ENOB", "BIRD", "KZWY")
+
 class RclAuto:
     def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True):
         self.store, self.queue, self.network, self.natrak = store, queue, network, natrak
@@ -312,6 +315,17 @@ class RclAuto:
             return True
         return not ((sc == "gander" and d is False) or (sc == "shanwick" and d is True))
 
+    def station_for(self, sender, rec):
+        """The name the pilot is told to call. NAT_FSS covers both OCAs on one frequency, so it is Gander Radio for an eastbound flight and
+        Shanwick Radio for a westbound one or a Tango route (a flight with no known direction keeps the position's own name)."""
+        if str(sender).upper().startswith("NAT"):
+            if self.is_tango(rec):
+                return "Shanwick Radio"
+            d = rec.get("direction")
+            if isinstance(d, bool):
+                return "Gander Radio" if d else "Shanwick Radio"
+        return cpdlc_mod.station_display_name(sender) or sender
+
     def startup_answer(self, go):
         """The sender's Yes (go ahead with the first round) or Postpone (ask again in POSTPONE_SECONDS)."""
         with self.lock:
@@ -393,7 +407,7 @@ class RclAuto:
         """The natmsg command body for one aircraft: who it is talking to, where it enters oceanic airspace and the NAT TMI go into the wording."""
         body = {"type": "natmsg", "callsign": cs, "auto": True}
         # Who is the pilot talking to? A domestic controller is told to stay with them; with nobody online they are told which oceanic station to call, where, and on what frequency
-        body.update({"station": cpdlc_mod.station_display_name(sender) or sender, "freq": self.sender_freq(sender)})
+        body.update({"station": self.station_for(sender, rec), "freq": self.sender_freq(sender)})
         try:
             cm = self.network.comm_for(cs) if self.network and hasattr(self.network, "comm_for") else None
             if cm:
@@ -499,6 +513,12 @@ class RclAuto:
             return False                                    # still on the ground (the take-off run is faster than MIN_GROUNDSPEED) or just lifting off
         if cs in self.baseline and not late:
             return False
+        try:
+            cm = self.network.comm_for(cs) if hasattr(self.network, "comm_for") else None
+        except Exception:
+            cm = None
+        if cm and str(cm.get("by", "")).upper().startswith(OTHER_OCEANIC):
+            return False                                    # already with Santa Maria, Bodo, Reykjavik (BIRD) or New York oceanic: nothing for us to do
         if not self.in_scope(rec):
             return False                                    # the other direction: that OCA's controller deals with it
         if str(rec.get("departure", "")).upper() in NO_RCL_DEPARTURES:

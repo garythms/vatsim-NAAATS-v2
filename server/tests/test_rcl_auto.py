@@ -651,6 +651,21 @@ class CommAwareMessageTests(Base):
         self.assertIn("You are with CZUL CTR on 132.000", txt)
 
 
+class NatFssAndOtherOceanicTests(Base):
+    def test_nat_fss_is_gander_radio_eastbound_and_shanwick_radio_otherwise(self):
+        self.assertEqual(self.rcl.station_for("NAT_FSS", {"direction": True, "track": "A"}), "Gander Radio")
+        self.assertEqual(self.rcl.station_for("NAT_FSS", {"direction": False, "track": "A"}), "Shanwick Radio")
+        self.assertEqual(self.rcl.station_for("NAT_FSS", {"direction": True, "track": "T9"}), "Shanwick Radio")      # Tango routes are Shanwick's in both directions
+        self.assertNotIn("Shanwick", self.rcl.station_for("CZQO_CTR", {"direction": False, "track": "A"}))             # a single-OCA position keeps its own name
+
+    def test_flights_with_santa_maria_bodo_reykjavik_or_new_york_are_left_alone(self):
+        for by in ("LPPO_FSS", "ENOB_CTR", "BIRD_FSS", "KZWY_CTR"):
+            self.net.comm_for = lambda cs, by=by: {"kind": "oceanic", "by": by, "freq": "127.000"}
+            self.assertFalse(self.rcl.due(self.rec), by)
+        self.net.comm_for = lambda cs: {"kind": "domestic", "by": "CZUL_CTR", "freq": "132.000"}
+        self.assertTrue(self.rcl.due(self.rec))
+
+
 class ThroughOceanicTests(unittest.TestCase):
     """A flight that has come out of oceanic airspace is "past" wherever it is, however far south or north of the area."""
 
