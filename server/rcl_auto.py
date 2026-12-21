@@ -389,6 +389,43 @@ class RclAuto:
         ts = self.busy_at.get((position or "").upper())
         return ts + VOICE_HOLD_SECONDS if ts else 0.0
 
+    def message_body(self, cs, rec, sender, voice_kind, t):
+        """The natmsg command body for one aircraft: who it is talking to, where it enters oceanic airspace and the NAT TMI go into the wording."""
+        body = {"type": "natmsg", "callsign": cs, "auto": True}
+        # Who is the pilot talking to? A domestic controller is told to stay with them; with nobody online they are told which oceanic station to call, where, and on what frequency
+        body.update({"station": cpdlc_mod.station_display_name(sender) or sender, "freq": self.sender_freq(sender)})
+        try:
+            cm = self.network.comm_for(cs) if self.network and hasattr(self.network, "comm_for") else None
+            if cm:
+                body.update({"comm_kind": cm.get("kind", ""), "comm_by": cm.get("by", ""), "comm_freq": cm.get("freq", "")})
+            now_dt2 = datetime.fromtimestamp(t, timezone.utc)
+            fx = entry_info(rec.get("route", ""), rec.get("routeEtas", ""), now_dt2.hour * 60 + now_dt2.minute)[1]
+            if fx:
+                body["fix"] = str(fx).upper()
+            if self.tmi_hook:
+                body["tmi"] = str(self.tmi_hook() or "")
+        except Exception:
+            log.exception("Auto RCL: could not work out who %s is talking to", cs)
+        if voice_kind:
+            body["voice"] = True
+        return body
+
+    def previews(self, callsigns, sender):
+        """{callsign: the message it would get now} for the start-up box (hover to read)."""
+        out = {}
+        t = self.now()
+        for cs in callsigns:
+            try:
+                rec = self.store.get(cs) or next((f for f in (self.network.all() if self.network else []) if str(f.get("callsign", "")).upper() == cs), None)
+                if not rec:
+                    continue
+                typ, _, args, err = commands_mod.clean_command(self.message_body(cs, rec, sender, False, t))
+                if not err:
+                    out[cs] = re.sub(r"^\.msg \S+ ", "", args.get("text", ""))
+            except Exception:
+                continue
+        return out
+
     def status(self):
         self.housekeeping()
         with self.lock:
@@ -403,7 +440,7 @@ class RclAuto:
         with self.lock:
             lists = self.startup_lists
             if self.confirm_first and self.startup == "waiting" and lists and (lists["rcl"] or lists["contact"]):
-                su = {"ask": True, "rcl": list(lists["rcl"]), "contact": list(lists["contact"]),
+                su = {"ask": True, "rcl": list(lists["rcl"]), "contact": list(lists["contact"]), "previews": self.previews(list(lists["rcl"])[:40], sender),
                       "seconds": len(lists["rcl"]) * EST_RCL_SECONDS + len(lists["contact"]) * EST_CONTACT_SECONDS}
         pu = self.paused_until
         paused = bool(pu) and self.now() < pu
@@ -653,23 +690,7 @@ class RclAuto:
         if to_send and t < self.radio_busy_until(sender):
             return None                                              # somebody is talking on the sender's TrackAudio: wait until it is quiet
         for cs, rec, tr, voice_kind, tkey in to_send:
-            body = {"type": "natmsg", "callsign": cs, "auto": True}
-            # Who is the pilot talking to? A domestic controller is told to stay with them; with nobody online they are told which oceanic station to call, where, and on what frequency
-            body.update({"station": cpdlc_mod.station_display_name(sender) or sender, "freq": self.sender_freq(sender)})
-            try:
-                cm = self.network.comm_for(cs) if self.network and hasattr(self.network, "comm_for") else None
-                if cm:
-                    body.update({"comm_kind": cm.get("kind", ""), "comm_by": cm.get("by", ""), "comm_freq": cm.get("freq", "")})
-                now_dt2 = datetime.fromtimestamp(t, timezone.utc)
-                fx = entry_info(rec.get("route", ""), rec.get("routeEtas", ""), now_dt2.hour * 60 + now_dt2.minute)[1]
-                if fx:
-                    body["fix"] = str(fx).upper()
-                if self.tmi_hook:
-                    body["tmi"] = str(self.tmi_hook() or "")
-            except Exception:
-                log.exception("Auto RCL: could not work out who %s is talking to", cs)
-            if voice_kind:
-                body["voice"] = True
+            body = self.message_body(cs, rec, sender, voice_kind, t)
             typ, _, args, err = commands_mod.clean_command(body)
             if err:
                 continue
