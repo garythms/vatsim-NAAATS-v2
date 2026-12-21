@@ -95,6 +95,8 @@
     <div class="s"><span class="tb"><span class="dot" style="background:#4ade80"></span>Auto handoff: ON</span><span class="tb"><span class="dot" style="background:#f87171"></span>OFF</span></div><div class="m"><b>Auto handoff dot</b> <span>Green: the transfer is sent for you at the chosen distance (10 to 50 nm), once per aircraft. Red: you do the handoffs yourself.</span></div>
     <div class="s"><span class="tb y">&#9888; 2 warnings</span></div><div class="m"><b>Yellow warning button</b> <span>Click to jump to the next flight with a warning. Click again for the next one.</span></div>
     <div class="s"><span class="tb y">&#9201; 1 overdue</span></div><div class="m"><b>Overdue count</b> <span>Concorde flights more than 3 minutes past their next fix with no position report. The strip flashes too.</span></div>
+    <div class="s"><span class="tb">Filters (2) &middot; 5 hidden &#9660;</span></div><div class="m"><b>Filters button</b> <span>Opens the list filters: tracked or untracked, eastbound or westbound, and tracks, random route or Tango. A highlighted button with a number means filters are on. "N hidden" is how many flights the filters are keeping off the list. Hover the "shown / hidden" count at the bottom to see why flights are hidden (filters, time window, or your own Hide).</span></div>
+    <div class="s"><span class="sw flash" style="background:var(--st-west)"></span></div><div class="m"><b>Plain on/off flash</b> <span>A natTrak request is pending. The strip switches between yellow and normal, with no colour cycling. Switch Auto RCL, Handoff, Overdue and their tones on or off in Settings.</span></div>
   </div>
 
   <div class="sub">

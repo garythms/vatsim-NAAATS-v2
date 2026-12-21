@@ -143,6 +143,9 @@
   </div>
 </div>
 <style>
+  /* compact strips (Settings > Display): shorter rows and slightly smaller text */
+  :global([data-fdd-compact] .strip-grid) { height: 1.5rem !important; min-height: 1.5rem; font-size: 0.82rem; line-height: 1.5rem; }
+  :global([data-fdd-compact] .strip-grid > div) { line-height: 1.5rem; }
   /* a row that appears (new aircraft, track change) eases in instead of popping */
   :global(.strip-in) { animation: stripin 0.35s ease-out; }
   @keyframes -global-stripin { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
