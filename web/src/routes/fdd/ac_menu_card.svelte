@@ -51,7 +51,7 @@
     hopOnline = false; hopChecked = false; hopUnknown = false; telexText = ""; telexMsg = "";
     if (cs && !cp.isConnected(cs)) cp.hoppieOnline(cs).then((h) => { if (cs === callsign) { hopOnline = h.online === true && !h.cpdlc; hopUnknown = h.online === null; hopChecked = true; } });   // ask Hoppie first: the TELEX tab only appears if the pilot is online there
     level = ac && ac.AssignedLevel ? String(ac.AssignedLevel) : "";
-    mach = ac && ac.AssignedMach ? String(ac.AssignedMach).padStart(3, "0") : "";
+    mach = ac && ac.AssignedMach ? String(ac.AssignedMach).padStart(3, "0") : (dataHandler.natTrakMach(cs) ? String(dataHandler.natTrakMach(cs)).padStart(3, "0") : "");   // none assigned yet: start from the natTrak Mach
     selcal = ac && ac.Selcal && ac.Selcal !== "N/A" ? String(ac.Selcal) : "";
     scratch = ac && ac.Scratch ? String(ac.Scratch) : "";
     m.loadControllers().then((c) => { controllers = c; const h = ac?.Handoff; if (h && h.controller && c.some((x: any) => x.callsign === h.controller)) pickedCtrl = h.controller; });

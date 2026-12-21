@@ -570,6 +570,14 @@ export function isNatTrakAlert(callsign: string): boolean {
   return !!d && d.status === "PENDING" && !natTrakAcked.has(cs) && !isNatTrakIgnored(cs);
 }
 
+// The Mach natTrak holds for a flight, in hundredths (0.84 is 84), or 0 when there is none
+export function natTrakMach(callsign: string): number {
+  const d: any = natTrakData.get((callsign ?? "").toUpperCase());
+  const v: number = d ? Number(d.mach) : 0;
+  if (!v || v <= 0) return 0;
+  return Math.round(v < 10 ? v * 100 : v);
+}
+
 export async function natTrakFetch() : Promise<void> {
   try {
     const response: Response = await fetch(allNatTrakGet);
