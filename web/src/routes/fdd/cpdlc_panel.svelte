@@ -164,7 +164,7 @@
   const LEVEL_LABELS = ["Climb and maintain", "Descend and maintain", "Maintain level", "Expect climb"];
   const LEVEL_SHORT: Record<string, string> = { "Climb and maintain": "Climb", "Descend and maintain": "Descend", "Maintain level": "Maintain", "Expect climb": "Expect climb" };
   function pickVerb(t: { label: string; text: string; ra: string }): void {
-    lvlVerb = t; spdVerb = null; ra = t.ra; replyTo = null;
+    lvlVerb = t; spdVerb = null; ra = t.ra;     // a reply link stays, so the uplink answers the downlink it was picked for
     text = lvlPick ? t.text.replace(/@FL\d+@/, "@FL" + lvlPick + "@") : t.text.replace(/@FL\d+@/, "").trimEnd() + " ";
   }
   const AKEY = "vnaaats.cpdlcSendOnClick";
@@ -184,7 +184,7 @@
   let spdPick: number = 0;
   function pickSpeedVerb(t: { label: string; text: string; ra: string }): void {
     if (!/@M\.\d+@/.test(t.text)) { useTemplate(t); spdVerb = null; return; }          // present / normal speed need no number
-    spdVerb = t; lvlVerb = null; ra = t.ra; replyTo = null;
+    spdVerb = t; lvlVerb = null; ra = t.ra;
     text = spdPick ? t.text.replace(/@M\.\d+@/, "@M." + spdPick + "@") : t.text.replace(/@M\.\d+@/, "").trimEnd() + " ";
   }
   function pickMach(m: number): void {
