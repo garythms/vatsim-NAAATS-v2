@@ -649,3 +649,30 @@ class CommAwareMessageTests(Base):
         self.assertEqual(self.rcl.tick(), "BAW1")
         txt = self.q.pending_for("CZQO_CTR")[-1]["args"]["text"]
         self.assertIn("You are with CZUL CTR on 132.000", txt)
+
+
+class NatFssAndOtherOceanicTests(Base):
+    def test_nat_fss_is_gander_radio_eastbound_and_shanwick_radio_otherwise(self):
+        self.assertEqual(self.rcl.station_for("NAT_FSS", {"direction": True, "track": "A"}), "Gander Radio")
+        self.assertEqual(self.rcl.station_for("NAT_FSS", {"direction": False, "track": "A"}), "Shanwick Radio")
+        self.assertEqual(self.rcl.station_for("NAT_FSS", {"direction": True, "track": "T9"}), "Shanwick Radio")      # Tango routes are Shanwick's in both directions
+        self.assertNotIn("Shanwick", self.rcl.station_for("CZQO_CTR", {"direction": False, "track": "A"}))             # a single-OCA position keeps its own name
+
+    def test_flights_with_santa_maria_bodo_reykjavik_or_new_york_are_left_alone(self):
+        for by in ("LPPO_FSS", "ENOB_CTR", "BIRD_FSS", "KZWY_CTR"):
+            self.net.comm_for = lambda cs, by=by: {"kind": "oceanic", "by": by, "freq": "127.000"}
+            self.assertFalse(self.rcl.due(self.rec), by)
+        self.net.comm_for = lambda cs: {"kind": "domestic", "by": "CZUL_CTR", "freq": "132.000"}
+        self.assertTrue(self.rcl.due(self.rec))
+
+
+class CpdlcNoteTests(unittest.TestCase):
+    def test_both_messages_say_to_get_voice_first(self):
+        note = "Do not connect to CPDLC station until you have established voice connection first."
+        for body in ({"type": "natmsg", "callsign": "BAW1", "auto": True},
+                     {"type": "natmsg", "callsign": "BAW1", "auto": True, "voice": True, "station": "Gander Radio", "freq": "131.900"},
+                     {"type": "natmsg", "callsign": "BAW1", "auto": True, "voice": True, "station": "Gander Radio", "freq": "131.900", "comm_kind": "domestic", "comm_by": "CZUL_CTR"},
+                     {"type": "natmsg", "callsign": "BAW1", "auto": True, "voice": True, "station": "Gander Radio", "freq": "131.900", "comm_kind": "unicom"}):
+            typ, cs, args, err = cm.clean_command(body)
+            self.assertIsNone(err)
+            self.assertIn(note, args["text"], body)
