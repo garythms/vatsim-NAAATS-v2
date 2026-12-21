@@ -333,7 +333,7 @@ class StuckTests(Base):
         self.poll()
         st = self.rcl.status()
         self.assertEqual((st["inflight"], st["sending"]), (0, 0))
-        self.assertEqual(st["batch"]["failed"], ["BAW1"])
+        self.assertEqual(st["batch"]["failed"], [])                    # a retry is still to come, so it is not a failure yet
 
     def test_stop_cancels_an_uncollected_command(self):
         self.release()
@@ -344,6 +344,35 @@ class StuckTests(Base):
 
 
 class RetryTests(Base):
+    def test_failure_waiting_for_its_retry_is_not_sending(self):
+        self.poll()
+        self.assertEqual(self.rcl.tick(), "BAW1")
+        c = self.q.done(1, False, "no")
+        self.rcl.done(c, False, "no")
+        st = self.rcl.status()
+        self.assertEqual((st["sending"], st["inflight"], st["batch"]["failed"]), (0, 0, []))     # the panel can close; the retry is not a failure
+        self.t[0] += r.RETRY_FAIL_SECONDS + 1
+        self.poll()
+        self.assertEqual(self.rcl.tick(), "BAW1")                      # and it is still retried
+        self.assertEqual(self.rcl.status()["sending"], 1)
+
+    def test_given_up_flight_is_counted_failed_once(self):
+        self.poll()
+        for n in range(r.MAX_TRIES):
+            self.assertEqual(self.rcl.tick(), "BAW1")
+            c = self.q.done(n + 1, False, "no")
+            self.rcl.done(c, False, "no")
+            self.t[0] += r.RETRY_FAIL_SECONDS + 1
+            self.poll()
+        st = self.rcl.status()
+        self.assertEqual((st["sending"], st["batch"]["failed"]), (0, ["BAW1"]))
+
+    def test_start_now_runs_the_check_at_once(self):
+        self.poll()
+        self.rcl.next_scan = self.t[0] + 600
+        self.rcl.run_now()
+        self.assertEqual(self.rcl.tick(), "BAW1")
+
     def test_failed_typing_is_retried_in_a_minute(self):
         self.poll()
         self.assertEqual(self.rcl.tick(), "BAW1")
