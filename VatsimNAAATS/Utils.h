@@ -130,6 +130,10 @@ class CUtils { // TODO: refactor into namespace
 		// Get a point based on distance and a heading
 		static CPosition GetPointDistanceBearing(CPosition position, int distanceMetres, int heading);
 
+		// A route edited on the FDD holds only the oceanic fixes (entry, coordinates, exit). Puts them into the route EuroScope already has,
+		// replacing only the oceanic part, so the departure, airways and arrival stay. "" when either route has no oceanic part (then nothing is changed).
+		static string SpliceOceanicRoute(const string& cur, const string& want);
+
 		// The points along the great circle from a to b, about stepNM apart, both ends included. Aircraft fly the great circle, so a long leg drawn as a straight
 		// line on the (flat) screen looks off the route; drawn through these points it follows it.
 		static void GreatCircleLeg(CPosition a, CPosition b, vector<CPosition>& out, double stepNM = 20.0);
