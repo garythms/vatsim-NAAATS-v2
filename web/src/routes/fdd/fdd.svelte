@@ -625,7 +625,8 @@
             type={ac.Type}
             assignedLevel={ac.AssignedLevel}
             blockLevel={dataHandler.currentNatTracks.get(ac.Track)?.BlockLevel ?? ""}
-            assignedMach={ac.AssignedMach}
+            assignedMach={ac.AssignedMach > 0 ? ac.AssignedMach : dataHandler.natTrakMach(ac.Callsign)}
+            machFromNatTrak={!(ac.AssignedMach > 0) && dataHandler.natTrakMach(ac.Callsign) > 0}
             track={ac.Track}
             route={ac.Route}
             routeEtas={ac.RouteEtas}
