@@ -68,7 +68,7 @@ def contact_tail(comm_kind, comm_by, comm_freq, station, freq, fix):
             if STATION_OK.fullmatch(station or ""):
                 of = " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq or "") and freq != "199.998" else ""
                 at = " at " + fix if re.fullmatch(r"[A-Z0-9]{2,7}", fix or "") else " at the oceanic entry point"
-                return "You are with %s%s: follow their instructions. They do not hand over to oceanic, so once you are leaving their control contact %s%s%s with your Callsign only on first contact. " % (comm_by.replace("_", " "), f, station, of, at)
+                return "You are with %s%s: do not leave the domestic frequency until advised by the domestic controller. If sent to UNICOM before reaching your Oceanic Entry Point, contact %s%s%s. " % (comm_by.replace("_", " "), f, station, at, of)
             return CONTACT_GENERIC
         if STATION_OK.fullmatch(station or ""):
             of = " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq or "") and freq != "199.998" else ""
