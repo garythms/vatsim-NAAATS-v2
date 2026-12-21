@@ -247,7 +247,7 @@ export async function refreshContactAll(): Promise<void> {
 export async function contactAllAnswer(send: boolean, callsigns: string[] = []): Promise<string> {
   const r = await post("/contactall", { action: send ? "send" : "skip", callsigns });
   contactAll.set({ ask: false });
-  if (r.ok) return send ? "Contact Me queued for " + (r.data.sent ?? 0) + " aircraft. Your EuroScope sends them one after another." : "";
+  if (r.ok) return send ? "Contact Me queued for " + (r.data.sent ?? 0) + " aircraft. Your EuroScope sends them one after another. Wait about 2 minutes before checking anyone in: pilots may call while it is still sending." : "";
   return r.data.error ?? "could not do that";
 }
 

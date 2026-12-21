@@ -33,7 +33,7 @@
       <div class="px-3 py-1 bg-blue-3 font-bold">Auto contact me</div>
       <div class="p-3 text-sm">
         <div class="text-base font-bold">Do you want to send a contact me message to all aircraft currently in your airspace?</div>
-        <div class="mt-1">Tick the aircraft to send to. Aircraft already tracked by an oceanic controller, or within 60 nm of leaving, are left out. Your EuroScope sends them one after another and may come to the front for a moment, so please do not change windows. You are only asked this once.</div>
+        <div class="mt-1">Tick the aircraft to send to. Aircraft already tracked by an oceanic controller, or within 60 nm of leaving, are left out. Your EuroScope sends them one after another and may come to the front for a moment, so please do not change windows. Pilots may start checking in while it is still sending, so wait about 2 minutes (until it has finished) before dealing with any of them. You are only asked this once.</div>
         <div class="mt-2 flex gap-2 items-center">
           <button class="px-2 py-0.5 border border-blue-6" on:click={() => (picked = new Set($contactAll.callsigns ?? []))}>Select all</button>
           <button class="px-2 py-0.5 border border-blue-6" on:click={() => (picked = new Set())}>Clear</button>
