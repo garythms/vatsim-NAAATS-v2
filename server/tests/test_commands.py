@@ -502,3 +502,13 @@ class HandoffListTests(unittest.TestCase):
             t = self.tail(by)
             self.assertIn("follow their instructions", t, by)
             self.assertIn("contact Gander Radio on 128.100 at TUDEP", t, by)
+
+
+class RouteSetTests(unittest.TestCase):
+    def test_route_is_cleaned_and_sent_as_text(self):
+        typ, cs, args, err = cm.clean_command({"type": "routeset", "callsign": "BAW1", "route": " tudep  natc  hoist "})
+        self.assertEqual((typ, cs, args["text"], err), ("routeset", "BAW1", "TUDEP NATC HOIST", None))
+
+    def test_empty_or_odd_route_is_refused(self):
+        self.assertIsNotNone(cm.clean_command({"type": "routeset", "callsign": "BAW1", "route": ""})[3])
+        self.assertIsNotNone(cm.clean_command({"type": "routeset", "callsign": "BAW1", "route": "A;B"})[3])

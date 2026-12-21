@@ -111,14 +111,16 @@ def oca_state(pos, eastbound):
         lat, lon = float(pos[0]), float(pos[1])
     except (TypeError, ValueError, IndexError):
         return "before"
-    if lat < OCA_MIN_LAT or lat > OCA_MAX_LAT:
-        return "before"
-    if OCA_WEST_LON <= lon <= OCA_EAST_LON:
-        return "inside"
+    # Through it is judged by longitude alone: a flight that has come out of oceanic airspace and is descending into Florida, Iberia or Iceland is far
+    # outside the latitude band of the area, and used to count as "before" (so it was reminded hours after it had left)
     if eastbound is True and lon > OCA_EAST_LON:
         return "past"
     if eastbound is False and lon < OCA_WEST_LON:
         return "past"
+    if lat < OCA_MIN_LAT or lat > OCA_MAX_LAT:
+        return "before"
+    if OCA_WEST_LON <= lon <= OCA_EAST_LON:
+        return "inside"
     return "before"
 
 
