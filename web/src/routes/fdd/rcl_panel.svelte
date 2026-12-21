@@ -121,6 +121,7 @@
         <div class="text-base font-bold text-yellow-300">Auto RCL will start sending messages in {left} second{left === 1 ? "" : "s"}</div>
         <div class="mt-1">{$rclAuto.startingCount ?? 0} reminder{($rclAuto.startingCount ?? 0) === 1 ? "" : "s"} will be typed from your EuroScope. It comes to the front for a moment, so please do not change windows.</div>
         <button class="mt-2 px-3 py-1 font-bold bg-blue-10 text-black" disabled={busy} on:click={postpone}>Postpone for 5 minutes</button>
+        <button class="mt-2 ml-2 px-3 py-1 border border-blue-6" disabled={busy} on:click={() => control("run")}>Start now</button>
         {#if msg}<div class="mt-2 text-yellow-300">{msg}</div>{/if}
       </div>
     </div>
