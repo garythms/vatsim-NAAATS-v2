@@ -2012,9 +2012,9 @@ def rcl_enrich(reqs, natrak, store, network):
     return out
 
 
-# A route edited on the FDD is only the oceanic part of the route, but the plugin's routeset replaces the WHOLE EuroScope route with it (OTA690 lost its
-# departure and arrival fixes this way). Off until the plugin only swaps the oceanic part.
-ROUTE_TO_ES = os.environ.get("VNAAATS_ROUTE_TO_ES", "off").lower() == "on"
+# A route edited on the FDD is only the oceanic part of the route. The plugin puts it into the EuroScope route by replacing just the oceanic part
+# (the departure, airways and arrival stay); VNAAATS_ROUTE_TO_ES=off stops the route being sent to EuroScope at all.
+ROUTE_TO_ES = os.environ.get("VNAAATS_ROUTE_TO_ES", "on").lower() == "on"
 TEMP_KEY_ISSUED = {}               # ip -> times a key was issued (limit: 10 an hour)
 TEMP_KEY_LOCK = threading.Lock()
 

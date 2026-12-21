@@ -879,8 +879,11 @@ void CRadarDisplay::RunRemoteCommands()
 				// The route was changed on the FDD: put it into EuroScope's flight plan too, so other controllers see it. Only the tracking controller can.
 				if (!mine) { CDataHandler::ReportRemoteResult(cmd.Id, false, "Track " + cmd.Callsign + " first - only the tracking controller can change its route in EuroScope"); continue; }
 				CFlightPlanData fd = es.GetFlightPlanData();
-				string want = cmd.Text;
-				if (want != string(fd.GetRoute() ? fd.GetRoute() : "") && !fd.SetRoute(want.c_str())) { CDataHandler::ReportRemoteResult(cmd.Id, false, "EuroScope refused the new route for " + cmd.Callsign); continue; }
+				// The FDD sends only the oceanic fixes. Put them into the route EuroScope has, so the departure, airways and arrival stay (OTA690 lost them).
+				string have = string(fd.GetRoute() ? fd.GetRoute() : "");
+				string want = CUtils::SpliceOceanicRoute(have, cmd.Text);
+				if (want.empty()) { CDataHandler::ReportRemoteResult(cmd.Id, false, "The route in EuroScope (or the new one) has no oceanic part to replace, so " + cmd.Callsign + "'s route was left as it is"); continue; }
+				if (want != have && !fd.SetRoute(want.c_str())) { CDataHandler::ReportRemoteResult(cmd.Id, false, "EuroScope refused the new route for " + cmd.Callsign); continue; }
 				if (!fd.AmendFlightPlan()) { CDataHandler::ReportRemoteResult(cmd.Id, false, "EuroScope did not send the amended route"); continue; }
 				CLogger::Log(CLogType::NORM, "Route for " + cmd.Callsign + " amended from the FDD.", "CRadarDisplay::RunRemoteCommands");
 				CDataHandler::ReportRemoteResult(cmd.Id, true, "Route for " + cmd.Callsign + " amended in EuroScope");

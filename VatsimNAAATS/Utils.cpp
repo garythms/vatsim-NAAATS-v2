@@ -1,6 +1,8 @@
 #define _USE_MATH_DEFINES
 #include "pch.h"
 #include<cmath>
+#include <sstream>
+#include <algorithm>
 #include "Utils.h"
 #include "Constants.h"
 #include "RadarDisplay.h"
@@ -1191,6 +1193,74 @@ double CUtils::GetPathAngle(double hdg1, double hdg2) {
 
 	// Otherwise just return theta
 	return theta;
+}
+
+// --- Route edits from the FDD: only the oceanic part of the route is replaced ---
+static bool IsDigitsOnly(const string& s) { if (s.empty()) return false; for (char c : s) if (c < '0' || c > '9') return false; return true; }
+
+// An oceanic coordinate fix: 52/50, 5330/40, 60N050W, 6630N02000W, 4060N. Returns its longitude (west negative) in lon.
+static bool OceanicCoordLon(const string& t, double& lon) {
+	size_t sl = t.find('/');
+	if (sl != string::npos) {                                   // 52/50  5330/40
+		string a = t.substr(0, sl), b = t.substr(sl + 1);
+		if (!IsDigitsOnly(a) || !IsDigitsOnly(b) || a.size() < 2 || a.size() > 4 || b.size() < 2 || b.size() > 3) return false;
+		lon = -atof(b.c_str());
+		return true;
+	}
+	size_t ns = t.find_first_of("NS");
+	if (ns != string::npos && ns >= 2 && ns + 1 < t.size() && IsDigitsOnly(t.substr(0, ns))) {    // 60N050W  6630N02000W
+		size_t ew = t.find_first_of("EW", ns + 1);
+		if (ew == t.size() - 1 && IsDigitsOnly(t.substr(ns + 1, ew - ns - 1)) && ew - ns - 1 >= 3) {
+			double v = atof(t.substr(ns + 1, ew - ns - 1).c_str());
+			if (ew - ns - 1 >= 5) v /= 100.0;                   // 02000 = 20 degrees 00 minutes
+			lon = (t[ew] == 'W') ? -v : v;
+			return true;
+		}
+		return false;
+	}
+	if (t.size() == 5 && IsDigitsOnly(t.substr(0, 4)) && (t[4] == 'N' || t[4] == 'W' || t[4] == 'E' || t[4] == 'S')) {   // 4060N = 40N 60W
+		lon = (t[4] == 'E') ? atof(t.substr(2, 2).c_str()) : -atof(t.substr(2, 2).c_str());
+		return true;
+	}
+	return false;
+}
+
+static bool IsPlainFixName(const string& t) {
+	if (t.size() < 3 || t.size() > 5 || t == "DCT") return false;
+	for (char c : t) if (c < 'A' || c > 'Z') return false;
+	return true;
+}
+
+string CUtils::SpliceOceanicRoute(const string& cur, const string& want) {
+	vector<string> c, w;
+	{ istringstream a(cur), b(want); string t; while (a >> t) c.push_back(t); while (b >> t) w.push_back(t); }
+	auto span = [](const vector<string>& v, int& first, int& last) {
+		first = last = -1;
+		double lon;
+		for (int i = 0; i < (int)v.size(); i++) if (OceanicCoordLon(v[i], lon)) { if (first < 0) first = i; last = i; }
+	};
+	int cf, cl, wf, wl;
+	span(c, cf, cl);
+	span(w, wf, wl);
+	if (cf < 0 || wf < 0) return "";                           // no oceanic part to replace, or none in the new route: leave the route alone
+	// Same direction as the route EuroScope has: the new fixes may have been typed the other way round
+	double lc1, lc2, lw1, lw2;
+	OceanicCoordLon(c[cf], lc1); OceanicCoordLon(c[cl], lc2);
+	OceanicCoordLon(w[wf], lw1); OceanicCoordLon(w[wl], lw2);
+	if (cl > cf && wl > wf && ((lc2 > lc1) != (lw2 > lw1))) std::reverse(w.begin(), w.end());
+	span(w, wf, wl);
+	vector<string> ocean(w.begin() + wf, w.begin() + wl + 1);
+	string entry = wf > 0 ? w[wf - 1] : "", exitFix = (wl + 1 < (int)w.size()) ? w[wl + 1] : "";
+	vector<string> prefix(c.begin(), c.begin() + cf), suffix(c.begin() + cl + 1, c.end());
+	if (!entry.empty() && IsPlainFixName(entry)) {
+		if (!prefix.empty() && IsPlainFixName(prefix.back())) prefix.back() = entry; else prefix.push_back(entry);
+	}
+	if (!exitFix.empty() && IsPlainFixName(exitFix)) {
+		if (!suffix.empty() && IsPlainFixName(suffix.front())) suffix.front() = exitFix; else suffix.insert(suffix.begin(), exitFix);
+	}
+	string out;
+	for (auto* part : { &prefix, &ocean, &suffix }) for (auto& t : *part) { if (!out.empty()) out += ' '; out += t; }
+	return out;
 }
 
 void CUtils::GreatCircleLeg(CPosition a, CPosition b, vector<CPosition>& out, double stepNM) {
