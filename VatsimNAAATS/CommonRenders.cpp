@@ -413,7 +413,7 @@ void CCommonRenders::RenderRoutes(CDC* dc, Graphics* g, CRadarScreen* screen) {
 		CRoutesHelper::GetRoute(screen, &route, CRoutesHelper::ActiveRoutes.at(i));
 
 		// If route not there then we skip
-		if (route.size() == route.empty()) {
+		if (route.empty()) {
 			continue;
 		}
 
