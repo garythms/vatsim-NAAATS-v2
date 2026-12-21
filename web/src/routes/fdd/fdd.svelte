@@ -282,7 +282,7 @@
   let tone: string = dataHandler.tone;
   function refreshNatTrak(): void {
     const all: any[] = [...dataHandler.natTrakData.values()];
-    pendingList = all.filter((d) => d.status === "PENDING" && !dataHandler.isNatTrakIgnored(d.callsign));
+    pendingList = all.filter((d) => d.status === "PENDING" && !dataHandler.isNatTrakIgnored(d.callsign) && (windowMode !== "WINDOW" || dataHandler.requestWanted(d.callsign)));
     clearedList = all.filter((d) => d.status !== "PENDING").sort((a, b) => String(b.clearance_issued).localeCompare(String(a.clearance_issued)));
     alertCount = pendingList.filter((d) => dataHandler.isNatTrakAlert(d.callsign)).length;
     soundOn = dataHandler.soundOn;
