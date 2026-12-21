@@ -223,10 +223,14 @@
   // a tone when a flight newly becomes overdue (not for the ones already overdue when the page opened)
   let overdueKnown: Set<string> | null = null;
   $: { const now = new Set(overdueList); if (overdueKnown !== null && [...now].some((c) => !overdueKnown!.has(c))) playOverdueTone(); overdueKnown = now; }
-  $: conflictCount = [...dataHandler.conflicts.keys()].length + 0 * tickN;
+  // The alert count and Next alert only cover flights the list is showing, so there is always something to look at
+  // (a flight the time window, filters, search or Hide has taken off the list does not raise one).
+  $: listedCs = new Set(groups.flatMap((g: any) => g.rows.map((r: any) => String(r.Callsign).toUpperCase())));
+  $: alertList = (tickN >= 0 ? [...dataHandler.conflicts.keys()] : []).filter((c) => listedCs.has(String(c).toUpperCase()));
+  $: conflictCount = alertList.length;
   let alertIdx: number = 0;
   function nextAlert(): void {
-    const list = [...dataHandler.conflicts.keys()];
+    const list = alertList;
     if (list.length === 0) return;
     highlightAircraft(list[alertIdx % list.length]);
     alertIdx = (alertIdx + 1) % list.length;

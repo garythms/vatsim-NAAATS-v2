@@ -103,7 +103,7 @@
             <div class="opacity-70 mt-0.5">Hover a callsign to read the message it will get.</div>
           </div>
         {/if}
-        <div class="mt-1">Contact Me goes first, then the RCL reminders. This will tie up the FDD and your EuroScope for about {Math.max(5, Math.round(($rclAuto.startup.seconds ?? 0) / 5) * 5)} seconds{($rclAuto.startup.seconds ?? 0) >= 90 ? " (about " + Math.round(($rclAuto.startup.seconds ?? 0) / 60) + " minutes)" : ""} (an estimate). EuroScope comes to the front while it types, so please do not change windows.</div>
+        <div class="mt-1">Contact Me goes first, then the RCL reminders. This will tie up the FDD and your EuroScope for about {Math.max(5, Math.round(($rclAuto.startup.seconds ?? 0) / 5) * 5)} seconds{($rclAuto.startup.seconds ?? 0) >= 90 ? " (about " + Math.round(($rclAuto.startup.seconds ?? 0) / 60) + " minutes)" : ""} (an estimate). EuroScope comes to the front while it types, so please do not change windows. Pilots may start checking in while it is still sending, so wait about 2 minutes (until it has finished) before dealing with any of them.</div>
         <div class="font-bold mt-2">Ready to proceed?</div>
         <div class="mt-2 flex flex-row gap-2">
           <button class="px-3 py-1 font-bold bg-blue-10 text-black" disabled={busy} on:click={() => startup(true)}>Yes, send now</button>
@@ -121,6 +121,7 @@
         <div class="text-base font-bold text-yellow-300">Auto RCL will start sending messages in {left} second{left === 1 ? "" : "s"}</div>
         <div class="mt-1">{$rclAuto.startingCount ?? 0} reminder{($rclAuto.startingCount ?? 0) === 1 ? "" : "s"} will be typed from your EuroScope. It comes to the front for a moment, so please do not change windows.</div>
         <button class="mt-2 px-3 py-1 font-bold bg-blue-10 text-black" disabled={busy} on:click={postpone}>Postpone for 5 minutes</button>
+        <button class="mt-2 ml-2 px-3 py-1 border border-blue-6" disabled={busy} on:click={() => control("run")}>Start now</button>
         {#if msg}<div class="mt-2 text-yellow-300">{msg}</div>{/if}
       </div>
     </div>

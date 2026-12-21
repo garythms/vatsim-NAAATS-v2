@@ -144,6 +144,26 @@ class RclTests(Base):
         self.assertEqual(cmds[0]["by"], "AUTO")
         self.assertTrue(cmds[0]["args"]["text"].startswith(".msg BAW1 *THIS IS AN AUTOMATED MESSAGE*"))
 
+    def test_flight_that_asked_by_cpdlc_gets_no_reminder(self):
+        self.poll()
+        self.rcl.cpdlc_rcl = lambda cs: cs == "BAW1"
+        self.assertIsNone(self.rcl.tick())
+        self.rcl.cpdlc_rcl = lambda cs: False
+        self.t[0] += r.SCAN_SECONDS + 1                                 # the next 10-minute check
+        self.poll()
+        self.assertEqual(self.rcl.tick(), "BAW1")
+
+    def test_cpdlc_rcl_lookup_uses_the_request_table(self):
+        import cpdlc, sqlite3
+        path = os.path.join(tempfile.mkdtemp(), "c.db")
+        db = sqlite3.connect(path)
+        db.execute("CREATE TABLE cpdlc_rcl (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, station TEXT NOT NULL, callsign TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'open')")
+        db.execute("INSERT INTO cpdlc_rcl (ts, station, callsign, text) VALUES (?, 'CZQO', 'BAW1212', 'REQUEST')", (self.t[0] - 600,))
+        db.commit(); db.close()
+        self.assertTrue(cpdlc.rcl_requested(path, "baw1212", 3600, lambda: self.t[0]))
+        self.assertFalse(cpdlc.rcl_requested(path, "BAW1212", 300, lambda: self.t[0]))
+        self.assertFalse(cpdlc.rcl_requested(path, "DAL1", 3600, lambda: self.t[0]))
+
     def test_sent_once_and_marked(self):
         self.poll()
         self.assertEqual(self.rcl.tick(), "BAW1")
@@ -333,7 +353,7 @@ class StuckTests(Base):
         self.poll()
         st = self.rcl.status()
         self.assertEqual((st["inflight"], st["sending"]), (0, 0))
-        self.assertEqual(st["batch"]["failed"], ["BAW1"])
+        self.assertEqual(st["batch"]["failed"], [])                    # a retry is still to come, so it is not a failure yet
 
     def test_stop_cancels_an_uncollected_command(self):
         self.release()
@@ -344,6 +364,35 @@ class StuckTests(Base):
 
 
 class RetryTests(Base):
+    def test_failure_waiting_for_its_retry_is_not_sending(self):
+        self.poll()
+        self.assertEqual(self.rcl.tick(), "BAW1")
+        c = self.q.done(1, False, "no")
+        self.rcl.done(c, False, "no")
+        st = self.rcl.status()
+        self.assertEqual((st["sending"], st["inflight"], st["batch"]["failed"]), (0, 0, []))     # the panel can close; the retry is not a failure
+        self.t[0] += r.RETRY_FAIL_SECONDS + 1
+        self.poll()
+        self.assertEqual(self.rcl.tick(), "BAW1")                      # and it is still retried
+        self.assertEqual(self.rcl.status()["sending"], 1)
+
+    def test_given_up_flight_is_counted_failed_once(self):
+        self.poll()
+        for n in range(r.MAX_TRIES):
+            self.assertEqual(self.rcl.tick(), "BAW1")
+            c = self.q.done(n + 1, False, "no")
+            self.rcl.done(c, False, "no")
+            self.t[0] += r.RETRY_FAIL_SECONDS + 1
+            self.poll()
+        st = self.rcl.status()
+        self.assertEqual((st["sending"], st["batch"]["failed"]), (0, ["BAW1"]))
+
+    def test_start_now_runs_the_check_at_once(self):
+        self.poll()
+        self.rcl.next_scan = self.t[0] + 600
+        self.rcl.run_now()
+        self.assertEqual(self.rcl.tick(), "BAW1")
+
     def test_failed_typing_is_retried_in_a_minute(self):
         self.poll()
         self.assertEqual(self.rcl.tick(), "BAW1")

@@ -202,7 +202,7 @@ static bool TypeIntoEuroScopeBackground(const string& text, string& why) {
 // Type a line into EuroScope's command line: Home (focuses it), the text, Enter.
 // EuroScope is brought to the front first (the controller has just clicked in the browser). Fails if Windows will not allow that.
 static bool ClickEsFreq(HWND es, string& why);   // defined below, with the other clicks
-static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = false, bool pasteWhole = false, bool escFirst = false) {
+static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = false, bool pasteWhole = false, bool escFirst = false, bool quickMode = false) {
 	HWND es = NULL;
 	EnumWindows(FindEsWindow, (LPARAM)&es);
 	if (!es) return false;
@@ -212,7 +212,7 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 		if (!ClickEsFreq(es, why)) return false;
 		Sleep(100);
 	}
-	const bool quick = clickFreq;      // the Auto RCL path (which clicks 131.900 first) runs with shorter waits: a batch of reminders has to go out one by one without long gaps
+	const bool quick = clickFreq || quickMode;      // quickMode: the Contact Me chat message, sent to a whole batch of aircraft one after another; the Auto RCL path (which clicks 131.900 first) runs with shorter waits: a batch of reminders has to go out one by one without long gaps
 	// True while EuroScope is still the window in front. Typing goes to whichever window is in front, so this is checked before every
 	// key press: if the controller clicks into another program (Discord, a browser...) the typing stops at once instead of carrying on there.
 	auto esInFront = [&]() -> bool {
@@ -460,10 +460,10 @@ static void TypeThread(void* arg) {
 		bool typedOk = false;
 		if (!job->ChatMsg.empty()) {
 			// chatcontact=1: the Contact Me message goes to the pilot as a private message in one line (.msg CALLSIGN text)
-			typedOk = TypeIntoEuroScope(".msg " + job->Callsign + " " + job->ChatMsg, why, false, true);
+			typedOk = TypeIntoEuroScope(".msg " + job->Callsign + " " + job->ChatMsg, why, false, true, false, true);
 			if (typedOk) {
 				CDataHandler::ReportRemoteResult(job->Id, true, "Contact Me chat message sent to " + job->Callsign + " (EuroScope gives no confirmation)");
-				Sleep(1200);
+				Sleep(600);                                 // shorter than the usual 1200 so a batch of Contact Me messages finishes sooner
 				InterlockedExchange(&TypingBusy, 0);
 				delete job;
 				return;
@@ -679,7 +679,8 @@ void CRadarDisplay::RunRemoteCommands()
 		if (c.Type == "selcal" || c.Type == "contactme" || c.Type == "natmsg" || c.Type == "closemsg") typeBacklog.push_back(c);
 		else now.push_back(c);
 	}
-	if (!typeBacklog.empty() && TypingBusy == 0 && (lastTyped == 0 || (double)(clock() - lastTyped) / (double)CLOCKS_PER_SEC >= 1.5)) {
+	const double typeGap = (!typeBacklog.empty() && typeBacklog.front().Type == "contactme") ? 1.0 : 1.5;     // Contact Me goes out in big batches, so its gap is shorter
+	if (!typeBacklog.empty() && TypingBusy == 0 && (lastTyped == 0 || (double)(clock() - lastTyped) / (double)CLOCKS_PER_SEC >= typeGap)) {
 		now.push_back(typeBacklog.front());
 		typeBacklog.erase(typeBacklog.begin());
 		lastTyped = clock();
@@ -878,8 +879,11 @@ void CRadarDisplay::RunRemoteCommands()
 				// The route was changed on the FDD: put it into EuroScope's flight plan too, so other controllers see it. Only the tracking controller can.
 				if (!mine) { CDataHandler::ReportRemoteResult(cmd.Id, false, "Track " + cmd.Callsign + " first - only the tracking controller can change its route in EuroScope"); continue; }
 				CFlightPlanData fd = es.GetFlightPlanData();
-				string want = cmd.Text;
-				if (want != string(fd.GetRoute() ? fd.GetRoute() : "") && !fd.SetRoute(want.c_str())) { CDataHandler::ReportRemoteResult(cmd.Id, false, "EuroScope refused the new route for " + cmd.Callsign); continue; }
+				// The FDD sends only the oceanic fixes. Put them into the route EuroScope has, so the departure, airways and arrival stay (OTA690 lost them).
+				string have = string(fd.GetRoute() ? fd.GetRoute() : "");
+				string want = CUtils::SpliceOceanicRoute(have, cmd.Text);
+				if (want.empty()) { CDataHandler::ReportRemoteResult(cmd.Id, false, "The route in EuroScope (or the new one) has no oceanic part to replace, so " + cmd.Callsign + "'s route was left as it is"); continue; }
+				if (want != have && !fd.SetRoute(want.c_str())) { CDataHandler::ReportRemoteResult(cmd.Id, false, "EuroScope refused the new route for " + cmd.Callsign); continue; }
 				if (!fd.AmendFlightPlan()) { CDataHandler::ReportRemoteResult(cmd.Id, false, "EuroScope did not send the amended route"); continue; }
 				CLogger::Log(CLogType::NORM, "Route for " + cmd.Callsign + " amended from the FDD.", "CRadarDisplay::RunRemoteCommands");
 				CDataHandler::ReportRemoteResult(cmd.Id, true, "Route for " + cmd.Callsign + " amended in EuroScope");

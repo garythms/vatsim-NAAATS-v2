@@ -60,7 +60,7 @@ VOICE_HOLD_SECONDS = 6          # while the sender's TrackAudio says someone is 
 VOICE_QUIET_SECONDS = 2         # and nothing is queued until the frequency has been quiet this long
 MAX_PAUSE_MINUTES = 240
 EST_RCL_SECONDS = 4             # rough time EuroScope needs for one RCL reminder (typed, then a rest): only used for the estimate on the start-up box
-EST_CONTACT_SECONDS = 5         # and for one Contact Me
+EST_CONTACT_SECONDS = 3         # and for one Contact Me
 PACE_SECONDS = 2                # a reminder is typed no sooner than this after the one before it finished: EuroScope gets a rest between messages instead of a typed burst
 STALL_SECONDS = 60            # released flights with nothing in flight and no progress for this long: the batch is abandoned
 BY = "AUTO"
@@ -150,6 +150,7 @@ class RclAuto:
         self.lock = threading.Lock()
         self.pollers = {}          # position callsign -> time its plugin last asked for commands
         self.inflight = {}         # flight callsign -> {"cid", "ts", "base", "sender"}
+        self.cpdlc_rcl = None      # callsign -> True when the flight has sent an RCL request by CPDLC (set by the server)
         self.tries = {}            # flight callsign -> {"n": attempts, "next": earliest next try}
         self.enabled = True
         self.last_error = ""
@@ -258,18 +259,33 @@ class RclAuto:
             self.preview = 0
         log.info("Auto RCL: next check postponed %d minutes", POSTPONE_SECONDS // 60)
 
+    def count_failed(self, cs):
+        """A reminder is counted as failed once, and only when it is given up on (a retry that is still to come is not a failure yet). Needs the lock."""
+        if cs not in self.batch["failed"]:
+            self.batch["failed"].append(cs)
+
+    def waiting_retry(self, cs):
+        """True while a flight that failed is waiting for its next try (it is not 'sending' then). Needs the lock."""
+        k = ("V:" + cs) if cs in self.scan_voice else cs
+        tr = self.tries.get(k)
+        return bool(tr) and self.now() < tr["next"] and tr["n"] < MAX_TRIES and cs not in self.inflight
+
     def housekeeping(self):
         """Runs every tick and before every status, whatever the settings: nothing may stay 'sending' for ever."""
         t = self.now()
         no_sender = self.sender() is None                   # (takes the lock itself)
         with self.lock:
             for cs in [c for c, v in self.inflight.items() if t - v["ts"] > INFLIGHT_SECONDS]:
+                voice = bool(self.inflight[cs].get("voice"))
                 del self.inflight[cs]                       # never came back; it may be tried again later
-                self.scan_due.discard(cs)
-                self.batch["failed"].append(cs)
                 self.last_error = "%s: no answer from EuroScope" % cs
-                if cs in self.tries:
-                    self.tries[cs]["next"] = t + RETRY_FAIL_SECONDS
+                k = ("V:" + cs) if voice else cs
+                if k in self.tries:
+                    self.tries[k]["next"] = t + RETRY_FAIL_SECONDS
+                if self.tries.get(k, {}).get("n", 0) >= MAX_TRIES:
+                    self.scan_due.discard(cs)               # given up on: now it counts as failed
+                    self.scan_voice.discard(cs)
+                    self.count_failed(cs)
             gone = (not self.enabled) or no_sender
             if self.scan_due and not self.inflight and (gone or t - self.activity > 2 * SCAN_SECONDS):
                 self.scan_due, self.scan_voice = set(), set()   # collected flights that will never be typed (sender left, switched off, stuck)
@@ -445,7 +461,7 @@ class RclAuto:
         with self.lock:
             n = len(self.inflight)
             batch = dict(self.batch)
-            sending = len(set(self.scan_due) | set(self.inflight))
+            sending = len({c for c in self.scan_due if not self.waiting_retry(c)} | set(self.inflight))
         wait = 0
         if self.sender_since is not None:
             wait = max(0, int(self.sender_since + START_DELAY_SECONDS - self.now()))
@@ -493,6 +509,8 @@ class RclAuto:
             return False                                    # reminded already
         if self.natrak and cs in self.natrak.by_callsign():
             return False
+        if self.cpdlc_rcl and self.cpdlc_rcl(cs):
+            return False                                    # it has already asked for its clearance by CPDLC: no reminder to send
         by = str(rec.get("trackedBy", "")).upper()
         if by and by.startswith(self.prefixes + ("NATTRAK",)):
             return False
@@ -738,7 +756,11 @@ class RclAuto:
                     self.scan_voice.discard(cs)
                     self.batch["done"] += 1
                 else:
-                    self.batch["failed"].append(cs)
+                    k = ("V:" + cs) if voice else cs
+                    if self.tries.get(k, {}).get("n", 0) >= MAX_TRIES:
+                        self.scan_due.discard(cs)
+                        self.scan_voice.discard(cs)
+                        self.count_failed(cs)
         if not info:
             return
         self.wake.set()                                     # the next waiting reminder follows after PACE_SECONDS

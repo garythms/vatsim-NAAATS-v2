@@ -35,7 +35,9 @@ EXIT_FACILITY = {}
 EXIT_FACILITY.update(_facs("BIRD", "RATSU"))                                         # the RATSU triangle is Reykjavik East
 EXIT_FACILITY.update(_facs("EGPX", "ATSIX BALIX ERAKA GOMUP MIMKU NIBOG"))
 EXIT_FACILITY.update(_facs("EISN", "SUNOT PIKIL RESNO DOGAL MALOT LIMRI DINIM SOMAX BEDRA OMOKO TAMEL LASNO"))   # includes the NOTA and SOTA
-EXIT_FACILITY.update(_facs("EISN", "GISTI XETBO RILED LEKVA ELSOX EPUNA ATSUR"))    # the eastbound NAT track end points at 14W (50N to 53N), same band as the Shannon exits above - check against the procedures
+# GISTI is not here: NAT Doc 007 ends an eastbound track with the oceanic exit point (e.g. MALOT) followed by a named point inside domestic airspace (e.g. GISTI),
+# so the handoff has to go at MALOT, not after it.
+EXIT_FACILITY.update(_facs("EISN", "XETBO RILED LEKVA ELSOX EPUNA ATSUR"))           # the eastbound NAT track end points at 14W (50N to 53N), same band as the Shannon exits above - still to check against the procedures (they may be domestic points like GISTI)
 EXIT_FACILITY.update(_facs("LFRR", "ETIKI SEPAL SIVIR REGHI LAPEX RIVAX"))          # Brest (BOTA)
 EXIT_FACILITY.update(_facs("LECM", "BEGAS"))
 EXIT_FACILITY.update(_facs("LPPO", "GONAN PASAS DIXIS"))
