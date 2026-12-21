@@ -8,7 +8,7 @@
   import { handoffSoundOn, setHandoffSound, chime as handoffChime } from "../../typescript/fdd/handoff";
   import { playAutoRclChime } from "../../typescript/fdd/cpdlc";
   import SelcalOceanic from "./selcal_oceanic.svelte";
-  import { mode, modes, setMode } from "../../typescript/fdd/theme";
+  import { mode, modes, setMode, compact, setCompact } from "../../typescript/fdd/theme";
   import { presenceOn, setPresenceOn } from "../../typescript/fdd/presence";
   // @ts-ignore (plain JavaScript, vendored)
   import qrcode from "../../typescript/vendor/qrcode-generator.js";
@@ -25,7 +25,7 @@
   const options: Opt[] = [
     { key: "autotype", label: "Auto-type into EuroScope", help: "The FDD buttons for SELCAL, Contact Me and the natTrak message type the command into EuroScope for you.", choices: yesNo },
     { key: "autoclick", label: "Click the aircraft after Contact Me", help: "After typing .contactme, the plugin also clicks the aircraft so the message is sent.", choices: yesNo },
-    { key: "chatcontact", label: "Contact Me by chat message", help: "The plugin selects the aircraft, types .chat and the callsign, then types \"Please contact me on\" and your frequency in the same command line. If you turn this off, the Contact Me key below is used.", choices: yesNo },
+    { key: "chatcontact", label: "Contact Me by chat message", help: "The plugin selects the aircraft and sends it a private message (.msg and the callsign) asking it to contact you on your frequency, with your callsign. If you turn this off, the Contact Me key below is used.", choices: yesNo },
     { key: "homecontact", label: "Contact Me with the Contact Me key", help: "The plugin empties the command line, rests the mouse on the callsign and presses the Contact Me key (Home unless you changed it, see below), which EuroScope answers by sending Contact Me. Off goes back to typing .contactme and clicking.", choices: yesNo },
     { key: "homefocus", label: "Press Home before typing", help: "Leave this Off. It is the old way of starting a typed command; it makes EuroScope write .contactme into the command line and can send a stray Contact Me. Turn it On only if typing stops working.", choices: yesNo },
     { key: "pastemessage", label: "Paste long messages instead of typing them", help: "Auto RCL and the natTrak message are pasted with Ctrl+V after the callsign, about 1 second instead of 6 to 8. Your copied text is put back afterwards. Turn it Off if the message does not appear in EuroScope.", choices: [{ v: "1", t: "On" }, { v: "0", t: "Off" }] },
@@ -53,6 +53,7 @@
     tabletTimer = setInterval(() => { tabletLeft -= 1; if (tabletLeft <= 0) { clearInterval(tabletTimer); tabletUrl = ""; tabletQr = ""; tabletMsg = "That link has expired. Make a new one."; } }, 1000);
   }
   let values: Record<string, string> = {};
+  let serverDefaults: Record<string, string> = {};
   let keyChoice: string = "home";      // "home" or "other"
   let recording: boolean = false;
   let firstTime: boolean = false;      // no Contact Me key has been saved yet
@@ -79,6 +80,14 @@
     else recording = true;
     values = values;
   }
+  // Back to the standard choices: the typing options (press Save to keep them) and, at once, the automatic features and tones on this computer
+  function resetDefaults(): void {
+    if (!confirm("Put every setting back to its standard choice?")) return;
+    values = { ...serverDefaults, contactkey: values.contactkey };
+    keyChoice = values.contactkey === "36" || !values.contactkey ? "home" : "other";
+    ap.setRclTone(true); ap.setHandoffOn(true); ap.setOverdueOn(true); ap.setOverdueTone(true); setHandoffSound(true);
+    saved = false;
+  }
   let loaded: boolean = false;
   let error: string = "";
   let saved: boolean = false;
@@ -88,6 +97,7 @@
     error = ""; saved = false; loaded = false;
     const r = await st.loadSettings();
     if (typeof r === "string") { error = r; return; }
+    serverDefaults = { autotype: "1", autoclick: "1", pastemessage: "1", chatcontact: "1", homecontact: "1", contactkey: "36", homefocus: "0", highlight: "1", retrack: "1", remotelog: "1", ...(r.defaults ?? {}) };
     values = { autotype: "1", autoclick: "1", pastemessage: "1", chatcontact: "1", homecontact: "1", contactkey: "36", homefocus: "0", highlight: "1", retrack: "1", remotelog: "1", ...(r.defaults ?? {}), ...r.settings };
     firstTime = r.settings?.contactkey === undefined;
     keyChoice = values.contactkey === "36" || !values.contactkey ? "home" : "other";
@@ -154,7 +164,9 @@
           {/each}
         </div>
         <div class="text-xs opacity-80 mt-1">{modes.find((m) => m.v === $mode)?.help} Saved on this computer only.</div>
+        <label class="flex flex-row items-center gap-2 mt-2"><input type="checkbox" checked={$compact} on:change={(e) => setCompact(e.currentTarget.checked)} /> <span><b>Compact strips</b>: shorter rows, to fit more flights on the screen. Saved on this computer only.</span></label>
       </div>
+      <div class="mx-3 mt-2 mb-2 pt-2 border-t border-blue-6 text-xs font-bold tracking-widest opacity-80">SOUND AND ALERTS</div>
       <SelcalOceanic />
       <div class="mx-3 mb-3 p-2 border border-blue-6 bg-blue-3 text-sm">
         <div class="font-bold">Automatic features and their alert tones</div>
@@ -233,6 +245,7 @@
           {#if firstTime}<div class="text-xs text-yellow-300 mt-2">Press Save to keep this choice.</div>{/if}
         </div>
         {/if}
+        <div class="mx-3 mt-2 mb-2 pt-2 border-t border-blue-6 text-xs font-bold tracking-widest opacity-80">TYPING INTO EUROSCOPE</div>
         {#each options as o}
           <div class="mx-3 mb-3">
             <div class="flex flex-row justify-between items-center">
@@ -246,6 +259,7 @@
         {/each}
         <div class="px-3 pb-3 flex flex-row items-center gap-3">
           <button class="px-4 py-1 font-bold bg-blue-10 text-black" disabled={busy} on:click={save}>{busy ? "Saving..." : "Save"}</button>
+          <button class="px-3 py-1 border border-blue-6 hover:bg-blue-4" disabled={busy} on:click={resetDefaults}>Reset to standard choices</button>
           {#if saved}<span class="text-green-300 text-sm">Saved. Close EuroScope and open it again once your EuroScope has picked the change up.</span>{/if}
         </div>
       {:else if !error}

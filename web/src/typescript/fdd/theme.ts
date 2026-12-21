@@ -27,3 +27,17 @@ export function setMode(m: Mode): void {
   mode.set(m); apply(m);
 }
 apply(read());
+
+// Compact strips: a smaller row height and text, to fit more flights on the screen in busy sessions. Remembered on this computer only.
+const CKEY = "vnaaats.compact";
+function readCompact(): boolean { try { return localStorage.getItem(CKEY) === "1"; } catch (e) { return false; } }
+function applyCompact(on: boolean): void {
+  if (typeof document === "undefined") return;
+  if (on) document.documentElement.setAttribute("data-fdd-compact", "1"); else document.documentElement.removeAttribute("data-fdd-compact");
+}
+export const compact = writable<boolean>(readCompact());
+export function setCompact(on: boolean): void {
+  try { if (on) localStorage.setItem(CKEY, "1"); else localStorage.removeItem(CKEY); } catch (e) { /* storage unavailable */ }
+  compact.set(on); applyCompact(on);
+}
+applyCompact(readCompact());

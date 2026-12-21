@@ -2514,7 +2514,7 @@ void CFlightPlanWindow::ButtonUp(int id, CRadarScreen* screen) {
 				plugin->SetASELAircraft(es);
 				POINT pt = { 300, 300 };
 				RECT area = { 300, 300, 360, 315 };
-				plugin->StartTagFunction(primedPlan->Callsign.c_str(), NULL, 0, "", NULL, TAG_ITEM_FUNCTION_CORRELATE_POPUP, pt, area);
+				screen->StartTagFunction(primedPlan->Callsign.c_str(), NULL, 0, "", NULL, TAG_ITEM_FUNCTION_CORRELATE_POPUP, pt, area);   // a member of the radar screen, not of the plug-in
 			}
 		}
 		if (id == BTN_DELETE) {

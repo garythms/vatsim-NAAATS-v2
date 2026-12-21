@@ -501,3 +501,13 @@ class HandoffListTests(unittest.TestCase):
         for by in ("BOS_CTR", "NY_CTR", "LON_E_CTR"):
             t = self.tail(by)
             self.assertIn("do not leave the domestic frequency until advised by the domestic controller. If sent to UNICOM before reaching your Oceanic Entry Point, contact Gander Radio at TUDEP on 128.100.", t, by)
+
+
+class RouteSetTests(unittest.TestCase):
+    def test_route_is_cleaned_and_sent_as_text(self):
+        typ, cs, args, err = cm.clean_command({"type": "routeset", "callsign": "BAW1", "route": " tudep  natc  hoist "})
+        self.assertEqual((typ, cs, args["text"], err), ("routeset", "BAW1", "TUDEP NATC HOIST", None))
+
+    def test_empty_or_odd_route_is_refused(self):
+        self.assertIsNotNone(cm.clean_command({"type": "routeset", "callsign": "BAW1", "route": ""})[3])
+        self.assertIsNotNone(cm.clean_command({"type": "routeset", "callsign": "BAW1", "route": "A;B"})[3])

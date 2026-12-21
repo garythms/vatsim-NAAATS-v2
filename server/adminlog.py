@@ -149,6 +149,9 @@ class LogHub:
         return {"controllers": ctrl, "lines": rows[-limit:], "last": self.seq}
 
 
+RESOURCE_RE = re.compile(r"EuroScope resources: memory (\d+) MB \(peak (\d+) MB\), handles (\d+), GDI objects (\d+), USER objects (\d+), threads (\d+)")
+
+
 def _normalise(line):
     """An error line without its time and numbers, so the same fault from many aircraft counts as one."""
     t = re.sub(r"^\[[A-Z]+ [0-9:.]+\]\s*", "", str(line))
@@ -180,7 +183,7 @@ class Notifier:
 
     def reset_stats(self):
         self.stats = {"since": time.time(), "controllers": set(), "versions": collections.Counter(), "lines": 0, "warn": 0, "err": 0,
-                      "top": collections.Counter()}
+                      "top": collections.Counter(), "res": {}, "warns": collections.Counter()}
 
     def note(self, me, version, lines, prev=False):
         """Called for every batch a plugin sends."""
@@ -201,8 +204,19 @@ class Notifier:
             for line in lines:
                 st["lines"] += 1
                 lv = level_of(line)
+                rs = RESOURCE_RE.search(line)
+                if rs:
+                    # the plugin's resource sample (every 5 minutes, logged as a warning only so that it arrives here): not a problem, counted apart
+                    mem, peak, handles, gdi, user, threads = (int(x) for x in rs.groups())
+                    r = st["res"].setdefault(me, {"first": (mem, handles), "peakmem": 0, "peakhandles": 0, "n": 0})
+                    r.update(last=(mem, handles), gdi=gdi, user=user, threads=threads, n=r["n"] + 1)
+                    r["peakmem"] = max(r["peakmem"], mem, peak)
+                    r["peakhandles"] = max(r["peakhandles"], handles)
+                    st["samples"] = st.get("samples", 0) + 1
+                    continue
                 if lv == "WARN":
                     st["warn"] += 1
+                    st["warns"][_normalise(line)] += 1
                 elif lv in ("ERR", "EXC"):
                     st["err"] += 1
                     key = _normalise(line)
@@ -290,11 +304,18 @@ class Notifier:
         hours = max(1, round((time.time() - st["since"]) / 3600))
         lines = ["**vNAAATS log summary** (last %dh)" % hours,
                  "%d controllers reporting - versions: %s" % (len(st["controllers"]), ", ".join("%s x%d" % (v, n) for v, n in sorted(st["versions"].items())) or "none"),
-                 "%d lines - %d warnings - %d errors" % (st["lines"], st["warn"], st["err"])]
+                 "%d lines - %d warnings - %d errors%s" % (st["lines"], st["warn"], st["err"], (" (plus %d routine resource samples)" % st["samples"]) if st.get("samples") else "")]
         for key, n in st["top"].most_common(5):
             lines.append("%dx %s" % (n, key[:150].replace("`", "'")))
         if not st["top"]:
             lines.append("No errors reported.")
+        for key, n in st["warns"].most_common(3):
+            lines.append("warning %dx %s" % (n, key[:150].replace("`", "'")))
+        # memory and handles per controller: a number that only climbs is a leak
+        for me, r in sorted(st["res"].items()):
+            (m0, h0), (m1, h1) = r["first"], r["last"]
+            rising = (h1 - h0 >= 300 or m1 - m0 >= 500) and r["n"] >= 3
+            lines.append("%s%s: memory %d MB (%+d), handles %d (%+d), GDI %d, threads %d, %d samples" % ("\u26a0 " if rising else "", me, m1, m1 - m0, h1, h1 - h0, r.get("gdi", 0), r.get("threads", 0), r["n"]))
         return {"content": "\n".join(lines)[:1900]}
 
     def tick(self, now=None):
