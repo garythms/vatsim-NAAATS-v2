@@ -225,6 +225,8 @@ export async function parseNatTracks(): Promise<void> {
 // ---- sanity warnings: only "this level is not one of the levels for the track". Separation between aircraft is not judged here;
 // that is the controller's job (and EuroScope has its own STCA) ---------------------------------------------------------------------
 export let conflicts: Map<string, string[]> = new Map();
+/** What kind each warning is, so the screen can show a wrong level differently from an identical SELCAL: "level" or "selcal". */
+export let conflictKinds: Map<string, string[]> = new Map();
 
 function etaMinutes(etas: string[]): number {
   const first = etas.find((e) => /^\d{4}$/.test(e));
@@ -233,7 +235,8 @@ function etaMinutes(etas: string[]): number {
 
 function computeConflicts(): void {
   const next: Map<string, string[]> = new Map();
-  const add = (cs: string, msg: string) => next.set(cs, [...(next.get(cs) ?? []), msg]);
+  const kinds: Map<string, string[]> = new Map();
+  const add = (cs: string, msg: string, kind: string) => { next.set(cs, [...(next.get(cs) ?? []), msg]); kinds.set(cs, [...(kinds.get(cs) ?? []), kind]); };
   networkAircraft.forEach((group: Map<string, Aircraft>, track: string) => {
     if (track === "RR") return;
     const list = [...group.values()].filter((a) => a.Relevant && Date.now() - a.LastUpdated < 30 * 60 * 1000);
@@ -241,7 +244,7 @@ function computeConflicts(): void {
     for (const a of list) {
       const lv = a.AssignedLevel;
       if (offered.length > 0 && lv > 0 && !offered.some((x) => (x >= 1000 ? x / 100 : x) === lv)) {
-        add(a.Callsign, "FL" + lv + " is not one of the levels for track " + track);
+        add(a.Callsign, "FL" + lv + " is not one of the levels for track " + track, "level");
       }
     }
   });
@@ -257,9 +260,10 @@ function computeConflicts(): void {
   });
   bySelcal.forEach((list, sc) => {
     if (list.length < 2) return;
-    for (const cs of list) add(cs, "SELCAL " + sc + " is identical to " + list.filter((x) => x !== cs).join(", "));
+    for (const cs of list) add(cs, "SELCAL " + sc + " is identical to " + list.filter((x) => x !== cs).join(", "), "selcal");
   });
   conflicts = next;
+  conflictKinds = kinds;
 }
 
 /** Other flights on the list that already use this SELCAL (for the box where one is typed). */

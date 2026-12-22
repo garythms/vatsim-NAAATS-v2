@@ -664,6 +664,7 @@
             cpdlcAlert={visualOn && (($cpdlcStatus.unread?.[ac.Callsign] ?? 0) > 0 || $cpdlcAttention.has(ac.Callsign)) && tickN >= 0}
             concOverdue={$overdueOn && visualOn && tickN >= 0 && dataHandler.concOverdueFix(ac) !== ""}
             warning={(dataHandler.conflicts.get(ac.Callsign) ?? []).join("; ")}
+            warningKinds={(dataHandler.conflictKinds.get(ac.Callsign) ?? []).join(",")}
             updatedBy={ac.UpdatedBy}
             updatedAt={ac.UpdatedAt}
             direction={ac.Direction ?? false}
