@@ -463,7 +463,7 @@ static void TypeThread(void* arg) {
 			typedOk = TypeIntoEuroScope(".msg " + job->Callsign + " " + job->ChatMsg, why, false, true, false, true);
 			if (typedOk) {
 				CDataHandler::ReportRemoteResult(job->Id, true, "Contact Me chat message sent to " + job->Callsign + " (EuroScope gives no confirmation)");
-				Sleep(600);                                 // shorter than the usual 1200 so a batch of Contact Me messages finishes sooner
+				Sleep(300);                                 // shorter than the usual wait so a batch of Contact Me messages finishes sooner (the next one clears the command line first)
 				InterlockedExchange(&TypingBusy, 0);
 				delete job;
 				return;
@@ -500,7 +500,7 @@ static void TypeThread(void* arg) {
 		else { CLogger::Log(CLogType::WARN, "Typing command #" + to_string(job->Id) + " failed: " + why, "TypeThread"); CDataHandler::ReportRemoteResult(job->Id, false, why); }
 	}
 	catch (...) { CDataHandler::ReportRemoteResult(job->Id, false, "plugin error while typing"); }
-	Sleep(1200);                                    // leave EuroScope time to run the line before the next one
+	Sleep(700);                                     // leave EuroScope time to run the line before the next one (each line starts by clearing the command line, so this can be short)
 	InterlockedExchange(&TypingBusy, 0);
 	delete job;
 }
@@ -670,7 +670,7 @@ void CRadarDisplay::RunRemoteCommands()
 	}
 
 	vector<CDataHandler::CRemoteCommand> cmds = CDataHandler::TakeRemoteCommands();
-	// Typed commands (.selcal / .contactme / .msg) go one at a time, at least 1.5 s apart: EuroScope needs time to run the
+	// Typed commands (.selcal / .contactme / .msg) go one at a time, a short gap apart (and never while the previous one is still being typed): EuroScope needs time to run the
 	// previous line, otherwise two commands end up joined on one line in the command box.
 	static vector<CDataHandler::CRemoteCommand> typeBacklog;
 	static clock_t lastTyped = 0;
@@ -679,7 +679,7 @@ void CRadarDisplay::RunRemoteCommands()
 		if (c.Type == "selcal" || c.Type == "contactme" || c.Type == "natmsg" || c.Type == "closemsg") typeBacklog.push_back(c);
 		else now.push_back(c);
 	}
-	const double typeGap = (!typeBacklog.empty() && typeBacklog.front().Type == "contactme") ? 1.0 : 1.5;     // Contact Me goes out in big batches, so its gap is shorter
+	const double typeGap = (!typeBacklog.empty() && (typeBacklog.front().Type == "contactme" || typeBacklog.front().Type == "selcal")) ? 0.3 : 0.6;     // Contact Me goes out in big batches and SELCAL is one line the controller is waiting for, so their gap is shortest
 	if (!typeBacklog.empty() && TypingBusy == 0 && (lastTyped == 0 || (double)(clock() - lastTyped) / (double)CLOCKS_PER_SEC >= typeGap)) {
 		now.push_back(typeBacklog.front());
 		typeBacklog.erase(typeBacklog.begin());
