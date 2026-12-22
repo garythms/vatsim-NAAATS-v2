@@ -55,6 +55,10 @@
   let hidden: boolean = false;                                           // Close always works, even while "sending"
   $: if (!(sending && amSender)) hidden = false;
   $: show = ((sending && amSender) && !hidden) || $rclPanelOpen;
+  // When a batch finishes with everything sent, close the box by itself after a few seconds (it stays open if something failed, so the failure is seen)
+  let doneTimer: ReturnType<typeof setTimeout> | null = null;
+  $: if (finished && b.failed.length === 0 && $rclPanelOpen) { if (!doneTimer) doneTimer = setTimeout(() => { doneTimer = null; if (finished) rclPanelOpen.set(false); }, 4000); }
+  else if (doneTimer && !finished) { clearTimeout(doneTimer); doneTimer = null; }
 
   const KIND: Record<string, [string, string]> = {
     "answered": ["Pilot answered", "text-green-300"], "message": ["Message queued", "text-blue-200"], "sent": ["Message sent", "text-green-300"],

@@ -6,6 +6,8 @@
   import * as t from "../../typescript/fdd/trackaudio";
   import * as dataHandler from "../../typescript/fdd/data";
   import { popOut } from "../../typescript/fdd/popout";
+  import { highlightAircraft } from "../../typescript/fdd/esselect";
+  import { callbacks, callbackNumber, toggleCallback, clearCallbacks } from "../../typescript/fdd/callback";
   const { ta, highlightOn, scrollOn } = t;
 
   export let standalone: boolean = false;      // shown as a whole window (pop-out) instead of a chip
@@ -18,15 +20,18 @@
   $: last = t.lastRx($ta);
   $: ago = (tick, last ? Math.max(0, Math.floor(Date.now() / 1000 - last.ts)) : 0);
   function agoText(s: number): string { return s < 60 ? s + "s ago" : s < 3600 ? Math.floor(s / 60) + " min ago" : Math.floor(s / 3600) + " h ago"; }
-  // the last 5 different callsigns heard (never your own TX), each with the time it last transmitted
-  $: recent = (() => { const seen = new Set<string>(); const out: any[] = []; for (const h of $ta.history) { if (h.mine || seen.has(h.who)) continue; seen.add(h.who); out.push(h); if (out.length === 5) break; } return out; })();
+  // the last 40 different callsigns heard (never your own TX), each with the time it last transmitted
+  $: recent = (() => { const seen = new Set<string>(); const out: any[] = []; for (const h of $ta.history) { if (h.mine || seen.has(h.who)) continue; seen.add(h.who); out.push(h); if (out.length === 40) break; } return out; })();
   $: rxPilot = $ta.rx && !t.isAtc($ta.rx.who) ? $ta.rx : null;      // a controller's call is not "received" by you
   $: text = !$ta.enabled ? "Audio" : $ta.link !== "up" ? "TrackAudio offline" : rxPilot ? "RX: " + rxPilot.who : $ta.tx ? "TX" : last ? "Last RX: " + last.who + " " + agoText(ago) : "TrackAudio";
   let notOnDisplay: string = "";
   let notTimer: any;
   function select(who: string): void {
     if (!who || who === "You") return;
-    notOnDisplay = showFlightPlan(who) ? "" : who + " is not on the flight list, so there is no flight plan to show.";
+    // on the list: select it, outline its strip and scroll the list to it
+    const onList = showFlightPlan(who);
+    if (onList) highlightAircraft(who);
+    notOnDisplay = onList ? "" : who + " is not on the flight list, so there is no strip to show.";
     clearTimeout(notTimer);
     if (notOnDisplay) notTimer = setTimeout(() => (notOnDisplay = ""), 5000);
   }
@@ -72,6 +77,9 @@
             <span class="px-1 text-xs border {h.mine ? 'border-blue-6' : t.isAtc(h.who) ? 'border-blue-10 text-blue-10' : 'border-green-300 text-green-300'}">{h.mine ? "TX" : t.isAtc(h.who) ? "ATC" : "RX"}</span>
             {#if h.mine}<b>You</b>{:else if t.isAtc(h.who)}<b>{h.who}</b>{:else}<button class="font-bold underline" title="Show the flight plan" on:click={() => select(h.who)}>{h.who}</button>{/if}
             {#if h.freq}<span class="text-xs opacity-70">{h.freq}</span>{/if}
+            {#if !h.mine && !t.isAtc(h.who)}
+              <button class="px-1.5 text-xs border {callbackNumber($callbacks, h.who) > 0 ? 'bg-red-600 text-white border-white font-bold' : 'border-blue-6 hover:bg-blue-4'}" title={callbackNumber($callbacks, h.who) > 0 ? "Call back number " + callbackNumber($callbacks, h.who) + ". Click when handled." : "Remember to call this aircraft back"} on:click={() => toggleCallback(h.who)}>{callbackNumber($callbacks, h.who) > 0 ? n + " \u2713" : "Call back"}</button>
+            {/if}
           </span>
           <span class="text-xs opacity-80">{t.hhmmss(h.ts)} - {h.secs}s</span>
         </div>
@@ -90,6 +98,7 @@
       </label>
       <div class="px-3 py-2 flex flex-row gap-2 border-t border-blue-4">
         <button class="px-3 py-0.5 text-xs border border-blue-6 hover:bg-blue-4" on:click={t.clearHistory}>Clear history</button>
+        {#if $callbacks.length > 0}<button class="px-3 py-0.5 text-xs border border-blue-6 hover:bg-blue-4" title="Remove every call-back flag" on:click={clearCallbacks}>Clear call backs ({$callbacks.length})</button>{/if}
         <button class="px-3 py-0.5 text-xs border border-blue-6 hover:bg-blue-4" on:click={() => t.setEnabled(false)}>Switch off</button>
       </div>
     {/if}
