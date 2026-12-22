@@ -369,7 +369,8 @@
 <!-- The main flight data panel with flight strips -->
 <div class="flex flex-col w-full border-b-2 border-r-2 border-blue-10">
   <div class="flex flex-row flex-wrap gap-y-2 justify-around items-center w-full min-h-[3.5rem] border-blue-10 border-b-2 text-white py-3 font-regular font-light">
-    <div class="flex flex-row items-center justify-start 2xl:scale-100 xl:scale-85">
+    <!-- The scale classes make this group its own layer, and the rows below come later on the page, so they would draw over the open Filters panel. While it is open the group is lifted above them. -->
+    <div class="flex flex-row items-center justify-start 2xl:scale-100 xl:scale-85 {filtersOpen ? 'relative z-40' : ''}">
       <div class="px-0.5 hover:cursor-default">
         <div class="relative">
           <button class="flex items-center gap-2 2xl:h-9 xl:h-8 px-3 border-2 border-r-blue-8 border-b-blue-8 border-l-blue-0 border-t-blue-0 {filtersActive > 0 ? 'bg-blue-10 text-black font-bold' : 'bg-blue-2'}" title="Choose which flights are listed: tracking, direction, route" aria-expanded={filtersOpen} on:click={() => (filtersOpen = !filtersOpen)}>

@@ -2804,6 +2804,9 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         cur = tracked_now.get(pos.upper())
                     mine = set(cur["list"]) if cur and time.time() - cur["ts"] <= RETRACK_WINDOW else set()
                     cs_list = [c for c in asked if c in mine]            # only aircraft this position really has
+                    if not cs_list:
+                        return self._send(400, {"error": "choose at least one aircraft to hand over"})
+                    partial = bool(mine - set(cs_list))                  # some aircraft stay: a split of the sector (one side opened), not a full relief
                     by = ("RELIEF %s (%s)" % (pos, sess["name"]))[:60]
                     relief_msg = commands_mod.relief_text(cpdlc.station_for(target) if cpdlc else "")
                     ids, told = [], []
@@ -2819,8 +2822,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     with relief_lock:
                         for k in [k for k, j in relief_jobs.items() if time.time() - j["ts"] > 1800]:
                             del relief_jobs[k]
-                        relief_jobs[by] = {"token": self._token(), "pending": set(cs_list), "failed": False, "ts": time.time()}
-                    log.info("Relief of %s by %s started by %s: %d aircraft, %d told on CPDLC", pos, target, sess["name"], len(cs_list), len(told))
+                        relief_jobs[by] = {"token": self._token(), "pending": set(cs_list), "failed": False, "partial": partial, "ts": time.time()}
+                    log.info("Relief of %s by %s started by %s: %d of %d aircraft%s, %d told on CPDLC", pos, target, sess["name"], len(cs_list), len(mine), " (the rest stay)" if partial else "", len(told))
                     return self._send(200, {"commands": ids, "cpdlcTold": told})
                 if p == "/cmd/queue":
                     sess = self._session()
@@ -3392,10 +3395,13 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                             close = bool(j) and not j["pending"]
                             if close:
                                 del relief_jobs[c["by"]]
-                        if close and not j["failed"] and cpdlc:
+                        what = commands_mod.relief_finish(j) if close else ""
+                        if what == "stop" and cpdlc:
                             cpdlc.stop(j["token"])
                             log.info("Relief finished (%s): the relieved controller is logged off their CPDLC station", c["by"])
-                        elif close:
+                        elif what == "partial":
+                            log.info("Part of the sector handed over (%s): the CPDLC station stays open for the aircraft that stayed", c["by"])
+                        elif what == "failed":
                             log.info("Relief finished with failures (%s): the CPDLC station stays open for the aircraft that did not move", c["by"])
                     if c and ok and c["type"] == "transfer" and str(c.get("by", "")).startswith("RELIEF"):    # relief: the next controller takes it now
                         queue.add(c["args"]["target"], "takeover", c["callsign"], {}, by=c["by"])

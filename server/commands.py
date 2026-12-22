@@ -19,6 +19,17 @@ SELCAL_OK = re.compile(r"[A-Z0-9]{4}")   # VATSIM pilots can use any four letter
 CALLSIGN_OK = re.compile(r"[A-Z0-9_\-]{2,12}")
 
 
+def relief_finish(job):
+    """What to do with the relieved controller's CPDLC station once every aircraft of a relief has been settled:
+    "stop" (everything moved: log them off), "partial" (only part of the sector moved: they still have aircraft, stay on)
+    or "failed" (some did not move: stay on for those)."""
+    if not job:
+        return ""
+    if job.get("failed"):
+        return "failed"
+    return "partial" if job.get("partial") else "stop"
+
+
 def relief_text(station):
     """The uplink for a relief: the controller on this position has changed, so the pilot logs off and logs on again to the new station
     (its CPDLC station code, e.g. NATX). Hoppie-safe characters only."""

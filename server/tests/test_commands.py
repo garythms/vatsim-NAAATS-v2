@@ -25,6 +25,13 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(cm.clean_command({"type": "track", "callsign": "BAW123", "level": "350"})[2]["mach"], 0)
         self.assertIsNotNone(cm.clean_command({"type": "track", "callsign": "BAW123", "level": "1000"})[3])
 
+    def test_relief_finish(self):
+        self.assertEqual(cm.relief_finish({"failed": False, "partial": False}), "stop")
+        self.assertEqual(cm.relief_finish({"failed": False}), "stop")
+        self.assertEqual(cm.relief_finish({"failed": False, "partial": True}), "partial")      # a split of the sector: the relieved controller keeps their station
+        self.assertEqual(cm.relief_finish({"failed": True, "partial": True}), "failed")
+        self.assertEqual(cm.relief_finish(None), "")
+
     def test_takeover_and_relief_text(self):
         self.assertEqual(cm.clean_command({"type": "takeover", "callsign": "baw123"}), ("takeover", "BAW123", {}, None))
         for st in ("NATX", "CZQX", "", None):
