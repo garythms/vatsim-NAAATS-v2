@@ -17,6 +17,8 @@
   import WhatsNew from "./whats_new.svelte";
   import PosReports from "./pos_reports.svelte";
   import AcMenu from "./ac_menu.svelte";
+  import LayoutChooser from "./layout_chooser.svelte";
+  import { layout } from "../../typescript/fdd/layout";
   import PlanEdit from "./plan_edit.svelte";
   import { onMount } from "svelte";
   import { startPresence } from "../../typescript/fdd/presence";
@@ -38,6 +40,7 @@
 </script>
 
 <Welcome />
+<LayoutChooser />
 <SystemsCheck />
 <AppSetup />
 <AppUpdate />
@@ -51,12 +54,14 @@
 <AcMenu />
 <PlanEdit />
 <div class="flex flex-1 min-h-0 overflow-hidden">
-  <div class="flex flex-row w-3/5 bg-blue-2 border-l-blue-10 border-t-blue-10 border-r-blue-3 border-b-blue-3 border-2">
+  <div class="flex flex-row {$layout === 'NEW' ? 'w-full' : 'w-3/5'} bg-blue-2 border-l-blue-10 border-t-blue-10 border-r-blue-3 border-b-blue-3 border-2">
     <FDD />
   </div>
+  {#if $layout !== "NEW"}
   <div class="flex px-0.5 flex-col w-2/5 bg-blue-2 border-l-blue-10 border-t-blue-10 border-r-blue-3 border-b-blue-3 bg-screen border-2">
     <FlightPlan />
     <NatTrakData />
     <Tracks />
   </div>
+  {/if}
 </div>

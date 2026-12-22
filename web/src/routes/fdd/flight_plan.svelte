@@ -127,11 +127,17 @@
   <Titlebar
     label="Flight Plan - {asel == null ? 'No selection' : asel.Cpdlc ? '[' + asel.Callsign + ']' : asel.Callsign}"/>
   {#if asel != null}
-    {#if dataHandler.conflicts.get(asel.Callsign)}
-      <div class="flex flex-row items-center px-3 py-1 w-full bg-yellow-300 text-black font-bold text-sm leading-tight border-b-2 border-b-yellow-600" role="alert">
-        <span class="mr-2 text-lg">&#9888;</span><span>{dataHandler.conflicts.get(asel.Callsign).join("; ")}</span>
-      </div>
-    {/if}
+    {#each dataHandler.conflicts.get(asel.Callsign) ?? [] as w, wi}
+      {#if (dataHandler.conflictKinds.get(asel.Callsign) ?? [])[wi] === "selcal"}
+        <div class="flex flex-row items-center px-3 py-1 w-full bg-fuchsia-700 text-white font-bold text-sm leading-tight border-b-2 border-b-fuchsia-900" role="alert">
+          <span class="mr-2 px-1 text-xs bg-white text-fuchsia-800">SELCAL</span><span>{w}</span>
+        </div>
+      {:else}
+        <div class="flex flex-row items-center px-3 py-1 w-full bg-yellow-300 text-black font-bold text-sm leading-tight border-b-2 border-b-yellow-600" role="alert">
+          <span class="mr-2 text-lg">&#9888;</span><span>{w}</span>
+        </div>
+      {/if}
+    {/each}
     <div class="flex flex-row flex-wrap items-center gap-2 px-3 py-1 w-full border-b-2 border-b-blue-0 text-sm">
       <span class="font-bold">Pilot comms</span>
       <select class="px-1 py-0.5 text-black" disabled={!editable} value={asel.VoiceMode === "text" ? "text" : asel.VoiceMode === "receive" ? "receive" : "voice"}
