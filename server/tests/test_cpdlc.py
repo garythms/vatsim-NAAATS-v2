@@ -474,6 +474,41 @@ class HubTests(unittest.TestCase):
         hub._mark_released("BAW9")
         self.assertTrue(hub.released("BAW9"))
 
+    def test_confirmed_handoff_waits_for_the_receiving_controller_to_accept(self):
+        hop, hub = self.make_hub()
+        hub.start("t1", "CZQO_CTR", "abcdef12")
+        st = hub.get("t1")
+        hop.queue = [("BAW9", "/data2/1//Y/REQUEST LOGON")]
+        st.poll_once()
+        msg = hub.handoff("BAW9", "CZQX_CTR", "132.000", by="x")          # Gander domestic: confirmed transfer
+        self.assertTrue(msg.get("held"))
+        self.assertEqual(hub.held_for("BAW9")["target"], "CZQX_CTR")
+        self.assertTrue(hub.is_connected("BAW9"))
+        hub.release_held(lambda cs: "CZQO_CTR")                              # not accepted yet: still ours
+        self.assertIsNotNone(hub.held_for("BAW9"))
+        hub.release_held(lambda cs: "CZQX_CTR")                              # accepted
+        self.assertIsNone(hub.held_for("BAW9"))
+        self.assertIn("BAW9", st.pending)                                    # the CONTACT message went out and waits for the pilot's WILCO
+
+    def test_confirmed_handoff_centres_and_timeout(self):
+        import cpdlc as c
+        for t in ("CZQX_CTR", "CZQM_CTR", "CZUL_CTR", "CZUL_1_CTR", "NY_CTR", "NY_62_CTR", "ZNY_CTR"):
+            self.assertTrue(c.CONFIRMED_HANDOFF.match(t), t)
+        for t in ("CZQX_FSS", "EISN_CTR", "NAT_FSS", "CZQO_CTR", "BIRD_CTR"):
+            self.assertFalse(c.CONFIRMED_HANDOFF.match(t), t)
+        t = [1000.0]
+        hop, hub = self.make_hub()
+        hub.now = lambda: t[0]
+        hub.start("t1", "CZQO_CTR", "abcdef12")
+        st = hub.get("t1")
+        hop.queue = [("BAW9", "/data2/1//Y/REQUEST LOGON")]
+        st.poll_once()
+        hub.handoff("BAW9", "CZQM_CTR", "127.000")
+        t[0] += c.HOLD_SECONDS + 1
+        hub.release_held(lambda cs: "CZQO_CTR")                              # never accepted: dropped, nothing sent
+        self.assertIsNone(hub.held_for("BAW9"))
+        self.assertNotIn("BAW9", st.pending)
+
     def test_reap_when_session_ends(self):
         alive = {"t1"}
         _, hub = self.make_hub(alive)
