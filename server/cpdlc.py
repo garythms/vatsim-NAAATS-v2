@@ -137,6 +137,10 @@ MSG_UNICOM = "THERE IS NO FURTHER ATC AVAILABLE. SERVICE TERMINATED. MONITOR ADV
 LOGOFF_TEXT = "LOGOFF"          # UNVERIFIED against the live Hoppie network: what the ground sends to log a pilot off
 NEAR_OCEANIC_NM = 100            # pilots further than this from the oceanic airspace (and not inside it) are refused a CPDLC logon
 RELEASE_SECONDS = 180            # how long a "release the tag" request stays visible to the plugin
+# Handoffs to these domestic centres use the confirmed method of tag transfer: the receiving controller accepts the handoff first, and only then does the pilot
+# change frequency. So the CPDLC "CONTACT ..." message is held until the receiving controller is the aircraft's tracker (accepted), not sent when the handoff starts.
+CONFIRMED_HANDOFF = re.compile(r"^(CZQX|CZQM|CZUL|ZNY|NY)(_[A-Z0-9]+)*_CTR$", re.I)     # Gander, Moncton, Montreal, New York (centre positions, not the oceanic FSS)
+HOLD_SECONDS = 900               # a held contact message is dropped if the handoff is not accepted within this long (refused, or never answered)
 PENDING_SECONDS = 1800           # a handoff/UNICOM waiting for the pilot's WILCO is forgotten after this
 
 
@@ -965,6 +969,7 @@ def rcl_requested(db_path, callsign, since, now=time.time):
 class CpdlcHub:
     def __init__(self, db_path, url=DEFAULT_URL, auto_accept=True, stations=None, make_client=None, is_session_alive=None, now=time.time, start_threads=True, locate=None, facts=None):
         self.db_path, self.url, self.auto_accept, self.now = db_path, url, auto_accept, now
+        self.held = {}                 # callsign -> a CONTACT message waiting for the receiving controller to accept the handoff
         self.locate = locate
         self.facts = facts
         self.release_times = {}
@@ -1097,11 +1102,52 @@ class CpdlcHub:
         return None
 
     def handoff(self, callsign, target, freq="", by=""):
-        """Plugin handoff: tell the pilot to contact the next station. Returns the message, or raises ValueError."""
-        st = self.station_with(callsign.upper())
+        """Plugin handoff: tell the pilot to contact the next station. Returns the message, or raises ValueError.
+        For a confirmed-transfer centre (CONFIRMED_HANDOFF) the message is held until that controller accepts (release_held); the result then has "held": True."""
+        cs = callsign.upper()
+        st = self.station_with(cs)
         if not st:
             raise ValueError("%s is not connected to CPDLC" % callsign)
+        if CONFIRMED_HANDOFF.match((target or "").strip()):
+            with self.lock:
+                self.held[cs] = {"target": target.strip().upper(), "freq": freq, "by": by, "ts": self.now()}
+            return {"text": "HELD UNTIL %s ACCEPTS THE HANDOFF" % target.strip().upper(), "held": True}
         return st.handoff(callsign, station_display_name(target), freq, by=by)
+
+    def held_for(self, callsign):
+        """{"target": ..., "since": ...} while the CONTACT message for this aircraft waits for the handoff to be accepted, else None."""
+        with self.lock:
+            h = self.held.get((callsign or "").upper())
+            return {"target": h["target"], "since": h["ts"]} if h else None
+
+    def release_held(self, tracked_by):
+        """Called every few seconds. tracked_by(callsign) -> who EuroScope shows tracking the aircraft. When that is the controller the handoff went to (accepted),
+        the CONTACT message goes out; after HOLD_SECONDS, or when the aircraft is no longer on CPDLC, the held message is dropped."""
+        with self.lock:
+            items = list(self.held.items())
+        for cs, h in items:
+            try:
+                now_by = str(tracked_by(cs) or "").upper()
+            except Exception:
+                continue
+            drop, send = False, False
+            if now_by == h["target"]:
+                send = True
+            elif self.now() - h["ts"] > HOLD_SECONDS:
+                log.info("Handoff of %s to %s was not accepted within %d s: the CPDLC contact message is not sent", cs, h["target"], HOLD_SECONDS)
+                drop = True
+            if send:
+                st = self.station_with(cs)
+                if st:
+                    try:
+                        st.handoff(cs, station_display_name(h["target"]), h["freq"], by=h["by"])
+                    except (ValueError, RuntimeError) as e:
+                        log.warning("Held contact message for %s could not be sent: %s", cs, e)
+                drop = True
+            if drop:
+                with self.lock:
+                    if self.held.get(cs) is h:
+                        del self.held[cs]
 
     def _mark_released(self, callsign):
         with self.lock:

@@ -284,6 +284,8 @@
               {/each}
             </select>
             <button class="px-2 py-1 {BTN}" disabled={busy || !canEdit || !pickedCtrl} on:click={transfer}>Transfer</button>
+            {#if ac && ac.HandoffHeld}<div class="mt-2 text-sm text-yellow-300">Waiting for {ac.HandoffHeld.target} to accept the handoff. The pilot is sent the CPDLC "contact" message as soon as they do.</div>{/if}
+            <div class="mt-2 text-xs opacity-80">Gander, Moncton, Montreal and New York accept the handoff first; the CPDLC "contact" message is only sent after that.</div>
           {/if}
         {:else if tab === "selcal"}
           <div class="flex flex-row items-center">
