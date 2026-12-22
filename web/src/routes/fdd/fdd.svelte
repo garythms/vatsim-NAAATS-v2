@@ -28,6 +28,7 @@
   import ContactAllPanel from "./contact_all_panel.svelte";
   import HandoffPanel from "./handoff_panel.svelte";
   import ConflictAlarm from "./conflict_alarm.svelte";
+  import ModernView from "./modern_view.svelte";
 
   const { session } = sess;
   const { cpdlcStatus, cpdlcOpen, cpdlcAttention } = cp;
@@ -129,6 +130,17 @@
   const WIN_AHEAD: number = 60;
   const WIN_BEHIND: number = 15;   // minutes past the exit point (or the handoff) a flight stays, faded
   let windowMode: string = "WINDOW";
+  // Modern view (preview): hidden unless switched on once with ?modern=1 in the address (?modern=0 switches it off again). Classic stays the default.
+  let modernOn: boolean = false;
+  let viewMode: string = "CLASSIC";
+  try {
+    const q = new URLSearchParams(location.search).get("modern");
+    if (q === "1") localStorage.setItem("vnaaats.modern", "1");
+    else if (q === "0") { localStorage.removeItem("vnaaats.modern"); localStorage.removeItem("vnaaats.view"); }
+    modernOn = localStorage.getItem("vnaaats.modern") === "1";
+    if (modernOn && localStorage.getItem("vnaaats.view") === "MODERN") viewMode = "MODERN";
+  } catch (e) { /* no storage: classic */ }
+  function setViewMode(v: string): void { viewMode = v; try { localStorage.setItem("vnaaats.view", v); } catch (e) { /* ignore */ } }
   try { if (localStorage.getItem("vnaaats.window") === "ALL") windowMode = "ALL"; } catch (e) { /* ignore */ }
   function setWindowMode(v: string): void { windowMode = v; try { localStorage.setItem("vnaaats.window", v); } catch (e) { /* ignore */ } }
   let sortBy: string = "DEFAULT";  // DEFAULT | ETA | CALLSIGN | LEVEL | UPDATED
@@ -501,6 +513,14 @@
         <option value="ALL">all flights</option>
       </select>
     </label>
+    {#if modernOn}
+      <label title="Preview of the new layout. Classic is the normal list.">View
+        <select class="text-black" value={viewMode} on:change={(e) => setViewMode(e.currentTarget.value)}>
+          <option value="CLASSIC">classic</option>
+          <option value="MODERN">modern (preview)</option>
+        </select>
+      </label>
+    {/if}
     <label>Group
       <select class="text-black" bind:value={groupBy}>
         <option value="TRACK">by track</option>
@@ -596,6 +616,9 @@
       </div>
     </div>
   </div>
+  {#if modernOn && viewMode === "MODERN"}
+    <ModernView {groups} {tickN} position={$session.position ?? ""} />
+  {:else}
   <div
     class="flex flex-col flex-1 min-h-0 font-bitmap font-light text-lg overflow-y-scroll overflow-x-hidden"
     style="font-size: clamp(0.65rem, 1.2vw, 1.125rem);">
@@ -674,6 +697,7 @@
       {/each}
     {/if}
   </div>
+  {/if}
 </div>
 
 <style>
