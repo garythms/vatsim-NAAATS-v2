@@ -29,6 +29,7 @@
   import HandoffPanel from "./handoff_panel.svelte";
   import ConflictAlarm from "./conflict_alarm.svelte";
   import ModernView from "./modern_view.svelte";
+  import { layout, chooseLayout, layoutOffered, NEW_LAYOUT_NAME } from "../../typescript/fdd/layout";
 
   const { session } = sess;
   const { cpdlcStatus, cpdlcOpen, cpdlcAttention } = cp;
@@ -130,17 +131,6 @@
   const WIN_AHEAD: number = 60;
   const WIN_BEHIND: number = 15;   // minutes past the exit point (or the handoff) a flight stays, faded
   let windowMode: string = "WINDOW";
-  // Modern view (preview): hidden unless switched on once with ?modern=1 in the address (?modern=0 switches it off again). Classic stays the default.
-  let modernOn: boolean = false;
-  let viewMode: string = "CLASSIC";
-  try {
-    const q = new URLSearchParams(location.search).get("modern");
-    if (q === "1") localStorage.setItem("vnaaats.modern", "1");
-    else if (q === "0") { localStorage.removeItem("vnaaats.modern"); localStorage.removeItem("vnaaats.view"); }
-    modernOn = localStorage.getItem("vnaaats.modern") === "1";
-    if (modernOn && localStorage.getItem("vnaaats.view") === "MODERN") viewMode = "MODERN";
-  } catch (e) { /* no storage: classic */ }
-  function setViewMode(v: string): void { viewMode = v; try { localStorage.setItem("vnaaats.view", v); } catch (e) { /* ignore */ } }
   try { if (localStorage.getItem("vnaaats.window") === "ALL") windowMode = "ALL"; } catch (e) { /* ignore */ }
   function setWindowMode(v: string): void { windowMode = v; try { localStorage.setItem("vnaaats.window", v); } catch (e) { /* ignore */ } }
   let sortBy: string = "DEFAULT";  // DEFAULT | ETA | CALLSIGN | LEVEL | UPDATED
@@ -487,6 +477,9 @@
         title="Open the CPDLC panel" on:click={() => cpdlcOpen.set(!$cpdlcOpen)}><span class="inline-block w-2 h-2 rounded-full bg-green-300" title="CPDLC is online"></span>CPDLC{$cpdlcStatus.connected.length > 0 ? " [" + $cpdlcStatus.connected.length + "]" : ""}{cpdlcUnread > 0 ? " \u2709 " + cpdlcUnread : ""}{$cpdlcAttention.size > 0 ? " new logon" : ""}
       </button>
     {/if}
+    {#if $layout === "NEW"}
+      <button class="tbtn border border-blue-6 bg-blue-3" title="Open natTrak" on:click={natClick}>{natApp && !natOld && !natSigned ? "natTrak LOGIN" : "natTrak"}</button>
+    {/if}
     <RclPanel />
     <ClosePanel />
     <ContactAllPanel />
@@ -513,11 +506,11 @@
         <option value="ALL">all flights</option>
       </select>
     </label>
-    {#if modernOn}
-      <label title="Preview of the new layout. Classic is the normal list.">View
-        <select class="text-black" value={viewMode} on:change={(e) => setViewMode(e.currentTarget.value)}>
-          <option value="CLASSIC">classic</option>
-          <option value="MODERN">modern (preview)</option>
+    {#if layoutOffered}
+      <label title="Change how this screen is laid out">Layout
+        <select class="text-black" value={$layout === "NEW" ? "NEW" : "CLASSIC"} on:change={(e) => chooseLayout(e.currentTarget.value)}>
+          <option value="CLASSIC">Traditional</option>
+          <option value="NEW">{NEW_LAYOUT_NAME}</option>
         </select>
       </label>
     {/if}
@@ -560,7 +553,8 @@
         <button class="ml-1 px-2 py-0.5 border border-blue-6 text-white" on:click={() => { addWarn = ""; addCs = ""; search = ""; }}>Cancel</button>
       </div>
     {/if}
-  <!-- natTrak requests: PENDING (needs action) and CLEARED -->
+  <!-- natTrak requests: PENDING (needs action) and CLEARED. The new layout lists pending requests under Controller actions instead. -->
+  {#if $layout !== "NEW"}
   <div class="flex flex-row w-full border-b-2 border-blue-10 text-white font-regular" style="height: 9.5rem; font-size: 0.8rem;">
     <div class="flex flex-col w-1/2 border-r-2 border-blue-10">
       <div class="flex flex-row justify-between px-2 py-0.5 bg-blue-3 font-bold select-none">
@@ -616,7 +610,8 @@
       </div>
     </div>
   </div>
-  {#if modernOn && viewMode === "MODERN"}
+  {/if}
+  {#if $layout === "NEW"}
     <ModernView {groups} {tickN} position={$session.position ?? ""} />
   {:else}
   <div

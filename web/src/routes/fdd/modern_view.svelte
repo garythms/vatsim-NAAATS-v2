@@ -6,6 +6,8 @@
   import * as dataHandler from "../../typescript/fdd/data";
   import { hideStrip } from "../../typescript/fdd/hide";
   import { circleInEs } from "../../typescript/fdd/acmenu";
+  import FlightPlan from "./flight_plan.svelte";
+  import NatTrakData from "./nattrak_data.svelte";
 
   export let groups: any[] = [];
   export let tickN: number = 0;
@@ -100,22 +102,21 @@
 </script>
 
 <div class="mv">
-  <section class="mv-actions" aria-label="Controller actions">
+  <aside class="mv-left" aria-label="Controller actions">
     <div class="mv-cap">Controller actions <span class="mv-badge">{queue.length}</span></div>
     {#if queue.length === 0}
       <div class="mv-empty">Nothing needs you right now.</div>
     {/if}
     {#each queue as i (i.cs)}
-      <div class="mv-qi {selCs === i.cs ? 'on' : ''}" role="button" tabindex="0" on:click={() => pick(i.cs)} on:keydown={(e) => { if (e.key === "Enter") pick(i.cs); }}>
-        <i class="mv-dot" style="background:{TONE[i.tone]}"></i>
-        <b class="mv-cs">{i.cs}</b>
-        <span class="mv-lbl" style="color:{TONE[i.tone]}">{i.label}</span>
-        <span class="mv-why">{i.why}</span>
+      <div class="mv-card {selCs === i.cs ? 'on' : ''}" role="button" tabindex="0" on:click={() => pick(i.cs)} on:keydown={(e) => { if (e.key === "Enter") pick(i.cs); }}>
+        <div class="mv-row"><b class="mv-cs">{i.cs}</b><span class="mv-lbl" style="color:{TONE[i.tone]}">{i.label}</span></div>
+        <div class="mv-why">{i.why}</div>
         <button class="mv-x" title="Hide this flight from your list for 12 hours" on:click|stopPropagation={() => hideStrip(i.cs)}>Hide</button>
       </div>
     {/each}
-  </section>
+  </aside>
 
+  <div class="mv-mid">
   <section class="mv-lanes" aria-label="Tracks">
     <div class="mv-cap">Tracks · time to oceanic entry <span class="mv-sub">{items.length} flights</span></div>
     <div class="mv-ticks"><div class="mv-nm"></div><div class="mv-axis" bind:clientWidth={axisW}>
@@ -157,19 +158,32 @@
       </div>
     {/each}
   </section>
+  </div>
+
+  <aside class="mv-right" aria-label="Flight menu">
+    <FlightPlan />
+    <NatTrakData />
+  </aside>
 </div>
 
 <style>
-  .mv { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; padding: 8px; background: #0E1318; color: #E6EDF3; font-family: Inter, system-ui, sans-serif; font-size: 13px; overflow: hidden; }
+  .mv { display: flex; flex-direction: row; gap: 0; flex: 1; min-height: 0; padding: 0; background: #0E1318; color: #E6EDF3; font-family: Inter, system-ui, sans-serif; font-size: 13px; overflow: hidden; }
   .mv-cap { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #93A4B3; margin-bottom: 4px; }
   .mv-sub { font-weight: 400; letter-spacing: 0; text-transform: none; margin-left: 8px; }
   .mv-badge { margin-left: 6px; border-radius: 999px; background: #3A1F1E; color: #FF9A90; padding: 0 8px; }
   .mv-empty { border: 1px solid #243039; background: #151C23; border-radius: 8px; padding: 8px 12px; color: #B7C4CF; }
-  .mv-actions { flex: none; max-height: 24%; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-  .mv-lanes { flex: 1 1 0; min-height: 90px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
-  .mv-strips { flex: none; max-height: 24%; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-  .mv-qi, .mv-strip { display: flex; align-items: center; gap: 10px; border: 1px solid #243039; background: #151C23; border-radius: 8px; padding: 5px 10px; cursor: pointer; white-space: nowrap; overflow: hidden; }
-  .mv-qi.on, .mv-strip.sel { border-color: #E6EDF3; background: #1B262E; }
+  .mv-left { flex: 0 0 250px; padding: 8px; border-right: 1px solid #243039; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .mv-mid { flex: 1 1 0; min-width: 0; padding: 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+  .mv-right { flex: 0 0 38%; max-width: 560px; min-width: 340px; border-left: 1px solid #243039; overflow-y: auto; display: flex; flex-direction: column; background: #10171D; }
+  .mv-card { position: relative; border: 1px solid #243039; background: #151C23; border-radius: 10px; padding: 8px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+  .mv-card.on { border-color: #E6EDF3; background: #1B262E; }
+  .mv-row { display: flex; justify-content: space-between; align-items: baseline; }
+  .mv-card .mv-why { white-space: normal; flex: none; }
+  .mv-card .mv-x { align-self: flex-start; }
+  .mv-lanes { flex: 0 1 auto; min-height: 90px; max-height: 62%; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+  .mv-strips { flex: 1 1 0; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+  .mv-strip { display: flex; align-items: center; gap: 10px; border: 1px solid #243039; background: #151C23; border-radius: 8px; padding: 5px 10px; cursor: pointer; white-space: nowrap; overflow: hidden; }
+  .mv-strip.sel { border-color: #E6EDF3; background: #1B262E; }
   .mv-strip { padding: 0 10px 0 0; min-height: 30px; }
   .mv-band { align-self: stretch; width: 6px; flex: none; }
   .mv-cs { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; min-width: 74px; }
