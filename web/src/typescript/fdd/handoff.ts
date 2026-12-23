@@ -39,6 +39,15 @@ export function setHandoffAuto(on: boolean, nm: number = get(handoffAuto).nm): v
   handoffAuto.set({ on, nm });
   try { localStorage.setItem("vnaaats.autoHandoff2", JSON.stringify({ on, nm })); } catch (e) { /* not saved */ }
 }
+/*
+ *  "30W by hand": the Gander / Shanwick boundary at 30W is handed over by the controller (in EuroScope), not by Auto handoff. The reminder card still
+ *  comes; the pilot gets the CPDLC "contact" message as soon as the handoff is started in EuroScope (the plugin reports it to the server).
+ */
+export const handoff30Manual = writable<boolean>((() => { try { return localStorage.getItem("vnaaats.handoff30Manual") === "on"; } catch (e) { return false; } })());
+export function setHandoff30Manual(on: boolean): void {
+  handoff30Manual.set(on);
+  try { localStorage.setItem("vnaaats.handoff30Manual", on ? "on" : "off"); } catch (e) { /* not saved */ }
+}
 const AUTOKEY = "vnaaats.autoHandoffTried";
 function triedBefore(key: string): boolean {       // shared by every tab of this browser, so two open displays do not both act
   try {
@@ -129,13 +138,15 @@ export function update(position: string): void {
       else if (wasMine.has(ac.Callsign)) { handledByHand.add(ac.Callsign); }   // it was yours and now is not: you released or transferred it
       if (!h || !mine || handledByHand.has(ac.Callsign)) return;
       seen.add(ac.Callsign);
+      if (ac.HandoffTo) return;                                            // already handed to someone who has not accepted yet: nothing left to prompt
       if (h.nm > CLEAR_NM) { done.delete(ac.Callsign + "|near"); done.delete(ac.Callsign + "|leaving"); return; }
       const auto = get(handoffAuto);
       const nearAt = auto.on ? Math.max(auto.nm, NEAR_NM) : NEAR_NM;       // the card still comes at 30 nm or earlier if auto is set further out
       const kind = !h.unicom && h.nm <= nearAt ? "near" : h.unicom && h.nm <= LEAVE_NM ? "leaving" : null;
       if (!kind) return;
       const key = ac.Callsign + "|" + kind;
-      if (auto.on && ac.Cpdlc && !autoFailed.has(ac.Callsign)) {
+      const byHand30 = h.fix === "30W" && get(handoff30Manual);            // 30W is done by hand: no automatic transfer, the card stays as a reminder
+      if (auto.on && ac.Cpdlc && !autoFailed.has(ac.Callsign) && !byHand30) {
         if (kind === "near" && h.nm <= auto.nm && h.online?.length) { if (!triedBefore("T|" + ac.Callsign)) void autoTransfer(ac.Callsign, h.online[0], me); return; }
         if (kind === "leaving") { if (!triedBefore("U|" + ac.Callsign)) void autoUnicom(ac.Callsign, me); return; }
         if (kind === "near") return;                                       // waiting for the chosen distance: no card yet

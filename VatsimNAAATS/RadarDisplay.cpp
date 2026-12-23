@@ -1606,6 +1606,51 @@ void CRadarDisplay::OnRadarTargetPositionUpdate(CRadarTarget RadarTarget)
 			// Remember who I am so changes sent to the server carry my callsign
 			CDataHandler::ControllerCallsign = GetPlugIn()->ControllerMyself().IsValid() ? GetPlugIn()->ControllerMyself().GetCallsign() : "";
 
+			// Tell the server when the tag changes hands, or a handoff starts or ends, in EuroScope itself (released, accepted, handed to someone).
+			// The FDD then stops prompting for an aircraft that is already handed on, and the pilot is sent the CPDLC "contact" message for a handoff
+			// started here (the server only does that for a handoff started by the controller who tracks the aircraft, and only once).
+			try {
+				static map<string, string> lastTracker, lastHandoff;
+				if (fpData.IsValid()) {
+					string trkCs = string(RadarTarget.GetCallsign());
+					string nowTracker = fpData.GetTrackingControllerCallsign();
+					string nowHandoff = fpData.GetHandoffTargetControllerCallsign();
+					auto seenIt = lastTracker.find(trkCs);
+					if (seenIt == lastTracker.end()) {
+						if (lastTracker.size() > 3000) { lastTracker.clear(); lastHandoff.clear(); }
+						lastTracker[trkCs] = nowTracker; lastHandoff[trkCs] = nowHandoff; // first time seen: remember it, nothing has changed
+					}
+					else if (seenIt->second != nowTracker || lastHandoff[trkCs] != nowHandoff) {
+						seenIt->second = nowTracker; lastHandoff[trkCs] = nowHandoff;
+						DWORD tcCode;
+						HANDLE tcHnd = CUtils::GetESProcess();
+						GetExitCodeProcess(tcHnd, &tcCode);
+						if (tcCode == STILL_ACTIVE && GetPlugIn()->ControllerMyself().IsValid()) {
+							CUtils::CNetworkAsyncData* tc = new CUtils::CNetworkAsyncData();
+							tc->Screen = this;
+							tc->Callsign = trkCs;
+							tc->TrackedBy = nowTracker;
+							tc->TrackedById = fpData.GetTrackingControllerId();
+							tc->Target = nowHandoff;
+							tc->Mine = fpData.GetTrackingControllerIsMe();
+							if (!nowHandoff.empty()) {
+								CController toCtrl = GetPlugIn()->ControllerSelect(nowHandoff.c_str());
+								if (toCtrl.IsValid() && toCtrl.GetPrimaryFrequency() > 100.0) {
+									char fb[16];
+									snprintf(fb, sizeof(fb), "%.3f", toCtrl.GetPrimaryFrequency());
+									tc->Freq = fb;
+								}
+							}
+							tc->plugin = GetPlugIn();
+							_beginthread(CDataHandler::PostTrackChange, 0, (void*)tc); // Async
+						}
+					}
+				}
+			}
+			catch (std::exception & ex) {
+				CLogger::DebugLog(this, string("An exception occurred. ") + ex.what());
+			}
+
 			// Update exit time
 			int exitMinutes = fpData.GetSectorExitMinutes();
 			if (exitMinutes != -1) {

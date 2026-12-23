@@ -38,6 +38,7 @@ string CDataHandler::GetFlightsBulk = DEFAULT_SERVER + "/GetFlightsData?callsign
 string CDataHandler::PostSingleAircraft = DEFAULT_SERVER + "/PostFlightData?code=";
 string CDataHandler::FlightDataUpdate = DEFAULT_SERVER + "/UpdateFlightData?code=";
 string CDataHandler::CpdlcHandoffUrl = DEFAULT_SERVER + "/CpdlcHandoff?code=";
+string CDataHandler::TrackChangeUrl = DEFAULT_SERVER + "/TrackChange?code=";
 string CDataHandler::CommandsUrl = DEFAULT_SERVER + "/PluginCommands?code=";
 string CDataHandler::CommandDoneUrl = DEFAULT_SERVER + "/PluginCommandDone?code=";
 std::mutex CDataHandler::remoteLock;
@@ -68,6 +69,10 @@ bool CDataHandler::RclFreqClick = true;
 int CDataHandler::RclFreqX = 25;
 int CDataHandler::RclFreqY = 67;
 bool CDataHandler::Highlight = true;
+int CDataHandler::NatTrackR = 130;
+int CDataHandler::NatTrackG = 150;
+int CDataHandler::NatTrackB = 170;
+int CDataHandler::NatTrackAlpha = 115; // about 45 % opaque
 
 string CDataHandler::UrlEncode(const string& value) {
 	static const char* hex = "0123456789ABCDEF";
@@ -116,6 +121,13 @@ void CDataHandler::LoadSettings() {
 		else if (k == "routeseconds") { try { RouteSeconds = max(0, min(600, stoi(v))); } catch (...) { RouteSeconds = 10; } }
 		else if (k == "settingsstamp") { try { SettingsStamp = stoll(v); } catch (...) { SettingsStamp = 0; } }
 		else if (k == "highlight") Highlight = (v != "0");
+		else if (k == "nattrackcolor" || k == "nattrackcolour") {
+			if (v.size() == 6 && v.find_first_not_of("0123456789abcdefABCDEF") == string::npos) {
+				unsigned long c = strtoul(v.c_str(), nullptr, 16);
+				NatTrackR = (int)((c >> 16) & 255); NatTrackG = (int)((c >> 8) & 255); NatTrackB = (int)(c & 255);
+			}
+		}
+		else if (k == "nattrackopacity") { try { NatTrackAlpha = max(5, min(100, stoi(v))) * 255 / 100; } catch (...) { /* keep the default */ } }
 		else if (k == "remotelog") CLogger::RemoteMode = (v == "0" ? 0 : (v == "2" ? 2 : 1));
 	}
 	while (!server.empty() && server.back() == '/') server.pop_back();
@@ -130,6 +142,7 @@ void CDataHandler::LoadSettings() {
 	PostSingleAircraft = server + "/PostFlightData?code=" + UrlEncode(key);
 	FlightDataUpdate = server + "/UpdateFlightData?code=" + UrlEncode(key);
 	CpdlcHandoffUrl = server + "/CpdlcHandoff?code=" + UrlEncode(key);
+	TrackChangeUrl = server + "/TrackChange?code=" + UrlEncode(key);
 	CommandsUrl = server + "/PluginCommands?code=" + UrlEncode(key);
 	SettingsUrl = server + "/PluginSettings?code=" + UrlEncode(key);
 	ScratchUrl = server + "/PluginScratch?code=" + UrlEncode(key);
@@ -1203,6 +1216,32 @@ void CDataHandler::PostCpdlcHandoff(void* args) {
 	}
 	catch (exception & e) {
 		CLogger::Log(CLogType::EXC, "CPDLC handoff failed for " + data->Callsign + ": " + string(e.what()), "CDataHandler::PostCpdlcHandoff");
+	}
+	delete data;
+}
+
+void CDataHandler::PostTrackChange(void* args) {
+	CUtils::CNetworkAsyncData* data = (CUtils::CNetworkAsyncData*) args;
+	try {
+		string reqUrl = TrackChangeUrl;
+		reqUrl += "&callsign=" + UrlEncode(data->Callsign);
+		reqUrl += "&trackedBy=" + UrlEncode(data->TrackedBy);
+		reqUrl += "&trackedById=" + UrlEncode(data->TrackedById);
+		reqUrl += "&handoffTo=" + UrlEncode(data->Target);
+		reqUrl += "&freq=" + UrlEncode(data->Freq);
+		reqUrl += string("&mine=") + (data->Mine ? "1" : "0");
+		reqUrl += "&by=" + UrlEncode(ControllerCallsign);
+
+		LPCSTR lpcURL = reqUrl.c_str();
+		DeleteUrlCacheEntry(lpcURL);
+		CComPtr<IStream> pStream;
+		HRESULT hr = URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL);
+		if (FAILED(hr)) {
+			CLogger::Log(CLogType::ERR, "Could not report the tag change for " + data->Callsign + " to the server.", "CDataHandler::PostTrackChange");
+		}
+	}
+	catch (exception & e) {
+		CLogger::Log(CLogType::EXC, "Tag change report failed for " + data->Callsign + ": " + string(e.what()), "CDataHandler::PostTrackChange");
 	}
 	delete data;
 }

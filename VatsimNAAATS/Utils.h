@@ -162,6 +162,9 @@ class CUtils { // TODO: refactor into namespace
 			CNetworkFlightPlan* FP = nullptr;
 			string Target; // CPDLC handoff: controller callsign being handed to
 			string Freq;   // CPDLC handoff: their frequency, e.g. 127.500
+			string TrackedBy;   // tag change report: who EuroScope shows tracking the aircraft
+			string TrackedById; // ... and their position id
+			bool Mine = false;  // ... and whether that is me
 		};
 
 		// Radio-telephony name for a callsign, e.g. BAW227 -> "Speedbird" (empty if unknown).

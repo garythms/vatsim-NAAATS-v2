@@ -132,6 +132,8 @@ class CDataHandler
 	static clock_t RemoteLastPoll;
 	static clock_t RemoteLastResult;   // when the plugin last finished a command from the FDD: polling is quicker for a few seconds after, so a batch of reminders runs without gaps
 	static void PostCpdlcHandoff(void* args); // tell the server a handoff was started (it messages the pilot if on CPDLC)
+	static void PostTrackChange(void* args); // tell the server the tag changed hands, or a handoff started or ended, in EuroScope itself
+	static int NatTrackR, NatTrackG, NatTrackB, NatTrackAlpha; // how the NAT track lines are drawn: nattrackcolor=RRGGBB and nattrackopacity=5..100 in vnaaats.cfg
 	
 	private:
 		// Methods
@@ -152,6 +154,7 @@ class CDataHandler
 		static string FlightDataUpdate;
 		static string PostSingleAircraft;
 		static string CpdlcHandoffUrl;
+		static string TrackChangeUrl;
 		static string CommandsUrl;
 		static string CommandDoneUrl;
 		static std::mutex remoteLock;

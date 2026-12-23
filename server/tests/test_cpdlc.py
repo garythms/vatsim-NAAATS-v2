@@ -627,6 +627,34 @@ class HttpTests(unittest.TestCase):
         self.assertIn("cpdlcRelease", self.call("/GetSingleFlightData?callsign=BAW123")[1][0])
         self.assertTrue(any("CONTACT" in t["text"] or "UNICOM" in t["text"] for t in self.call("/cpdlc/templates")[1]))
 
+    def test_handoff_started_in_euroscope_sends_the_contact_message_once(self):
+        key = "k" * 20
+        base = "/TrackChange?code=" + key + "&callsign=BAW123&trackedBy=CZQO_CTR&mine=1&by=CZQO_CTR&handoffTo=EISN_CTR&freq=127.500"
+        self.assertEqual(self.call("/TrackChange?code=wrong&callsign=BAW123")[0], 401)
+        code, body, _ = self.call(base)
+        self.assertEqual((code, body["ok"], body["sent"]), (200, True, True))
+        texts = [m["text"] for m in self.call("/cpdlc/messages?callsign=BAW123", None, self.ck)[1]]
+        self.assertTrue(any("CONTACT SHANNON" in t for t in texts))
+        self.assertEqual(self.call("/GetSingleFlightData?callsign=BAW123")[1][0]["handoffTo"], "EISN_CTR")     # the display stops prompting
+        self.assertFalse(self.call(base)[1]["sent"])                                                          # reported again: not sent twice
+        self.assertEqual(self.call("/GetSingleFlightData?callsign=BAW123")[1][0]["trackedBy"], "CZQO_CTR")
+        self.call("/TrackChange?code=" + key + "&callsign=BAW123&trackedBy=CZQO_CTR&mine=1&handoffTo=")        # refused or withdrawn
+        self.assertEqual(self.call("/GetSingleFlightData?callsign=BAW123")[1][0]["handoffTo"], "")
+
+    def test_released_in_euroscope_clears_the_tag_and_the_handoff_wait(self):
+        key = "k" * 20
+        self.call("/TrackChange?code=" + key + "&callsign=BAW123&trackedBy=CZQO_CTR&mine=1&handoffTo=EGGX_CTR")
+        self.call("/TrackChange?code=" + key + "&callsign=BAW123&trackedBy=&mine=0")
+        rec = self.call("/GetSingleFlightData?callsign=BAW123")[1][0]
+        self.assertEqual((rec["trackedBy"], rec["handoffTo"]), ("", ""))
+        self.assertEqual(self.call("/TrackChange?code=" + key + "&callsign=NOPE9&trackedBy=")[1]["ok"], True)   # unknown flight: harmless
+        self.assertEqual(self.call("/TrackChange?code=" + key + "&trackedBy=")[0], 400)
+
+    def test_someone_elses_handoff_is_not_sent_by_this_plugin(self):
+        key = "k" * 20
+        body = self.call("/TrackChange?code=" + key + "&callsign=BAW123&trackedBy=EGGX_CTR&mine=0&handoffTo=CZQO_CTR")[1]
+        self.assertFalse(body["sent"])
+
     def test_concorde_position_reports(self):
         ck = self.ck
         self.assertEqual(self.call("/EditPosReport", {"callsign": "CONC1", "fix": "52/50", "act": "1203"})[0], 401)
