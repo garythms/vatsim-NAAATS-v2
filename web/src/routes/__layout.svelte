@@ -23,6 +23,21 @@
     setTimeout(() => { try { sessionStorage.removeItem("vnaaats.staleReload"); } catch (e) { /* ignore */ } }, 15000);
   });
 
+  // Cloudflare Web Analytics: cookieless visit counts for the public pages only. It is never loaded in
+  // FDD for Windows, on the FDD itself, or on the sign-in, key, admin and instructor pages.
+  onMount(() => {
+    try {
+      const path = location.pathname;
+      if (inApp() || /^\/(fdd|admin|instructor|access|get-key|temp-key|trainee-key|tablet)(\/|$)/.test(path)) return;
+      const s = document.createElement("script");
+      s.type = "module";
+      s.defer = true;
+      s.src = "https://static.cloudflareinsights.com/beacon.min.js";
+      s.setAttribute("data-cf-beacon", '{"token": "617ee56d3a204acdbdaab9fd155fdef2"}');
+      document.head.appendChild(s);
+    } catch (e) { /* analytics must never break the page */ }
+  });
+
   // Server version (from /health) so bug reports can quote both numbers
   let serverVersion: string = "";
   onMount(async () => {
