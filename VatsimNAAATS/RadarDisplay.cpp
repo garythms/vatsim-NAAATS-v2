@@ -505,6 +505,116 @@ static void TypeThread(void* arg) {
 	delete job;
 }
 
+// ---- Contact Me burst (burst=1 in vnaaats.cfg, the default) ----
+// A whole batch of Contact Me messages is typed in one run: EuroScope is brought to the front once, the controller's clipboard is saved once, and for each aircraft
+// the command line is emptied, ".msg CALLSIGN text" is pasted and Enter pressed, with only a short pause between aircraft. The window in front is checked before every step,
+// so if the controller clicks away the run stops at once and the rest are reported as not sent. A command the FDD cancels (Stop) is skipped.
+struct CBurstJob { vector<std::pair<int, string>> Items; string ChatMsg; };   // (command id, callsign)
+
+static bool PutClipboardText(const string& text) {
+	bool ok = false;
+	for (int attempt = 0; attempt < 5 && !ok; attempt++) {
+		if (OpenClipboard(NULL)) {
+			int wn = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, NULL, 0);
+			HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (size_t)wn * sizeof(wchar_t));
+			if (g) {
+				wchar_t* d = (wchar_t*)GlobalLock(g);
+				if (d) { MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, d, wn); GlobalUnlock(g); EmptyClipboard(); ok = SetClipboardData(CF_UNICODETEXT, g) != NULL; }
+				if (!ok) GlobalFree(g);
+			}
+			CloseClipboard();
+		}
+		if (!ok) Sleep(30);
+	}
+	return ok;
+}
+
+static bool GetClipboardTextUtf8(string& out) {
+	bool had = false;
+	if (OpenClipboard(NULL)) {
+		HANDLE h = GetClipboardData(CF_UNICODETEXT);
+		if (h) {
+			const wchar_t* w = (const wchar_t*)GlobalLock(h);
+			if (w) {
+				int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+				if (n > 1) { out.assign(n - 1, 0); WideCharToMultiByte(CP_UTF8, 0, w, -1, &out[0], n, NULL, NULL); }
+				had = true;
+				GlobalUnlock(h);
+			}
+		}
+		CloseClipboard();
+	}
+	return had;
+}
+
+static void BurstThread(void* arg) {
+	CBurstJob* job = (CBurstJob*)arg;
+	size_t done = 0;
+	string failWhy;
+	try {
+		HWND es = NULL;
+		EnumWindows(FindEsWindow, (LPARAM)&es);
+		if (!es) failWhy = "EuroScope's window was not found";
+		else if (!BringEsToFront(es)) failWhy = "Windows would not let the plugin bring EuroScope to the front - click on EuroScope and try again";
+		CLogger::Log(CLogType::NORM, "Contact Me burst: " + to_string(job->Items.size()) + " aircraft" + (failWhy.empty() ? "" : " (not started: " + failWhy + ")"), "BurstThread");
+		if (failWhy.empty()) {
+			auto esInFront = [&]() -> bool {
+				HWND f = GetForegroundWindow();
+				DWORD p2 = 0;
+				if (f) GetWindowThreadProcessId(f, &p2);
+				return p2 == GetCurrentProcessId();
+			};
+			const string interrupted = "interrupted - you switched away from EuroScope, so this Contact Me was NOT sent";
+			vector<INPUT> in;
+			auto send = [&]() { if (!in.empty()) SendInput((UINT)in.size(), in.data(), sizeof(INPUT)); in.clear(); };
+			auto key = [&](WORD vk) { INPUT d = {}; d.type = INPUT_KEYBOARD; d.ki.wVk = vk; in.push_back(d); INPUT u = d; u.ki.dwFlags = KEYEVENTF_KEYUP; in.push_back(u); };
+			string saved; const bool hadText = GetClipboardTextUtf8(saved);
+			bool ownClip = false; DWORD ourSeq = 0;
+			const int gap = CDataHandler::BurstGapMs;
+			for (; done < job->Items.size(); done++) {
+				const int id = job->Items[done].first;
+				const string& cs = job->Items[done].second;
+				if (CDataHandler::IsCancelled(id)) continue;                  // Stop was pressed: not typed, and the server has already marked it cancelled
+				if (!esInFront()) { failWhy = interrupted; break; }
+				key(VK_END);                                                    // empty the command line
+				for (int n = 0; n < 160; n++) key(VK_BACK);
+				send();
+				Sleep(50);
+				if (!esInFront()) { failWhy = interrupted; break; }
+				if (!PutClipboardText(".msg " + cs + " " + job->ChatMsg)) { failWhy = "Windows would not let the plugin use the clipboard"; break; }
+				ownClip = true; ourSeq = GetClipboardSequenceNumber();
+				{
+					INPUT c = {}; c.type = INPUT_KEYBOARD; c.ki.wVk = VK_CONTROL; in.push_back(c);
+					INPUT v = {}; v.type = INPUT_KEYBOARD; v.ki.wVk = 'V'; in.push_back(v);
+					INPUT vu = v; vu.ki.dwFlags = KEYEVENTF_KEYUP; in.push_back(vu);
+					INPUT cu = c; cu.ki.dwFlags = KEYEVENTF_KEYUP; in.push_back(cu);
+					send();
+				}
+				Sleep(150);                                                     // EuroScope takes the paste before the clipboard changes again
+				if (!esInFront()) { failWhy = interrupted; break; }
+				key(VK_RETURN); send();
+				CDataHandler::ReportRemoteResult(id, true, "Contact Me chat message sent to " + cs + " (EuroScope gives no confirmation)");
+				Sleep(gap);
+			}
+			if (ownClip) {
+				Sleep(300);
+				if (GetClipboardSequenceNumber() == ourSeq) {                  // the controller has not copied anything else meanwhile
+					if (hadText) PutClipboardText(saved);
+					else if (OpenClipboard(NULL)) { EmptyClipboard(); CloseClipboard(); }
+				}
+			}
+		}
+	}
+	catch (...) { failWhy = "plugin error while typing"; }
+	for (size_t i = done; i < job->Items.size(); i++) {
+		if (CDataHandler::IsCancelled(job->Items[i].first)) continue;
+		CDataHandler::ReportRemoteResult(job->Items[i].first, false, failWhy.empty() ? string("Contact Me not sent") : failWhy);
+	}
+	if (!failWhy.empty()) CLogger::Log(CLogType::WARN, "Contact Me burst stopped: " + failWhy, "BurstThread");
+	InterlockedExchange(&TypingBusy, 0);
+	delete job;
+}
+
 // Routes drawn with a right click on a tag (CRoutesHelper::ActiveRoutes) and when each one is to be erased (routeseconds in vnaaats.cfg)
 static std::map<string, clock_t> g_routeExpiry;
 
@@ -679,11 +789,33 @@ void CRadarDisplay::RunRemoteCommands()
 		if (c.Type == "selcal" || c.Type == "contactme" || c.Type == "natmsg" || c.Type == "closemsg") typeBacklog.push_back(c);
 		else now.push_back(c);
 	}
+	for (size_t i = typeBacklog.size(); i-- > 0;) if (CDataHandler::IsCancelled(typeBacklog[i].Id)) typeBacklog.erase(typeBacklog.begin() + i);   // Stop in the FDD: collected but not typed yet
 	const double typeGap = (!typeBacklog.empty() && (typeBacklog.front().Type == "contactme" || typeBacklog.front().Type == "selcal")) ? 0.3 : 0.6;     // Contact Me goes out in big batches and SELCAL is one line the controller is waiting for, so their gap is shortest
 	if (!typeBacklog.empty() && TypingBusy == 0 && (lastTyped == 0 || (double)(clock() - lastTyped) / (double)CLOCKS_PER_SEC >= typeGap)) {
-		now.push_back(typeBacklog.front());
-		typeBacklog.erase(typeBacklog.begin());
-		lastTyped = clock();
+		if (CDataHandler::Burst && CDataHandler::ChatContact && CDataHandler::AutoType && typeBacklog.front().Type == "contactme") {
+			// every Contact Me waiting at the front of the line goes out in one run (BurstThread)
+			char fb[16] = "131.900";
+			CController me = plugin->ControllerMyself();
+			if (me.IsValid() && me.GetPrimaryFrequency() > 100.0) snprintf(fb, sizeof(fb), "%.3f", me.GetPrimaryFrequency());
+			string who = (me.IsValid() && me.GetCallsign() && me.GetCallsign()[0]) ? string(me.GetCallsign()) : string("me");
+			CBurstJob* bj = new CBurstJob();
+			bj->ChatMsg = string("*THIS IS AN AUTOMATED MESSAGE* - Please contact ") + who + " on " + fb + " ** CALLSIGN ONLY **";
+			size_t used = 0;
+			while (used < typeBacklog.size() && typeBacklog[used].Type == "contactme") {
+				const CDataHandler::CRemoteCommand& c = typeBacklog[used++];
+				if (c.Callsign.empty() || c.Callsign.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") != string::npos || !(c.Text == ".contactme" || c.Text.rfind(".contactme ", 0) == 0)) { CDataHandler::ReportRemoteResult(c.Id, false, "refused: not an allowed command"); continue; }
+				bj->Items.push_back(std::make_pair(c.Id, c.Callsign));
+			}
+			typeBacklog.erase(typeBacklog.begin(), typeBacklog.begin() + used);
+			if (bj->Items.empty()) delete bj;
+			else { InterlockedExchange(&TypingBusy, 1); _beginthread(BurstThread, 0, (void*)bj); }
+			lastTyped = clock();
+		}
+		else {
+			now.push_back(typeBacklog.front());
+			typeBacklog.erase(typeBacklog.begin());
+			lastTyped = clock();
+		}
 	}
 	cmds = now;
 	for (auto& cmd : cmds) {
@@ -809,6 +941,7 @@ void CRadarDisplay::RunRemoteCommands()
 				CDataHandler::ReportRemoteResult(cmd.Id, true, "Handoff to " + cmd.Target + " started");
 			}
 			else if (cmd.Type == "selcal" || cmd.Type == "contactme" || cmd.Type == "natmsg" || cmd.Type == "closemsg") {
+				if (CDataHandler::IsCancelled(cmd.Id)) continue;
 				if (!CDataHandler::AutoType) { CDataHandler::ReportRemoteResult(cmd.Id, false, "auto-typing is off (turn on Auto-type into EuroScope in Settings) - use Copy and paste instead"); continue; }
 				if (!(cmd.Text.rfind(".selcal ", 0) == 0 || cmd.Text == ".contactme" || cmd.Text.rfind(".contactme ", 0) == 0 || cmd.Text.rfind(".msg ", 0) == 0 || (cmd.Type == "closemsg" && cmd.Text.rfind("ALL STATIONS - THIS POSITION IS NOW CLOSING", 0) == 0))) { CDataHandler::ReportRemoteResult(cmd.Id, false, "refused: not an allowed command"); continue; }
 				// .selcal and .contactme act on the selected aircraft (they take no callsign), so select it first

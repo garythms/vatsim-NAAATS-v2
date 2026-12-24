@@ -2,6 +2,7 @@
 #include "DataHandler.h"
 #include "RoutesHelper.h"
 #include <iostream>
+#include <set>
 #include <fstream>
 #include <json.hpp>
 #include <WinInet.h>
@@ -59,6 +60,19 @@ volatile long CDataHandler::SettingsMessagePending = 0;
 bool CDataHandler::HomeFocus = false;
 bool CDataHandler::HomeContact = true;
 bool CDataHandler::ChatContact = true;
+bool CDataHandler::Burst = true;
+int CDataHandler::BurstGapMs = 250;
+static std::mutex g_cancelLock;
+static std::set<int> g_cancelledIds;
+void CDataHandler::CancelCommand(int id) {
+	std::lock_guard<std::mutex> lk(g_cancelLock);
+	if (g_cancelledIds.size() > 2000) g_cancelledIds.clear();      // only recent ones matter
+	g_cancelledIds.insert(id);
+}
+bool CDataHandler::IsCancelled(int id) {
+	std::lock_guard<std::mutex> lk(g_cancelLock);
+	return g_cancelledIds.count(id) > 0;
+}
 int CDataHandler::ContactKey = 36;
 bool CDataHandler::PasteMessage = true;
 bool CDataHandler::AutoClick = true;
@@ -108,6 +122,8 @@ void CDataHandler::LoadSettings() {
 		else if (k == "homefocus") HomeFocus = (v == "1");
 		else if (k == "homecontact") HomeContact = (v == "1");
 		else if (k == "chatcontact") ChatContact = (v == "1");
+		else if (k == "burst") Burst = (v != "0");
+		else if (k == "burstgap") { try { BurstGapMs = max(100, min(1500, stoi(v))); } catch (...) { /* keep the default */ } }
 		else if (k == "contactkey") { int n = atoi(v.c_str()); if (n >= 1 && n <= 254) ContactKey = n; }
 		else if (k == "contactbutton") ContactButton = (v == "middle" ? 1 : (v == "right" ? 2 : 0));
 		else if (k == "rclfreqclick") {
@@ -1111,6 +1127,7 @@ void CDataHandler::PollRemoteCommands(void* args) {
 					CRemoteCommand rc;
 					rc.Id = item.value("id", 0);
 					rc.Type = item.value("type", "");
+					if (rc.Type == "cancel") { if (rc.Id > 0) CancelCommand(rc.Id); continue; }   // Stop in the FDD: do not type that command (the server has already marked it failed)
 					rc.Callsign = item.value("callsign", "");
 					if (item.contains("args") && item["args"].is_object()) {
 						auto& a = item["args"];

@@ -83,6 +83,10 @@ class CDataHandler
 	static int ContactButton; // contactbutton=left|middle|right: the mouse button the plugin clicks the aircraft with (match your EuroScope ASEL button)
 	static bool HomeFocus; // homefocus=1: press Home before typing (old behaviour; EuroScope puts .contactme in an empty command line, and Home on a detailed tag sends Contact Me). Default off
 	static int ContactKey; // contactkey=<Windows key code>: the key EuroScope uses for Contact Me on a detailed tag. 36 (Home) unless the controller changed it in EuroScope
+	static bool Burst; // burst=1 (default): Contact Me messages to a whole batch go out in one fast run (EuroScope is controlled for a few seconds); burst=0 sends them one at a time
+	static int BurstGapMs; // burstgap=NNN: pause after each message of a burst, in milliseconds (default 250, 100..1500)
+	static void CancelCommand(int id); // the FDD cancelled this command (Stop): it must not be typed if it has not been yet
+	static bool IsCancelled(int id);
 	static bool ChatContact; // chatcontact=1 (default): Contact Me by selecting the aircraft, typing .chat CALLSIGN and then the message in the same command line
 	static bool HomeContact; // homecontact=1: Contact Me by hovering the callsign and pressing Home (EuroScope runs .contactme on the detailed tag) instead of typing and clicking. Default on
 	static bool PasteMessage; // pastemessage=1: long .msg lines are pasted with Ctrl+V instead of typed. Default on

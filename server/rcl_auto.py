@@ -60,10 +60,11 @@ VOICE_HOLD_SECONDS = 6          # while the sender's TrackAudio says someone is 
 VOICE_QUIET_SECONDS = 2         # and nothing is queued until the frequency has been quiet this long
 MAX_PAUSE_MINUTES = 240
 EST_RCL_SECONDS = 3             # rough time EuroScope needs for one RCL reminder (typed, then a rest): only used for the estimate on the start-up box
-EST_CONTACT_SECONDS = 2         # and for one Contact Me
+EST_CONTACT_SECONDS = 0.5       # and for one Contact Me (they go out together in one quick burst)
 PACE_SECONDS = 2                # a reminder is typed no sooner than this after the one before it finished: EuroScope gets a rest between messages instead of a typed burst
 STALL_SECONDS = 60            # released flights with nothing in flight and no progress for this long: the batch is abandoned
 BY = "AUTO"
+CONTACT_BY = "Auto contact me"
 
 
 def entry_minutes_from_now(route_etas, now_utc_minute):
@@ -163,6 +164,7 @@ class RclAuto:
         self.scan_voice = set()    # the ones in scan_due that get the "under 30 minutes: contact the station for a voice clearance" message instead of the RCL reminder
         self.next_scan = 0.0       # the next scan happens from this time
         self.preview = 0           # flights that the next scan would send, kept up to date in the last WARN_SECONDS before it
+        self.preview_seconds = 0.0 # about how long EuroScope will be busy typing them
         self.voice = []            # [{"callsign", "minutes"}]: under MIN_LEAD_MINUTES from oceanic entry with no request
         self.batch = {"total": 0, "done": 0, "failed": []}
         self.activity = 0.0        # last time a batch started, a reminder was queued, or the plugin reported back
@@ -224,9 +226,15 @@ class RclAuto:
 
     # --- settings
     def set_enabled(self, on):
+        was = self.enabled
         self.enabled = bool(on)
         if not on:
             self.stop()
+        elif not was:
+            with self.lock:                                           # switched on: the usual "starting in 10 seconds" pop-up first (Postpone or Start now), not an instant burst
+                self.next_scan = max(self.next_scan, self.now() + WARN_SECONDS)
+                self.preview = 0
+            self.wake.set()
         with self.store.lock:
             self.store.db.execute("INSERT OR REPLACE INTO rcl_setting VALUES (1, ?)", (1 if on else 0,))
             self.store.db.commit()
@@ -242,7 +250,13 @@ class RclAuto:
                 self.queue.done(cid, False, "cancelled")
             except Exception:
                 log.exception("could not cancel RCL command %s", cid)
-        log.info("Auto RCL: sending stopped (%d in flight cancelled)", len(cids))
+        # Contact Me and message commands this feature queued that are still waiting, or that the plugin has collected and not typed yet
+        gone = self.queue.cancel(types=("contactme", "natmsg"), by_in=(CONTACT_BY, BY))
+        with self.lock:
+            for cs, typ in gone:
+                if typ == "contactme":
+                    self.contacted.discard(cs)                        # never sent: the next round may call it
+        log.info("Auto RCL: sending stopped (%d in flight and %d queued messages cancelled)", len(cids), len(gone))
 
     def first_round_done(self):
         """True when the first batch of this session (the RCL reminders and voice messages) has been typed, or there is nothing to wait for
@@ -355,6 +369,14 @@ class RclAuto:
         self.wake.set()
         log.info("Auto RCL: start-up box answered %s", "yes" if go else "postponed")
 
+    def contact_waiting(self, sender):
+        """How many Contact Me messages from this feature are still to be typed for this sender."""
+        try:
+            with self.queue.lock:
+                return sum(1 for c in self.queue.items.values() if c["type"] == "contactme" and c["by"] == CONTACT_BY and c["target"] == (sender or "").upper() and c["state"] in ("pending", "delivered"))
+        except Exception:
+            return 0
+
     def contact_busy(self, sender):
         """True while Contact Me messages for this sender are still waiting to be typed: the RCL reminders follow them."""
         try:
@@ -369,7 +391,7 @@ class RclAuto:
             return []
         calls = [c for c in self.contact.aircraft(sender) if c not in self.contacted]
         for cs in calls:
-            self.queue.add(sender.upper(), "contactme", cs, {"text": ".contactme"}, by="Auto contact me"[:60])
+            self.queue.add(sender.upper(), "contactme", cs, {"text": ".contactme"}, by=CONTACT_BY[:60])
             self.contacted.add(cs)
         if calls:
             log.info("Auto contact me: %d aircraft sent Contact Me via %s", len(calls), sender)
@@ -462,6 +484,8 @@ class RclAuto:
             n = len(self.inflight)
             batch = dict(self.batch)
             sending = len({c for c in self.scan_due if not self.waiting_retry(c)} | set(self.inflight))
+        contact_left = self.contact_waiting(self.sender() or "")
+        sending += contact_left
         wait = 0
         if self.sender_since is not None:
             wait = max(0, int(self.sender_since + START_DELAY_SECONDS - self.now()))
@@ -471,7 +495,7 @@ class RclAuto:
             lists = self.startup_lists
             if self.confirm_first and self.startup == "waiting" and lists and (lists["rcl"] or lists["contact"]):
                 su = {"ask": True, "rcl": list(lists["rcl"]), "contact": list(lists["contact"]), "previews": self.previews(list(lists["rcl"])[:40], sender),
-                      "seconds": len(lists["rcl"]) * EST_RCL_SECONDS + len(lists["contact"]) * EST_CONTACT_SECONDS}
+                      "seconds": int(round(len(lists["rcl"]) * EST_RCL_SECONDS + len(lists["contact"]) * EST_CONTACT_SECONDS))}
         pu = self.paused_until
         paused = bool(pu) and self.now() < pu
         return {"startup": su or {"ask": False}, "paused": paused, "pausedSeconds": (max(0, int(pu - self.now())) if paused and pu != float("inf") else None),
@@ -479,7 +503,8 @@ class RclAuto:
                 "on": self.enabled, "sender": sender, "inflight": n, "error": self.last_error, "startsInSeconds": wait,
                 "sending": sending, "batch": batch, "nextCheckSeconds": max(0, int(self.next_scan - self.now())) if self.enabled and sender else None,
                 "startingInSeconds": (max(0, int(self.next_scan - self.now())) if (self.enabled and sender and self.preview > 0 and self.next_scan - self.now() <= WARN_SECONDS and not sending) else None),
-                "startingCount": self.preview, "voice": list(self.voice), "history": self.history()}
+                "startingCount": self.preview, "startingSeconds": int(round(self.preview_seconds)), "contactLeft": contact_left,
+                "voice": list(self.voice), "history": self.history()}
 
     # --- the decision
     def already_sent(self, cs):
@@ -684,7 +709,9 @@ class RclAuto:
         acked = self.acked()
         if t < self.next_scan and self.next_scan - t <= WARN_SECONDS + TICK_SECONDS:
             a, b = collect()
-            self.preview = len(a) + len(b) + (len([c for c in self.contact.aircraft(sender) if c not in self.contacted]) if self.contact else 0)                           # the sender's "starting in 10 seconds" pop-up shows only when there is something to send
+            nc = len([c for c in self.contact.aircraft(sender) if c not in self.contacted]) if self.contact else 0
+            self.preview = len(a) + len(b) + nc                           # the sender's "starting in 10 seconds" pop-up shows only when there is something to send
+            self.preview_seconds = (len(a) + len(b)) * EST_RCL_SECONDS + nc * EST_CONTACT_SECONDS
         elif t < self.next_scan:
             self.preview = 0
         if t >= self.next_scan:                                     # the 10-minute check: collect everything that is due now
