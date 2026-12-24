@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.19.1 - 2026-12-24
+- Wording fix in the What's new pop-up and the changelog. Display update only.
+
 ## 2.19.0 - 2026-12-24
 - Auto RCL: reminders start 60 minutes before oceanic entry and are fully automatic. A 10-second pop-up counts down before each round, with Postpone and Start now. Switching Auto RCL on gives the same countdown instead of sending at once. Stop now also cancels Contact Me messages that are queued or already collected by EuroScope, so nothing carries on after you press it. The start-up box and countdown say how long EuroScope will be controlled and that you must not click out of it.
 - Auto RCL: no reminder for a flight that has already asked for its clearance by CPDLC; NAT_FSS counts as Gander/Shanwick Radio; flights that have exited are handled; a failed reminder is counted once, after the retries are used up; a chime plays before typing starts; typing waits while TrackAudio shows someone talking.
