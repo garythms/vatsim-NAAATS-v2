@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.19.1 - 2026-12-24
+- Wording fix in the What's new pop-up and the changelog. Display update only.
+
 ## 2.19.0 - 2026-12-24
 - Auto RCL: reminders start 60 minutes before oceanic entry and are fully automatic. A 10-second pop-up counts down before each round, with Postpone and Start now. Switching Auto RCL on gives the same countdown instead of sending at once. Stop now also cancels Contact Me messages that are queued or already collected by EuroScope, so nothing carries on after you press it. The start-up box and countdown say how long EuroScope will be controlled and that you must not click out of it.
 - Auto RCL: no reminder for a flight that has already asked for its clearance by CPDLC; NAT_FSS counts as Gander/Shanwick Radio; flights that have exited are handled; a failed reminder is counted once, after the retries are used up; a chime plays before typing starts; typing waits while TrackAudio shows someone talking.
@@ -11,7 +14,6 @@ Version shown in the header (`src/config.json`). Bump it whenever the display ch
 - NO RCL box: now explains itself. Acknowledge tells the other controllers "I have this one", stops the flashing NO RCL button for everybody and records your name in the history. It sends nothing, and flights that get a clearance or enter oceanic airspace drop off by themselves.
 - New keys: F2 jumps to the search box with its text selected (typing replaces it), F3 opens the strip of the aircraft that is talking now or talked last on TrackAudio.
 - Last RX list of the aircraft that talked (needs TrackAudio for Oceanic) with call-back flags; the SELCAL alert; hidden-flight count; Auto RCL progress bar and message preview; filters drop-down (tracking, direction, route).
-- Layout chooser when the display opens: Traditional or the new layout (preview only for now).
 - Display modes: Realistic (default), Dark, Modern and Colour-blind safe.
 - Handoffs: no more prompts to hand off an aircraft whose tag has already been released or handed on. A new "30W: auto / by hand" button in the handoff panel; when you do the 30W handoff by hand in EuroScope the CPDLC transfer and the contact message follow without further input. A handoff started in EuroScope itself now also sends the CPDLC contact message. Gander, Moncton, Montreal and New York: the contact message waits until the receiving controller accepts the handoff. Shannon's 14W landfall points and GISTI count as domestic; handoffs happen at the oceanic exit point.
 - Plugin: NAT track lines on the radar are drawn in a muted, translucent colour (about 45 % opaque) so traffic is easier to see. `nattrackcolor=RRGGBB` and `nattrackopacity=5..100` in vnaaats.cfg set your own.
