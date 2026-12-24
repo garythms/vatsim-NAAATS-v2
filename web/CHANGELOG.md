@@ -2,6 +2,29 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## Unreleased
+- Auto RCL: reminders start 60 minutes before oceanic entry and are fully automatic. A 10-second pop-up counts down before each round, with Postpone and Start now. Switching Auto RCL on gives the same countdown instead of sending at once. Stop now also cancels Contact Me messages that are queued or already collected by EuroScope, so nothing carries on after you press it. The start-up box and countdown say how long EuroScope will be controlled and that you must not click out of it.
+- Auto RCL: no reminder for a flight that has already asked for its clearance by CPDLC; NAT_FSS counts as Gander/Shanwick Radio; flights that have exited are handled; a failed reminder is counted once, after the retries are used up; a chime plays before typing starts; typing waits while TrackAudio shows someone talking.
+- Auto contact me: every 10 minutes, before Auto RCL, for aircraft inside the real Gander/Shanwick outline; you can tick the aircraft and see distances. The first round has its own box. The message now goes out as one private message (.msg) to each aircraft.
+- Plugin: Contact Me messages go out as one fast run (a burst) instead of one at a time. EuroScope is controlled for a few seconds; the FDD says how many, and the run stops at once if you click out of EuroScope. `burst=0` in vnaaats.cfg turns it off, `burstgap=NNN` changes the pause between aircraft.
+- Plugin: faster typing for Contact Me, Auto RCL and SELCAL (shorter waits; `.selcal` is sent together with the tones).
+- NO RCL box: now explains itself. Acknowledge tells the other controllers "I have this one", stops the flashing NO RCL button for everybody and records your name in the history. It sends nothing, and flights that get a clearance or enter oceanic airspace drop off by themselves.
+- New keys: F2 jumps to the search box with its text selected (typing replaces it), F3 opens the strip of the aircraft that is talking now or talked last on TrackAudio.
+- Last RX list of the aircraft that talked (needs TrackAudio for Oceanic) with call-back flags; the SELCAL alert; hidden-flight count; Auto RCL progress bar and message preview; filters drop-down (tracking, direction, route).
+- Layout chooser when the display opens: Traditional or the new layout (preview only for now).
+- Display modes: Realistic (default), Dark, Modern and Colour-blind safe.
+- Handoffs: no more prompts to hand off an aircraft whose tag has already been released or handed on. A new "30W: auto / by hand" button in the handoff panel; when you do the 30W handoff by hand in EuroScope the CPDLC transfer and the contact message follow without further input. A handoff started in EuroScope itself now also sends the CPDLC contact message. Gander, Moncton, Montreal and New York: the contact message waits until the receiving controller accepts the handoff. Shannon's 14W landfall points and GISTI count as domestic; handoffs happen at the oceanic exit point.
+- Plugin: NAT track lines on the radar are drawn in a muted, translucent colour (about 45 % opaque) so traffic is easier to see. `nattrackcolor=RRGGBB` and `nattrackopacity=5..100` in vnaaats.cfg set your own.
+- Plugin: routes and overlay tracks are drawn along the great circle; an empty route no longer causes an error.
+- Plugin: the route you edit on the FDD replaces only the oceanic part of the EuroScope route (departure, airways and arrival stay).
+- Plugin: Decorr and Correl buttons in the flight plan window.
+- Plugin: crash catcher (error code, address, module, call stack and the last step written to the log); EuroScope's memory, handles, graphics objects and threads are logged every 5 minutes; a process-handle leak and some drawing-state leaks are fixed.
+- CPDLC: stand-by message, send message, request history, quiet ROGERs for automated messages, yellow level request, highlight button, route text; longitudinal minima 14/17 NM.
+- Relief: choose which aircraft to hand over, so one side of the sector can be opened. Closing a position with no relief sends the EuroScope frequency message first, then the CPDLC messages.
+- Route box suggests the nearest fix for a misspelling and accepts a Tango route name such as T290; a warning appears before adding a strip whose filed route does not enter Gander or Shanwick.
+- The app and the server look after the plugin: FDD for Windows is the only way to install it and replaces every copy; the server updates itself every 5 minutes from the newest release; start-up hours come from the Gander hours page.
+- The manual, the training videos (now on YouTube) and the Google page titles and sitemap are updated.
+
 ## 2.18.9 - 2026-12-06
 - Required updates: FDD for Windows now shows "Update required. You cannot use vNAAATS on this version. Update now?" and cannot be used until the latest FDD for Windows, the latest plugin, the latest sector pack and TrackAudio for Oceanic are installed (everyone must use TrackAudio for Oceanic; Audio for VATSIM alone is no longer enough). The plugin asks the same question and switches itself off until updated, because the server now requires the latest released plugin by default (VNAAATS_MIN_PLUGIN=latest; set a version or `none` to relax it). A check that cannot be made (offline, an old copy of the app) does not block.
 - Plugin: the aircraft that are due for their server data are now requested together in one web request (up to 40, every 1.5 s) instead of one request and one thread per aircraft. Needs the new server; with an older server the plugin falls back to the old one-by-one requests and tries the bulk request again every 5 minutes. The server has a new `/GetFlightsData` endpoint.

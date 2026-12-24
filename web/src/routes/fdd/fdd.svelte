@@ -29,6 +29,7 @@
   import HandoffPanel from "./handoff_panel.svelte";
   import ConflictAlarm from "./conflict_alarm.svelte";
   import ModernView from "./modern_view.svelte";
+  import { openTalker } from "../../typescript/fdd/talker";
   import { layout, chooseLayout, layoutOffered, NEW_LAYOUT_NAME } from "../../typescript/fdd/layout";
 
   const { session } = sess;
@@ -264,6 +265,22 @@
     await addStrip();
     if (addCs === "") search = "";
   }
+  // Function keys (this window must have focus): F2 jumps to the search box with its text selected, so typing replaces it; F3 opens the strip of the aircraft that is talking, or talked last (TrackAudio)
+  let searchEl: HTMLInputElement | null = null;
+  let talkMsgTimer: ReturnType<typeof setTimeout> | null = null;
+  function shortcutKey(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return;
+    if (e.key === "F2") {
+      e.preventDefault();
+      if (searchEl) { searchEl.focus(); searchEl.select(); }
+    } else if (e.key === "F3") {
+      e.preventDefault();                                                  // the browser's own "find next" must not open
+      const m = openTalker();
+      addMsg = m;
+      if (talkMsgTimer) clearTimeout(talkMsgTimer);
+      if (m) talkMsgTimer = setTimeout(() => { if (addMsg === m) addMsg = ""; }, 5000);
+    }
+  }
   function searchKey(e: KeyboardEvent): void {
     if (e.key === "Enter" && groups.length > 0 && groups[0].rows.length > 0) dataHandler.setAsel(groups[0].rows[0].Callsign);
     else if (e.key === "Enter" && sess.canEdit($session)) searchAdd();
@@ -369,6 +386,7 @@
 </script>
 
 <!-- The main flight data panel with flight strips -->
+<svelte:window on:keydown={shortcutKey} />
 <div class="flex flex-col w-full border-b-2 border-r-2 border-blue-10">
   <div class="flex flex-row flex-wrap gap-y-2 justify-around items-center w-full min-h-[3.5rem] border-blue-10 border-b-2 text-white py-3 font-regular font-light">
     <!-- The scale classes make this group its own layer, and the rows below come later on the page, so they would draw over the open Filters panel. While it is open the group is lifted above them. -->
@@ -540,8 +558,8 @@
     <div class="flex-1"></div>
     <span class="opacity-80" title={hiddenWhy}><b>{shownCount}</b> shown{#if hiddenCount > 0} &middot; <b>{hiddenCount}</b> hidden{/if}</span>
     {#if addMsg}<span class="text-yellow-300">{addMsg}</span>{/if}
-    <input class="px-2 py-0.5 w-64 text-black uppercase" placeholder={sess.canEdit($session) ? "Search or add: callsign / fix" : "Search callsign / fix"} bind:value={search} on:keydown={searchKey}
-      title="Type to search the list. If the flight is not on the list, press Enter or Add to add a flight that is on VATSIM by its callsign." />
+    <input class="px-2 py-0.5 w-64 text-black uppercase" placeholder={sess.canEdit($session) ? "Search or add: callsign / fix (F2)" : "Search callsign / fix (F2)"} bind:value={search} bind:this={searchEl} on:keydown={searchKey}
+      title="F2 jumps here and selects what is in the box, so typing replaces it. Type to search the list. If the flight is not on the list, press Enter or Add to add a flight that is on VATSIM by its callsign." />
     {#if sess.canEdit($session)}
       <button class="px-2 py-0.5 bg-blue-3 border border-blue-6" title="Add this callsign if it is on VATSIM but not on the list" on:click={searchAdd}>Add</button>
     {/if}

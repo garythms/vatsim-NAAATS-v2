@@ -1,0 +1,28 @@
+name: Release check
+# Stops a release that would not reach the controllers (plugin version not in pluginversion.txt, changelog not dated) and asks for a changelog line on every change.
+on:
+  pull_request:
+    branches: [master, server-and-squawk]
+  push:
+    branches: [server-and-squawk]
+permissions:
+  contents: read
+jobs:
+  release:
+    name: Release files agree
+    if: github.base_ref == 'server-and-squawk' || github.ref == 'refs/heads/server-and-squawk'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/check_release.py --release
+  changelog:
+    name: Changelog updated
+    if: github.base_ref == 'master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 scripts/check_release.py --base origin/${{ github.base_ref }}
