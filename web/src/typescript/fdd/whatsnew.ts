@@ -16,7 +16,7 @@ export const NOTES: Note[] = [
       { title: "Keys", text: "F2 jumps to the search box with its text selected. F3 opens the strip of the aircraft that is talking now, or talked last, on TrackAudio." },
       { title: "NAT tracks", text: "NAT track lines on the radar are softer and see-through, so traffic is easier to see." },
       { title: "NO RCL box", text: "The NO RCL box now explains what Acknowledge does." },
-      { title: "Also new", text: "Last RX list with call-back flags, a layout chooser (the new layout is a preview), display modes, relief for part of a sector, CPDLC stand-by and history, route box suggestions. Full list: Changelog." },
+      { title: "Also new", text: "Last RX list with call-back flags, display modes, relief for part of a sector, CPDLC stand-by and history, route box suggestions. Full list: Changelog." },
     ],
   },
   {
