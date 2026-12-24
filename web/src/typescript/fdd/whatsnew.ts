@@ -8,6 +8,18 @@ export type Note = { id: string; date: string; items: { title: string; text: str
 
 export const NOTES: Note[] = [
   {
+    id: "2.19.0",
+    date: "24 December 2026",
+    items: [
+      { title: "Auto RCL and Contact Me", text: "Auto RCL now starts with a 10-second countdown, and Stop cancels every message still waiting, Contact Mes included. Contact Mes go out in one fast run: EuroScope is controlled for a few seconds, so do not click out of it while it runs. Update the plugin (FDD for Windows, Update now) for the faster run." },
+      { title: "Handoffs", text: "No more prompts to hand off an aircraft whose tag has already been released or handed on. A new \"30W: auto / by hand\" button lets you do the 30W handoff yourself in EuroScope while the CPDLC transfer and the contact message still follow." },
+      { title: "Keys", text: "F2 jumps to the search box with its text selected. F3 opens the strip of the aircraft that is talking now, or talked last, on TrackAudio." },
+      { title: "NAT tracks", text: "NAT track lines on the radar are softer and see-through, so traffic is easier to see." },
+      { title: "NO RCL box", text: "The NO RCL box now explains what Acknowledge does." },
+      { title: "Also new", text: "Last RX list with call-back flags, a layout chooser (the new layout is a preview), display modes, relief for part of a sector, CPDLC stand-by and history, route box suggestions. Full list: Changelog." },
+    ],
+  },
+  {
     id: "2.17.0",
     date: "3 December 2026",
     items: [

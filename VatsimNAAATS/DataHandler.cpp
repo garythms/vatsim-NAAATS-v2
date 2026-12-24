@@ -2,6 +2,7 @@
 #include "DataHandler.h"
 #include "RoutesHelper.h"
 #include <iostream>
+#include <set>
 #include <fstream>
 #include <json.hpp>
 #include <WinInet.h>
@@ -38,6 +39,7 @@ string CDataHandler::GetFlightsBulk = DEFAULT_SERVER + "/GetFlightsData?callsign
 string CDataHandler::PostSingleAircraft = DEFAULT_SERVER + "/PostFlightData?code=";
 string CDataHandler::FlightDataUpdate = DEFAULT_SERVER + "/UpdateFlightData?code=";
 string CDataHandler::CpdlcHandoffUrl = DEFAULT_SERVER + "/CpdlcHandoff?code=";
+string CDataHandler::TrackChangeUrl = DEFAULT_SERVER + "/TrackChange?code=";
 string CDataHandler::CommandsUrl = DEFAULT_SERVER + "/PluginCommands?code=";
 string CDataHandler::CommandDoneUrl = DEFAULT_SERVER + "/PluginCommandDone?code=";
 std::mutex CDataHandler::remoteLock;
@@ -58,6 +60,19 @@ volatile long CDataHandler::SettingsMessagePending = 0;
 bool CDataHandler::HomeFocus = false;
 bool CDataHandler::HomeContact = true;
 bool CDataHandler::ChatContact = true;
+bool CDataHandler::Burst = true;
+int CDataHandler::BurstGapMs = 250;
+static std::mutex g_cancelLock;
+static std::set<int> g_cancelledIds;
+void CDataHandler::CancelCommand(int id) {
+	std::lock_guard<std::mutex> lk(g_cancelLock);
+	if (g_cancelledIds.size() > 2000) g_cancelledIds.clear();      // only recent ones matter
+	g_cancelledIds.insert(id);
+}
+bool CDataHandler::IsCancelled(int id) {
+	std::lock_guard<std::mutex> lk(g_cancelLock);
+	return g_cancelledIds.count(id) > 0;
+}
 int CDataHandler::ContactKey = 36;
 bool CDataHandler::PasteMessage = true;
 bool CDataHandler::AutoClick = true;
@@ -68,6 +83,10 @@ bool CDataHandler::RclFreqClick = true;
 int CDataHandler::RclFreqX = 25;
 int CDataHandler::RclFreqY = 67;
 bool CDataHandler::Highlight = true;
+int CDataHandler::NatTrackR = 130;
+int CDataHandler::NatTrackG = 150;
+int CDataHandler::NatTrackB = 170;
+int CDataHandler::NatTrackAlpha = 115; // about 45 % opaque
 
 string CDataHandler::UrlEncode(const string& value) {
 	static const char* hex = "0123456789ABCDEF";
@@ -103,6 +122,8 @@ void CDataHandler::LoadSettings() {
 		else if (k == "homefocus") HomeFocus = (v == "1");
 		else if (k == "homecontact") HomeContact = (v == "1");
 		else if (k == "chatcontact") ChatContact = (v == "1");
+		else if (k == "burst") Burst = (v != "0");
+		else if (k == "burstgap") { try { BurstGapMs = max(100, min(1500, stoi(v))); } catch (...) { /* keep the default */ } }
 		else if (k == "contactkey") { int n = atoi(v.c_str()); if (n >= 1 && n <= 254) ContactKey = n; }
 		else if (k == "contactbutton") ContactButton = (v == "middle" ? 1 : (v == "right" ? 2 : 0));
 		else if (k == "rclfreqclick") {
@@ -116,6 +137,13 @@ void CDataHandler::LoadSettings() {
 		else if (k == "routeseconds") { try { RouteSeconds = max(0, min(600, stoi(v))); } catch (...) { RouteSeconds = 10; } }
 		else if (k == "settingsstamp") { try { SettingsStamp = stoll(v); } catch (...) { SettingsStamp = 0; } }
 		else if (k == "highlight") Highlight = (v != "0");
+		else if (k == "nattrackcolor" || k == "nattrackcolour") {
+			if (v.size() == 6 && v.find_first_not_of("0123456789abcdefABCDEF") == string::npos) {
+				unsigned long c = strtoul(v.c_str(), nullptr, 16);
+				NatTrackR = (int)((c >> 16) & 255); NatTrackG = (int)((c >> 8) & 255); NatTrackB = (int)(c & 255);
+			}
+		}
+		else if (k == "nattrackopacity") { try { NatTrackAlpha = max(5, min(100, stoi(v))) * 255 / 100; } catch (...) { /* keep the default */ } }
 		else if (k == "remotelog") CLogger::RemoteMode = (v == "0" ? 0 : (v == "2" ? 2 : 1));
 	}
 	while (!server.empty() && server.back() == '/') server.pop_back();
@@ -130,6 +158,7 @@ void CDataHandler::LoadSettings() {
 	PostSingleAircraft = server + "/PostFlightData?code=" + UrlEncode(key);
 	FlightDataUpdate = server + "/UpdateFlightData?code=" + UrlEncode(key);
 	CpdlcHandoffUrl = server + "/CpdlcHandoff?code=" + UrlEncode(key);
+	TrackChangeUrl = server + "/TrackChange?code=" + UrlEncode(key);
 	CommandsUrl = server + "/PluginCommands?code=" + UrlEncode(key);
 	SettingsUrl = server + "/PluginSettings?code=" + UrlEncode(key);
 	ScratchUrl = server + "/PluginScratch?code=" + UrlEncode(key);
@@ -1098,6 +1127,7 @@ void CDataHandler::PollRemoteCommands(void* args) {
 					CRemoteCommand rc;
 					rc.Id = item.value("id", 0);
 					rc.Type = item.value("type", "");
+					if (rc.Type == "cancel") { if (rc.Id > 0) CancelCommand(rc.Id); continue; }   // Stop in the FDD: do not type that command (the server has already marked it failed)
 					rc.Callsign = item.value("callsign", "");
 					if (item.contains("args") && item["args"].is_object()) {
 						auto& a = item["args"];
@@ -1203,6 +1233,32 @@ void CDataHandler::PostCpdlcHandoff(void* args) {
 	}
 	catch (exception & e) {
 		CLogger::Log(CLogType::EXC, "CPDLC handoff failed for " + data->Callsign + ": " + string(e.what()), "CDataHandler::PostCpdlcHandoff");
+	}
+	delete data;
+}
+
+void CDataHandler::PostTrackChange(void* args) {
+	CUtils::CNetworkAsyncData* data = (CUtils::CNetworkAsyncData*) args;
+	try {
+		string reqUrl = TrackChangeUrl;
+		reqUrl += "&callsign=" + UrlEncode(data->Callsign);
+		reqUrl += "&trackedBy=" + UrlEncode(data->TrackedBy);
+		reqUrl += "&trackedById=" + UrlEncode(data->TrackedById);
+		reqUrl += "&handoffTo=" + UrlEncode(data->Target);
+		reqUrl += "&freq=" + UrlEncode(data->Freq);
+		reqUrl += string("&mine=") + (data->Mine ? "1" : "0");
+		reqUrl += "&by=" + UrlEncode(ControllerCallsign);
+
+		LPCSTR lpcURL = reqUrl.c_str();
+		DeleteUrlCacheEntry(lpcURL);
+		CComPtr<IStream> pStream;
+		HRESULT hr = URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL);
+		if (FAILED(hr)) {
+			CLogger::Log(CLogType::ERR, "Could not report the tag change for " + data->Callsign + " to the server.", "CDataHandler::PostTrackChange");
+		}
+	}
+	catch (exception & e) {
+		CLogger::Log(CLogType::EXC, "Tag change report failed for " + data->Callsign + ": " + string(e.what()), "CDataHandler::PostTrackChange");
 	}
 	delete data;
 }

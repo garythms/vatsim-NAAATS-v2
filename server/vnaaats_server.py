@@ -95,7 +95,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.18.0"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.19.0"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -416,6 +416,10 @@ def estimate_etas(route, pilot, fixes, now=None):
 
 
 OCEANIC_PREFIXES = tuple(x.strip().upper() for x in os.environ.get("VNAAATS_OCEANIC_PREFIXES", "CZQO,CZQX,EGGX,NAT,BIRD,KZWY,LPPO,ENOB").split(",") if x.strip())
+
+
+# A handoff started in EuroScope itself (not from vNAAATS) also sends the pilot the CPDLC "contact" message. Set to off to go back to vNAAATS-started handoffs only.
+NATIVE_HANDOFF_CPDLC = os.environ.get("VNAAATS_NATIVE_HANDOFF_CPDLC", "on").lower() != "off"
 
 
 def nt_stops_reminder(rec, natrak):
@@ -842,6 +846,20 @@ class FlightStore:
             rec = json.loads(row[0])
             if rec.get("scratch", "") != text:
                 rec["scratch"] = text
+                self.db.execute("UPDATE flights SET data=? WHERE callsign=?", (json.dumps(rec), cs))
+                self.db.commit()
+        return True
+
+    def set_tracking(self, callsign, tracked_by, tracked_by_id):
+        """Who EuroScope shows tracking the aircraft, reported by the plugin when it changes (released, accepted, taken). Returns True if the flight is known."""
+        cs = callsign.strip().upper()
+        with self.lock:
+            row = self.db.execute("SELECT data FROM flights WHERE callsign=?", (cs,)).fetchone()
+            if not row:
+                return False
+            rec = json.loads(row[0])
+            if rec.get("trackedBy", "") != tracked_by or rec.get("trackedById", "") != tracked_by_id:
+                rec["trackedBy"], rec["trackedById"] = tracked_by, tracked_by_id
                 self.db.execute("UPDATE flights SET data=? WHERE callsign=?", (json.dumps(rec), cs))
                 self.db.commit()
         return True
@@ -2048,6 +2066,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
     logs = logs if logs is not None else adminlog_mod.LogHub()
     queue = queue if queue is not None else commands_mod.CommandQueue()
     auth = auth or Auth({})
+    pending_ho = handoff_mod.PendingHandoffs()          # handoffs started and not answered yet (the display stops prompting for them)
 
     def with_cpdlc(rec):
         """Add "cpdlc": true/false (connected to our CPDLC station) to a flight record."""
@@ -2078,6 +2097,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
         rec["voiceModeSet"] = mine is not None                                                          # a controller changed it
         rec["distNm"] = route_distance_nm(rec.get("route", ""), network.position(rec.get("callsign", "")) if network else None, cache.fixes)
         rec["handoffHeld"] = cpdlc.held_for(rec.get("callsign", "")) if cpdlc else None        # CPDLC contact message waiting for the receiving controller to accept the handoff
+        rec["handoffTo"] = pending_ho.target(rec.get("callsign", ""))                          # handed to this controller, not accepted yet: no more handoff prompts
         rec["handoff"] = None                                                # the next boundary, how far, and who is online to take it
         try:
             hp = network.position(rec.get("callsign", "")) if network else None
@@ -3412,6 +3432,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                                 st.disconnect(c["callsign"], by=c["by"])
                         except (ValueError, RuntimeError):
                             pass
+                    if c and ok and c["type"] == "transfer":
+                        pending_ho.note(c["callsign"], c["args"]["target"])
                     if c and ok and c["type"] == "transfer" and cpdlc:        # handoff started: tell the pilot (if on CPDLC)
                         try:
                             cpdlc.handoff(c["callsign"], c["args"]["target"], c["args"].get("freq", ""), by=c["by"])
@@ -3436,6 +3458,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     bad = key_problem(q.get("code", ""))
                     if bad:
                         return self._send(401, {"error": "bad key", "reason": bad})
+                    pending_ho.note(q.get("callsign", ""), q.get("target", ""))
                     if not cpdlc:
                         return self._send(200, {"ok": False, "error": "CPDLC is off"})
                     try:
@@ -3445,6 +3468,33 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     except RuntimeError as e:
                         return self._send(502, {"ok": False, "error": str(e)})
                     return self._send(200, {"ok": True, "text": msg["text"]})
+                if p == "/TrackChange":                        # called by the plugin when the tag changes hands, or a handoff starts or ends, in EuroScope
+                    bad = key_problem(q.get("code", ""))
+                    if bad:
+                        return self._send(401, {"error": "bad key", "reason": bad})
+                    cs = q.get("callsign", "").strip().upper()
+                    if not cs:
+                        return self._send(400, {"error": "callsign needed"})
+                    by_cs, by_id = q.get("trackedBy", "").strip(), q.get("trackedById", "").strip()
+                    target = q.get("handoffTo", "").strip().upper()
+                    mine = q.get("mine") == "1"                 # the reporting plugin's controller is the one tracking it (only they know about a handoff they started)
+                    store.set_tracking(cs, by_cs, by_id)
+                    waiting = pending_ho.target(cs)
+                    sent = False
+                    if waiting and (not by_cs or by_cs.upper() == waiting):
+                        pending_ho.clear(cs)                    # released, or the controller it was offered to has accepted it
+                    elif mine and not target:
+                        pending_ho.clear(cs)                    # refused or withdrawn: the prompt may come back if it is still needed
+                    elif mine and target and pending_ho.claim(cs, target) and NATIVE_HANDOFF_CPDLC and cpdlc:
+                        try:
+                            cpdlc.handoff(cs, target, q.get("freq", ""), by=q.get("by", ""))
+                            sent = True
+                            log.info("Handoff of %s to %s started in EuroScope: the pilot was sent the CPDLC contact message", cs, target)
+                        except ValueError:
+                            pass                                # not on CPDLC: nothing to send
+                        except RuntimeError as e:
+                            log.warning("CPDLC contact message for %s (handoff to %s started in EuroScope) could not be sent: %s", cs, target, e)
+                    return self._send(200, {"ok": True, "sent": sent})
                 if p == "/cpdlc/status":
                     if not cpdlc:
                         return self._send(200, {"enabled": False, "connected": [], "unread": {}})

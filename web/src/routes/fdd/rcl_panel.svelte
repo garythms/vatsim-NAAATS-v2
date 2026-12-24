@@ -87,7 +87,10 @@
           </li>
         {/each}
       </ul>
-      <div class="px-3 py-1 text-xs opacity-80">No RCL has been processed for these aircraft. Ask domestic to get the pilot's attention, or if domestic is not online send Contact Me from the aircraft menu, then Acknowledge.</div>
+      <div class="px-3 py-1 text-xs opacity-80">
+        <b>What is this?</b> These aircraft are less than 30 minutes from oceanic entry and have not asked for a clearance, so it is too late for the automatic reminder: get the pilot's attention yourself (ask domestic, or send Contact Me from the aircraft menu).
+        <b>Acknowledge</b> only tells everyone else "I have this one": it stops the flashing NO RCL button for all controllers and puts your name in the history. It sends nothing to the pilot. A flight that asks for and gets its clearance, or enters the oceanic area, drops off by itself.
+      </div>
       {#if msg}<div class="px-3 pb-2 text-yellow-300">{msg}</div>{/if}
     </div>
   {/if}
@@ -107,7 +110,7 @@
             <div class="opacity-70 mt-0.5">Hover a callsign to read the message it will get.</div>
           </div>
         {/if}
-        <div class="mt-1">Contact Me goes first, then the RCL reminders. This will tie up the FDD and your EuroScope for about {Math.max(5, Math.round(($rclAuto.startup.seconds ?? 0) / 5) * 5)} seconds{($rclAuto.startup.seconds ?? 0) >= 90 ? " (about " + Math.round(($rclAuto.startup.seconds ?? 0) / 60) + " minutes)" : ""} (an estimate). EuroScope comes to the front while it types, so please do not change windows. Pilots may start checking in while it is still sending, so wait 2 to 5 minutes (until it has finished sending) before checking on them or dealing with any of them. There is an initial sign-on delay while the Contact Me messages go out.</div>
+        <div class="mt-1">Contact Me goes first, then the RCL reminders. <b>EuroScope will be controlled for up to about {Math.max(5, Math.round(($rclAuto.startup.seconds ?? 0) / 5) * 5)} seconds{($rclAuto.startup.seconds ?? 0) >= 90 ? " (about " + Math.round(($rclAuto.startup.seconds ?? 0) / 60) + " minutes)" : ""}</b> (an estimate). It comes to the front while it types: <b>do not click out of it, under any circumstances</b>, until it has finished. Pilots may start checking in while it is still sending, so wait 2 to 5 minutes (until it has finished sending) before checking on them or dealing with any of them. There is an initial sign-on delay while the Contact Me messages go out.</div>
         <div class="font-bold mt-2">Ready to proceed?</div>
         <div class="mt-2 flex flex-row gap-2">
           <button class="px-3 py-1 font-bold bg-blue-10 text-black" disabled={busy} on:click={() => startup(true)}>Yes, send now</button>
@@ -123,7 +126,7 @@
       <div class="px-3 py-1 bg-yellow-600 text-black font-bold">Auto RCL</div>
       <div class="p-3 text-sm">
         <div class="text-base font-bold text-yellow-300">Auto RCL will start sending messages in {left} second{left === 1 ? "" : "s"}</div>
-        <div class="mt-1">{$rclAuto.startingCount ?? 0} reminder{($rclAuto.startingCount ?? 0) === 1 ? "" : "s"} will be typed from your EuroScope. It comes to the front for a moment, so please do not change windows.</div>
+        <div class="mt-1">{$rclAuto.startingCount ?? 0} message{($rclAuto.startingCount ?? 0) === 1 ? "" : "s"} will be sent from your EuroScope. <b>EuroScope will be controlled for up to about {Math.max(5, Math.round(($rclAuto.startingSeconds ?? 0) / 5) * 5)} seconds: do not click out of it, under any circumstances</b>, until it has finished.</div>
         <button class="mt-2 px-3 py-1 font-bold bg-blue-10 text-black" disabled={busy} on:click={postpone}>Postpone for 5 minutes</button>
         <button class="mt-2 ml-2 px-3 py-1 border border-blue-6" disabled={busy} on:click={() => control("run")}>Start now</button>
         {#if msg}<div class="mt-2 text-yellow-300">{msg}</div>{/if}
@@ -140,9 +143,13 @@
       </div>
       <div class="p-3 text-sm">
         {#if sending && amSender}
-          <div class="font-bold text-base text-yellow-300">Sending reminder {Math.min(b.done + b.failed.length + 1, b.total)} of {b.total}...{#if b.total - b.done - b.failed.length > 0} about {Math.max(1, (b.total - b.done - b.failed.length) * 4)} seconds left{/if}</div>
-          <div class="mt-1 h-2 w-full bg-blue-4" role="progressbar" aria-valuemin="0" aria-valuemax={b.total} aria-valuenow={b.done + b.failed.length}><div class="h-2 bg-yellow-300" style="width: {b.total ? Math.round(((b.done + b.failed.length) / b.total) * 100) : 0}%"></div></div>
-          <div class="mt-1">EuroScope comes to the front for a moment and types each message. Please <b>do not change windows</b> until they have all been sent.</div>
+          {#if b.total > 0}
+            <div class="font-bold text-base text-yellow-300">Sending reminder {Math.min(b.done + b.failed.length + 1, b.total)} of {b.total}...{#if b.total - b.done - b.failed.length > 0} about {Math.max(1, (b.total - b.done - b.failed.length) * 4)} seconds left{/if}</div>
+            <div class="mt-1 h-2 w-full bg-blue-4" role="progressbar" aria-valuemin="0" aria-valuemax={b.total} aria-valuenow={b.done + b.failed.length}><div class="h-2 bg-yellow-300" style="width: {b.total ? Math.round(((b.done + b.failed.length) / b.total) * 100) : 0}%"></div></div>
+          {:else}
+            <div class="font-bold text-base text-yellow-300">Sending Contact Me: {$rclAuto.contactLeft ?? 0} left...</div>
+          {/if}
+          <div class="mt-1">EuroScope is being controlled by vNAAATS. <b>Do not click out of it</b> until every message has been sent.</div>
           <button class="mt-2 px-3 py-1 border border-yellow-300" disabled={busy} on:click={stop}>Stop sending</button>
         {:else}
           <div class="flex flex-wrap items-center gap-3">
