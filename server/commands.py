@@ -240,6 +240,7 @@ class CommandQueue:
         self.lock = threading.Lock()
         self.items = {}          # id -> dict
         self.next_id = 1
+        self.cancelled = {}      # position callsign -> ids of commands the plugin already collected that must not be typed after all (handed out once)
 
     def _clean(self):
         t = self.now()
@@ -256,11 +257,29 @@ class CommandQueue:
                                "by": by, "state": "pending", "msg": "", "ts": self.now()}
             return cid
 
+    def cancel(self, types=None, by_in=None, target=None):
+        """Cancel commands that have not finished (Stop on Auto RCL). A command nobody has collected is simply dropped; one the plugin already has is
+        also listed for its plugin (as a "cancel" command, once) so it stops typing it. Returns [(callsign, type)] of what was cancelled."""
+        out = []
+        with self.lock:
+            for c in self.items.values():
+                if c["state"] not in ("pending", "delivered"):
+                    continue
+                if (types and c["type"] not in types) or (by_in and c["by"] not in by_in) or (target and c["target"] != target.upper()):
+                    continue
+                if c["state"] == "delivered":
+                    self.cancelled.setdefault(c["target"], []).append(c["id"])
+                c["state"], c["msg"] = "failed", "cancelled"
+                out.append((c["callsign"], c["type"]))
+        return out
+
     def pending_for(self, me):
         """Commands addressed to this controller callsign; they are marked delivered so they are handed out once."""
         out = []
         with self.lock:
             self._clean()
+            for cid in self.cancelled.pop((me or "").upper(), []):
+                out.append({"id": cid, "type": "cancel", "callsign": "", "args": {}, "by": ""})
             for c in self.items.values():
                 if c["state"] == "pending" and c["target"] == (me or "").upper():
                     c["state"] = "delivered"

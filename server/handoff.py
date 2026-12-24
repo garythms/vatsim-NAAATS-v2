@@ -6,6 +6,8 @@ A flight that crosses 30W between the two oceanic areas is handed to the other o
 import json
 import math
 import os
+import threading
+import time
 
 def _load_codes():
     """callsign -> EuroScope short code (the position id in the sector file's [POSITIONS], e.g. CZQM_CTR -> QM). Made from the .ese."""
@@ -142,3 +144,47 @@ def hint(points, pos, controllers):
                "code": code(online[0]) if online else "", "unicom": not online,
                "online": [{"callsign": c["callsign"], "code": code(c), "frequency": c.get("frequency", "")} for c in online[:6]]})
     return nh
+
+
+class PendingHandoffs:
+    """Handoffs that have been started in EuroScope and not answered yet, so the display stops prompting for them and the pilot is told once.
+
+    note(): any handoff started from vNAAATS (flight plan window or FDD). claim(): a handoff the plugin saw started in EuroScope itself: True when
+    the pilot should now be sent the CPDLC "contact" message, False when the same handoff was already sent a moment ago (so never twice)."""
+    HOLD_SECONDS = 600        # a handoff nobody answers is forgotten (and the prompt can come back) after this
+    DEDUPE_SECONDS = 60       # the same handoff reported twice inside this is one handoff
+
+    def __init__(self, now=time.time):
+        self.now = now
+        self.lock = threading.Lock()
+        self.items = {}           # callsign -> {"target": ..., "at": ...}
+
+    def _live(self, cs):
+        h = self.items.get(cs)
+        if h and self.now() - h["at"] > self.HOLD_SECONDS:
+            del self.items[cs]
+            return None
+        return h
+
+    def note(self, callsign, target):
+        with self.lock:
+            self.items[(callsign or "").strip().upper()] = {"target": (target or "").strip().upper(), "at": self.now()}
+
+    def claim(self, callsign, target):
+        cs, target = (callsign or "").strip().upper(), (target or "").strip().upper()
+        with self.lock:
+            h = self._live(cs)
+            if h and h["target"] == target and self.now() - h["at"] <= self.DEDUPE_SECONDS:
+                return False
+            self.items[cs] = {"target": target, "at": self.now()}
+            return True
+
+    def clear(self, callsign):
+        with self.lock:
+            self.items.pop((callsign or "").strip().upper(), None)
+
+    def target(self, callsign):
+        """Who the aircraft was handed to (waiting for them to accept), or ""."""
+        with self.lock:
+            h = self._live((callsign or "").strip().upper())
+            return h["target"] if h else ""

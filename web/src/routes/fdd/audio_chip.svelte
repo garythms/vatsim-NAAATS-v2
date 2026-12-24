@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { showFlightPlan } from "../../typescript/fdd/selectac";
   import { fly } from "svelte/transition";
   import { ms } from "../../typescript/fdd/motion";
   import { onMount, onDestroy } from "svelte";
   import * as t from "../../typescript/fdd/trackaudio";
   import * as dataHandler from "../../typescript/fdd/data";
   import { popOut } from "../../typescript/fdd/popout";
-  import { highlightAircraft } from "../../typescript/fdd/esselect";
+  import { openStripOf } from "../../typescript/fdd/talker";
   import { callbacks, callbackNumber, toggleCallback, clearCallbacks } from "../../typescript/fdd/callback";
   const { ta, highlightOn, scrollOn } = t;
 
@@ -29,9 +28,7 @@
   function select(who: string): void {
     if (!who || who === "You") return;
     // on the list: select it, outline its strip and scroll the list to it
-    const onList = showFlightPlan(who);
-    if (onList) highlightAircraft(who);
-    notOnDisplay = onList ? "" : who + " is not on the flight list, so there is no strip to show.";
+    notOnDisplay = openStripOf(who);
     clearTimeout(notTimer);
     if (notOnDisplay) notTimer = setTimeout(() => (notOnDisplay = ""), 5000);
   }
@@ -42,7 +39,7 @@
 {#if !standalone}
 <div class="relative inline-block">
   <button class="tbtn border w-56 overflow-hidden whitespace-nowrap {rxPilot ? 'bg-green-700 border-green-300 font-bold' : $ta.tx ? 'bg-yellow-300 text-black border-yellow-300 font-bold' : $ta.link === 'up' ? 'bg-blue-3 border-blue-6' : 'bg-blue-3 border-blue-6 opacity-60'}"
-    title="Who spoke last on your frequencies (TrackAudio). Click for the list." on:click={() => (open = !open)}>
+    title="Who spoke last on your frequencies (TrackAudio). Click for the list. F3 opens the strip of whoever is talking, or talked last." on:click={() => (open = !open)}>
     <span class="inline-block shrink-0 w-2 h-2 rounded-full {$ta.link === 'up' ? 'bg-green-300' : 'bg-gray-400'}"></span><span class="truncate">{text}</span>
   </button>
   {#if open}

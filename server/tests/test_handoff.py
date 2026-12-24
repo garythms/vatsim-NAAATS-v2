@@ -85,5 +85,34 @@ class GanderFssTrial(unittest.TestCase):
         self.assertEqual(h.CODES.get("CZQO_FSS"), h.CODES.get("CZQO_CTR"))
 
 
+class PendingHandoffTests(unittest.TestCase):
+    def setUp(self):
+        self.t = [1000.0]
+        self.p = h.PendingHandoffs(now=lambda: self.t[0])
+
+    def test_claim_once_then_dedupe(self):
+        self.assertTrue(self.p.claim("baw1", "eggx_ctr"))
+        self.assertEqual(self.p.target("BAW1"), "EGGX_CTR")
+        self.assertFalse(self.p.claim("BAW1", "EGGX_CTR"))             # the same handoff reported again a moment later: one message only
+        self.t[0] += 61
+        self.assertTrue(self.p.claim("BAW1", "EGGX_CTR"))              # a new attempt after the dedupe window
+
+    def test_a_different_target_is_a_new_handoff(self):
+        self.assertTrue(self.p.claim("BAW1", "EGGX_CTR"))
+        self.assertTrue(self.p.claim("BAW1", "EISN_CTR"))
+
+    def test_note_then_claim_is_not_sent_twice(self):
+        self.p.note("BAW1", "EGGX_CTR")                                  # started from vNAAATS: the pilot was told already
+        self.assertFalse(self.p.claim("BAW1", "EGGX_CTR"))
+
+    def test_clear_and_expiry(self):
+        self.p.note("BAW1", "EGGX_CTR")
+        self.p.clear("BAW1")
+        self.assertEqual(self.p.target("BAW1"), "")
+        self.p.note("BAW1", "EGGX_CTR")
+        self.t[0] += h.PendingHandoffs.HOLD_SECONDS + 1
+        self.assertEqual(self.p.target("BAW1"), "")                     # nobody answered: prompts can come back
+
+
 if __name__ == "__main__":
     unittest.main()

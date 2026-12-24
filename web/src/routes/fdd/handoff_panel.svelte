@@ -10,7 +10,7 @@
   import * as h from "../../typescript/fdd/handoff";
 
   const { session } = sess;
-  const { handoffCards, handoffSoundOn, handoffAuto, autoLog } = h;
+  const { handoffCards, handoffSoundOn, handoffAuto, autoLog, handoff30Manual } = h;
   let timer: any = null;
   let picked: Record<string, string> = {};   // callsign -> chosen position
   let note: Record<string, string> = {};
@@ -70,6 +70,11 @@
   <select class="tbtn border border-blue-6 bg-blue-3 text-white" value={String($handoffAuto.nm)} title="Distance from the boundary at which the transfer is sent" on:change={(e) => h.setHandoffAuto(true, parseInt(e.currentTarget.value, 10))}>
     {#each [10, 20, 30, 40, 50] as n}<option value={String(n)}>{n} nm</option>{/each}
   </select>
+{/if}
+{#if $handoffAuto.on}
+  <button class="tbtn border {$handoff30Manual ? 'bg-blue-3 border-yellow-300 text-yellow-300' : 'bg-blue-3 border-blue-6'}"
+    title={"Gander / Shanwick boundary at 30W. Auto: Auto handoff sends the transfer. By hand: you hand it off in EuroScope and the pilot is sent the CPDLC contact message for you; the handoff reminder still comes."}
+    on:click={() => h.setHandoff30Manual(!$handoff30Manual)}>30W: {$handoff30Manual ? "by hand" : "auto"}</button>
 {/if}
 {#if $autoLog}<span class="text-xs text-yellow-300 max-w-xs truncate" title={$autoLog}>{$autoLog}</span>{/if}
 

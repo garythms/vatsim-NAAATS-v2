@@ -206,7 +206,9 @@ export type RclAuto = {
   voice?: { callsign: string; minutes: number | null }[];   // under 30 minutes from entry with no request: the warning, until a controller acknowledges it
   nextCheckSeconds?: number | null;       // until the next 10-minute check
   startingInSeconds?: number | null;      // set in the last 10 seconds before reminders start typing (only when something will be sent)
-  startingCount?: number;                 // how many reminders that batch holds
+  startingCount?: number;                 // how many messages that batch holds
+  startingSeconds?: number;               // about how long EuroScope will be busy typing them
+  contactLeft?: number;                   // Contact Me messages still to be typed
   sending: number;                        // collected and not yet typed
   batch: { total: number; done: number; failed: string[] };
   startup?: { ask: boolean; rcl?: string[]; contact?: string[]; seconds?: number; previews?: Record<string, string> };   // the first-round box: what will be sent and roughly how long it takes

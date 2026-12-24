@@ -240,7 +240,36 @@ class RclTests(Base):
         self.rcl.set_enabled(False)
         self.assertIsNone(self.rcl.tick())
         self.rcl.set_enabled(True)
+        self.assertIsNone(self.rcl.tick())                              # switching it on starts the usual "starting in 10 seconds" countdown, not an instant burst
+        self.assertEqual(self.rcl.status()["startingInSeconds"], r.WARN_SECONDS)
+        self.t[0] += r.WARN_SECONDS + 1
+        self.poll()
         self.assertEqual(self.rcl.tick(), "BAW1")
+
+    def test_stop_cancels_contact_me_that_is_queued_or_already_collected(self):
+        self.poll()
+        self.q.add("CZQO_CTR", "contactme", "AAL1", {"text": ".contactme"}, by=r.CONTACT_BY)
+        self.q.add("CZQO_CTR", "contactme", "AAL2", {"text": ".contactme"}, by=r.CONTACT_BY)
+        self.q.add("CZQO_CTR", "contactme", "UAL3", {"text": ".contactme"}, by="Gary Thomas")      # started by hand: Stop leaves it alone
+        self.rcl.contacted.update({"AAL1", "AAL2"})
+        got = self.q.pending_for("CZQO_CTR")                                                       # the plugin has collected all three
+        self.assertEqual(len(got), 3)
+        self.assertEqual(self.rcl.contact_waiting("CZQO_CTR"), 2)
+        self.assertEqual(self.rcl.status()["contactLeft"], 2)
+        self.rcl.stop()
+        self.assertEqual(self.rcl.contact_waiting("CZQO_CTR"), 0)
+        self.assertEqual(self.rcl.contacted, set())                                               # never typed: the next round may call them
+        notice = self.q.pending_for("CZQO_CTR")
+        self.assertEqual([(c["type"], c["id"]) for c in notice], [("cancel", got[0]["id"]), ("cancel", got[1]["id"])])   # the plugin is told to drop them
+        self.assertEqual(self.q.pending_for("CZQO_CTR"), [])                                       # once
+        self.assertEqual(self.q.status(got[2]["id"])["state"], "delivered")
+
+    def test_switch_off_also_cancels_contact_me(self):
+        self.poll()
+        cid = self.q.add("CZQO_CTR", "contactme", "AAL1", {"text": ".contactme"}, by=r.CONTACT_BY)
+        self.rcl.set_enabled(False)
+        self.assertEqual(self.q.status(cid)["state"], "failed")
+        self.assertEqual(self.q.pending_for("CZQO_CTR"), [])                                       # never collected: nothing to tell the plugin
 
     def test_inside_or_through_the_oca_is_never_due(self):
         self.assertTrue(self.rcl.due(self.rec))

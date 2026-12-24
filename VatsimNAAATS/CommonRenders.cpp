@@ -342,12 +342,13 @@ void CCommonRenders::RenderTracks(CDC* dc, Graphics* g, CRadarScreen* screen, CO
 	// Save context
 	int iDC = dc->SaveDC();
 
-	// Pen
-	Pen pen(TextWhite, 2);
+	// NAT tracks are drawn thin and see-through in a muted colour so the traffic stays easy to see (nattrackcolor / nattrackopacity in vnaaats.cfg)
+	Color trackColour((BYTE)CDataHandler::NatTrackAlpha, (BYTE)CDataHandler::NatTrackR, (BYTE)CDataHandler::NatTrackG, (BYTE)CDataHandler::NatTrackB);
+	Pen pen(trackColour, 1.5f);
 
 	// Font
 	FontSelector::SelectMonoFont(14, dc);
-	dc->SetTextColor(TextWhite.ToCOLORREF());
+	dc->SetTextColor(RGB(CDataHandler::NatTrackR, CDataHandler::NatTrackG, CDataHandler::NatTrackB));
 	dc->SetTextAlign(TA_CENTER);
 
 	// Anti-aliasing
