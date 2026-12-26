@@ -3,6 +3,7 @@
   import FDD from "./fdd.svelte";
   import FlightPlan from "./flight_plan.svelte";
   import Tracks from "./tracks.svelte";
+  import Neighbours from "./neighbours.svelte";
   import NatTrakData from "./nattrak_data.svelte";
   import LoginModal from "./login_modal.svelte";
   import AppSetup from "./app_setup.svelte";
@@ -59,6 +60,7 @@
   </div>
   {#if $layout !== "NEW"}
   <div class="flex px-0.5 flex-col w-2/5 bg-blue-2 border-l-blue-10 border-t-blue-10 border-r-blue-3 border-b-blue-3 bg-screen border-2">
+    <Neighbours />
     <FlightPlan />
     <NatTrakData />
     <Tracks />
