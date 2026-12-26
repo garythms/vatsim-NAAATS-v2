@@ -2,7 +2,7 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
-## Unreleased
+## 2.19.4 - 2026-12-26
 - Neighbours: NAT (the combined Gander and Shanwick position), CZQO and EGGX are in the row too.
 
 ## 2.19.3 - 2026-12-26
