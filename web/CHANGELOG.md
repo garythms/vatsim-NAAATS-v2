@@ -2,7 +2,7 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
-## Unreleased
+## 2.19.3 - 2026-12-26
 - Plugin: fixed EuroScope slowly using up Windows handles (about one per web request, 60 a minute while connected). The plugin now keeps one internet session and closes every request itself. The log line now shows how many web requests were made next to the handle count.
 
 ## 2.19.2 - 2026-12-26
