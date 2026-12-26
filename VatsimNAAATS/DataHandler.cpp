@@ -73,6 +73,69 @@ bool CDataHandler::IsCancelled(int id) {
 	std::lock_guard<std::mutex> lk(g_cancelLock);
 	return g_cancelledIds.count(id) > 0;
 }
+
+// ---- Web requests ----
+// Every request the plugin makes goes through here. It used URLOpenBlockingStream, which opens a new internet session per call; the log shows EuroScope's handle count climbing
+// by about one per request (the once-a-second poll for commands alone is 60 a minute). This keeps ONE internet session for the whole run, opens each URL on it, reads the
+// answer into memory and closes the URL handle before returning, so nothing is left behind. It looks the same to the callers: it returns a stream positioned at the start
+// of the answer, and a failure (no connection, or an HTTP error status) as a failed HRESULT, like URLOpenBlockingStream did.
+static std::mutex g_netLock;
+static HINTERNET g_net = NULL;
+
+static HRESULT FetchUrlStream(LPCSTR url, IStream** out) {
+	if (!out) return E_POINTER;
+	*out = NULL;
+	InterlockedIncrement(&CLogger::WebRequests);
+	HINTERNET net = NULL;
+	{
+		std::lock_guard<std::mutex> lk(g_netLock);
+		if (!g_net) {
+			g_net = InternetOpenA("vNAAATS", INTERNET_OPEN_TYPE_PRECONFIG, NULL, NULL, 0);
+			if (g_net) {
+				DWORD t = 20000;                                                   // a stuck server must not hold a plugin thread for ever
+				InternetSetOptionA(g_net, INTERNET_OPTION_CONNECT_TIMEOUT, &t, sizeof(t));
+				InternetSetOptionA(g_net, INTERNET_OPTION_RECEIVE_TIMEOUT, &t, sizeof(t));
+				InternetSetOptionA(g_net, INTERNET_OPTION_SEND_TIMEOUT, &t, sizeof(t));
+			}
+		}
+		net = g_net;
+	}
+	if (!net) return HRESULT_FROM_WIN32(GetLastError());
+	HINTERNET req = InternetOpenUrlA(net, url, NULL, 0, INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE | INTERNET_FLAG_NO_UI | INTERNET_FLAG_PRAGMA_NOCACHE, 0);
+	if (!req) return HRESULT_FROM_WIN32(GetLastError());
+	HRESULT hr = S_OK;
+	string body;
+	DWORD status = 0, sz = sizeof(status);
+	if (HttpQueryInfoA(req, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &status, &sz, NULL) && status >= 400) {
+		hr = INET_E_DOWNLOAD_FAILURE;
+	}
+	else {
+		char buf[16384];
+		DWORD got = 0;
+		for (;;) {
+			if (!InternetReadFile(req, buf, sizeof(buf), &got)) { hr = HRESULT_FROM_WIN32(GetLastError()); break; }
+			if (got == 0) break;
+			body.append(buf, got);
+			if (body.size() > 64u * 1024u * 1024u) { hr = E_FAIL; break; }
+		}
+	}
+	InternetCloseHandle(req);
+	if (FAILED(hr)) return hr;
+	HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, body.size() ? body.size() : 1);
+	if (!g) return E_OUTOFMEMORY;
+	void* p = GlobalLock(g);
+	if (!p) { GlobalFree(g); return E_OUTOFMEMORY; }
+	if (!body.empty()) memcpy(p, body.data(), body.size());
+	GlobalUnlock(g);
+	IStream* st = NULL;
+	if (FAILED(CreateStreamOnHGlobal(g, TRUE, &st))) { GlobalFree(g); return E_FAIL; }   // TRUE: the stream frees the memory when it is released
+	ULARGE_INTEGER n; n.QuadPart = body.size();
+	st->SetSize(n);
+	LARGE_INTEGER z; z.QuadPart = 0;
+	st->Seek(z, STREAM_SEEK_SET, NULL);
+	*out = st;
+	return S_OK;
+}
 int CDataHandler::ContactKey = 36;
 bool CDataHandler::PasteMessage = true;
 bool CDataHandler::AutoClick = true;
@@ -195,7 +258,7 @@ void CDataHandler::CheckMinimumVersion()
 		LPCSTR lpcURL = MinVersionUrl.c_str();
 		DeleteUrlCacheEntry(lpcURL);
 		CComPtr<IStream> pStream;
-		if (FAILED(URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL))) return;
+		if (FAILED(FetchUrlStream(lpcURL, &pStream))) return;
 		char buf[256];
 		DWORD n = 0;
 		pStream->Read(buf, sizeof(buf), &n);
@@ -231,7 +294,7 @@ int CDataHandler::CheckPluginVersion(CPlugIn* plugin)
 			LPCSTR lpcURL = urls[u].c_str();
 			DeleteUrlCacheEntry(lpcURL);
 			CComPtr<IStream> pStream;
-			HRESULT hr = URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL);
+			HRESULT hr = FetchUrlStream(lpcURL, &pStream);
 			if (FAILED(hr)) {
 				lastProblem = string(u == 0 ? "our server" : "GitHub") + " code " + to_string((int)hr);
 				continue;
@@ -287,7 +350,7 @@ int CDataHandler::PopulateLatestTrackData(CPlugIn* plugin) {
 
 		// Download data
 		CComPtr<IStream> pStream;
-		HRESULT hr = URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL);
+		HRESULT hr = FetchUrlStream(lpcURL, &pStream);
 		// If failed
 		if (FAILED(hr)) {
 			int code = (int)hr;
@@ -396,7 +459,7 @@ int CDataHandler::GetTrackSource(CPlugIn* plugin) {
 
 		// Download data
 		CComPtr<IStream> pStream;
-		HRESULT hr = URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL);
+		HRESULT hr = FetchUrlStream(lpcURL, &pStream);
 		// If failed
 		if (FAILED(hr)) {
 			int code = (int)hr;
@@ -615,7 +678,7 @@ void CDataHandler::AskFiledRoute(const string& callsign) {
 				string routeReq = RouteUrl + "&callsign=" + UrlEncode(callsign);
 				DeleteUrlCacheEntry(routeReq.c_str());
 				CComPtr<IStream> rStream;
-				if (SUCCEEDED(URLOpenBlockingStream(NULL, routeReq.c_str(), &rStream, 0, NULL))) {
+				if (SUCCEEDED(FetchUrlStream(routeReq.c_str(), &rStream))) {
 					char rBuf[4096];
 					DWORD rRead = 0;
 					string rResp;
@@ -765,7 +828,7 @@ void CDataHandler::DownloadNetworkBatch(void* args) {
 	try {
 		DeleteUrlCacheEntry(reqUrl.c_str());
 		CComPtr<IStream> pStream;
-		HRESULT hr = URLOpenBlockingStream(NULL, reqUrl.c_str(), &pStream, 0, NULL);
+		HRESULT hr = FetchUrlStream(reqUrl.c_str(), &pStream);
 		if (SUCCEEDED(hr)) {
 			char buf[16384];
 			DWORD got = 0;
@@ -835,7 +898,7 @@ void CDataHandler::DownloadNetworkAircraft(void* args) {
 
 		// Download data
 		CComPtr<IStream> pStream;
-		HRESULT hr = URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL);
+		HRESULT hr = FetchUrlStream(lpcURL, &pStream);
 		// If failed (probably a 404 not found): nobody has handled this aircraft yet. Ask the server for its filed route
 		// (the VATSIM flight plan, only when it looks right) so it shows without a controller having to enter it.
 		if (FAILED(hr)) {
@@ -1079,7 +1142,7 @@ void CDataHandler::PostNetworkAircraft(void* args) {
 
 		// Download data
 		CComPtr<IStream> pStream;
-		HRESULT hr = URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL);
+		HRESULT hr = FetchUrlStream(lpcURL, &pStream);
 
 		// If failed
 		if (FAILED(hr)) {
@@ -1114,7 +1177,7 @@ void CDataHandler::PollRemoteCommands(void* args) {
 		LPCSTR lpcURL = reqUrl.c_str();
 		DeleteUrlCacheEntry(lpcURL);
 		CComPtr<IStream> pStream;
-		HRESULT hr = URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL);
+		HRESULT hr = FetchUrlStream(lpcURL, &pStream);
 		if (SUCCEEDED(hr)) {
 			string body;
 			char buf[16384];
@@ -1206,7 +1269,7 @@ void CDataHandler::ReportRemoteCommand(void* args) {
 		LPCSTR lpcURL = reqUrl.c_str();
 		DeleteUrlCacheEntry(lpcURL);
 		CComPtr<IStream> pStream;
-		URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL);
+		FetchUrlStream(lpcURL, &pStream);
 	}
 	catch (exception & e) {
 		CLogger::Log(CLogType::EXC, "Could not report an FDD command result: " + string(e.what()), "CDataHandler::ReportRemoteCommand");
@@ -1226,7 +1289,7 @@ void CDataHandler::PostCpdlcHandoff(void* args) {
 		LPCSTR lpcURL = reqUrl.c_str();
 		DeleteUrlCacheEntry(lpcURL);
 		CComPtr<IStream> pStream;
-		HRESULT hr = URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL);
+		HRESULT hr = FetchUrlStream(lpcURL, &pStream);
 		if (FAILED(hr)) {
 			CLogger::Log(CLogType::ERR, "Could not send the CPDLC handoff message for " + data->Callsign + ".", "CDataHandler::PostCpdlcHandoff");
 		}
@@ -1252,7 +1315,7 @@ void CDataHandler::PostTrackChange(void* args) {
 		LPCSTR lpcURL = reqUrl.c_str();
 		DeleteUrlCacheEntry(lpcURL);
 		CComPtr<IStream> pStream;
-		HRESULT hr = URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL);
+		HRESULT hr = FetchUrlStream(lpcURL, &pStream);
 		if (FAILED(hr)) {
 			CLogger::Log(CLogType::ERR, "Could not report the tag change for " + data->Callsign + " to the server.", "CDataHandler::PostTrackChange");
 		}
@@ -1321,7 +1384,7 @@ void CDataHandler::UpdateNetworkAircraft(void* args) {
 
 		// Download data
 		CComPtr<IStream> pStream;
-		HRESULT hr = URLOpenBlockingStream(NULL, lpcURL, &pStream, 0, NULL);
+		HRESULT hr = FetchUrlStream(lpcURL, &pStream);
 
 		// If failed
 		if (FAILED(hr)) {
@@ -1364,7 +1427,7 @@ void CDataHandler::ReportTracked(void* args) {
 			string reqUrl = TrackedUrl + "&me=" + UrlEncode(p->Me) + "&list=" + UrlEncode(p->List);
 			DeleteUrlCacheEntry(reqUrl.c_str());
 			CComPtr<IStream> pStream;
-			URLOpenBlockingStream(NULL, reqUrl.c_str(), &pStream, 0, NULL);
+			FetchUrlStream(reqUrl.c_str(), &pStream);
 		}
 	}
 	catch (exception & e) {
@@ -1379,7 +1442,7 @@ void CDataHandler::FetchRetrack(void* args) {
 			string reqUrl = RetrackUrl + "&me=" + UrlEncode(ControllerCallsign);
 			DeleteUrlCacheEntry(reqUrl.c_str());
 			CComPtr<IStream> pStream;
-			if (SUCCEEDED(URLOpenBlockingStream(NULL, reqUrl.c_str(), &pStream, 0, NULL))) {
+			if (SUCCEEDED(FetchUrlStream(reqUrl.c_str(), &pStream))) {
 				string body;
 				char buf[4096];
 				DWORD got = 0;
@@ -1404,7 +1467,7 @@ void CDataHandler::FetchSettings(void* args) {
 			string reqUrl = SettingsUrl;
 			DeleteUrlCacheEntry(reqUrl.c_str());
 			CComPtr<IStream> pStream;
-			if (SUCCEEDED(URLOpenBlockingStream(NULL, reqUrl.c_str(), &pStream, 0, NULL))) {
+			if (SUCCEEDED(FetchUrlStream(reqUrl.c_str(), &pStream))) {
 				string body;
 				char buf[4096];
 				DWORD got = 0;
@@ -1483,7 +1546,7 @@ void CDataHandler::ReportConflicts(void* args) {
 			string reqUrl = ConflictsUrl + "&me=" + UrlEncode(p->Me) + "&pairs=" + UrlEncode(p->Pairs);
 			DeleteUrlCacheEntry(reqUrl.c_str());
 			CComPtr<IStream> pStream;
-			URLOpenBlockingStream(NULL, reqUrl.c_str(), &pStream, 0, NULL);
+			FetchUrlStream(reqUrl.c_str(), &pStream);
 		}
 	}
 	catch (exception & e) {
@@ -1499,7 +1562,7 @@ void CDataHandler::ReportAsel(void* args) {
 			string reqUrl = AselUrl + "&me=" + UrlEncode(p->Me) + "&callsign=" + UrlEncode(p->Callsign);
 			DeleteUrlCacheEntry(reqUrl.c_str());
 			CComPtr<IStream> pStream;
-			URLOpenBlockingStream(NULL, reqUrl.c_str(), &pStream, 0, NULL);
+			FetchUrlStream(reqUrl.c_str(), &pStream);
 		}
 	}
 	catch (exception & e) {
@@ -1515,7 +1578,7 @@ void CDataHandler::PushScratch(void* args) {
 			string reqUrl = ScratchUrl + "&callsign=" + UrlEncode(p->Callsign) + "&text=" + UrlEncode(p->Text);
 			DeleteUrlCacheEntry(reqUrl.c_str());
 			CComPtr<IStream> pStream;
-			URLOpenBlockingStream(NULL, reqUrl.c_str(), &pStream, 0, NULL);
+			FetchUrlStream(reqUrl.c_str(), &pStream);
 		}
 	}
 	catch (exception & e) {

@@ -13,6 +13,8 @@ using namespace EuroScopePlugIn;
 class CLogger
 {
 	public:
+		// Web requests made by the plugin since EuroScope started (written next to the handle count in the resource line, to show whether handles grow with requests)
+		static volatile long WebRequests;
 		// Log a message
 		static void Log(CLogType type, string text, string invokedBy = "");
 

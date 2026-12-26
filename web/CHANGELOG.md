@@ -2,8 +2,11 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.19.3 - 2026-12-26
+- Plugin: fixed EuroScope slowly using up Windows handles (about one per web request, 60 a minute while connected). The plugin now keeps one internet session and closes every request itself. The log line now shows how many web requests were made next to the handle count.
+
 ## 2.19.2 - 2026-12-26
-- Neighbours bubbles.
+- Neighbours: a row of bubbles at the top of the right-hand column shows which neighbouring controllers are online (New York, Santa Maria, Reykjavik, Scottish, Shannon, Gander Domestic, Moncton, Montreal, Brest, Edmonton, Nuuk). Online ones are green and come first, offline ones are grey, and the row scrolls. New York, Santa Maria and Reykjavik have a thicker outline. A chime and a flash tell you when one comes online. When VACS is connected and the controller is on VACS, click the bubble to ring them; it flashes yellow when that neighbour rings you.
 
 ## 2.19.1 - 2026-12-24
 - Wording fix in the What's new pop-up and the changelog. Display update only.
