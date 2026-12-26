@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.19.2 - 2026-12-26
+- Neighbours bubbles.
+
 ## 2.19.1 - 2026-12-24
 - Wording fix in the What's new pop-up and the changelog. Display update only.
 
