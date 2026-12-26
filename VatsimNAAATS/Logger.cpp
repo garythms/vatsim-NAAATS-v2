@@ -80,7 +80,8 @@ static char crashLogPath[MAX_PATH] = "";
 static char stepText[128] = "";
 static volatile DWORD stepTid = 0, stepTick = 0;
 static volatile LONG crashLines = 0;
-static char resourceText[200] = "";        // the latest resource sample, written into a crash line
+volatile long CLogger::WebRequests = 0;
+static char resourceText[260] = "";        // the latest resource sample, written into a crash line
 static PVOID vehHandle = nullptr;
 static LPTOP_LEVEL_EXCEPTION_FILTER previousFilter = nullptr;
 
@@ -375,8 +376,8 @@ void CLogger::ResourceCheck() {
 			if (Thread32First(snap, &te)) do { if (te.th32OwnerProcessID == pid) threads++; } while (Thread32Next(snap, &te));
 			CloseHandle(snap);
 		}
-		_snprintf_s(resourceText, sizeof(resourceText), _TRUNCATE, "memory %lu MB (peak %lu MB), handles %lu, GDI objects %lu, USER objects %lu, threads %d",
-			(unsigned long)(pmc.WorkingSetSize / 1048576), (unsigned long)(pmc.PeakWorkingSetSize / 1048576), (unsigned long)handles, (unsigned long)gdi, (unsigned long)user, threads);
+		_snprintf_s(resourceText, sizeof(resourceText), _TRUNCATE, "memory %lu MB (peak %lu MB), handles %lu, GDI objects %lu, USER objects %lu, threads %d, web requests %ld",
+			(unsigned long)(pmc.WorkingSetSize / 1048576), (unsigned long)(pmc.PeakWorkingSetSize / 1048576), (unsigned long)handles, (unsigned long)gdi, (unsigned long)user, threads, WebRequests);
 		if (lastLogged == 0 || (double)(now - lastLogged) / (double)CLOCKS_PER_SEC >= 300.0) {
 			lastLogged = now;
 			// A warning, so that it reaches the admin log in the default mode
