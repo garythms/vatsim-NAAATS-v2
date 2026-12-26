@@ -12,6 +12,9 @@ import { chime } from "./handoff";
 export type Nb = { id: string; label: string; name: string; prefixes: string[]; strong: boolean; skip?: RegExp };
 // The positions oceanic hands over to or takes over from (callsign starts as in server/handoff.py). The three "strong" ones stand out when online.
 export const NEIGHBOURS: Nb[] = [
+  { id: "NAT", label: "NAT", name: "NAT (Gander and Shanwick combined)", prefixes: ["NAT_"], strong: false },
+  { id: "CZQO", label: "CZQO", name: "Gander Oceanic", prefixes: ["CZQO"], strong: false },
+  { id: "EGGX", label: "EGGX", name: "Shanwick", prefixes: ["EGGX"], strong: false },
   { id: "KZWY", label: "NY", name: "New York", prefixes: ["KZWY", "NY_"], strong: true },
   { id: "LPPO", label: "LPPO", name: "Santa Maria", prefixes: ["LPPO"], strong: true },
   { id: "BIRD", label: "BIRD", name: "Reykjavik", prefixes: ["BIRD"], strong: true },
