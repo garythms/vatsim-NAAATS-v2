@@ -2,6 +2,10 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.19.8 - 2026-12-27
+- FDD for Windows: the start-up checks (sector pack, plugin version, access key, TrackAudio for Oceanic) now run at the same time, each is given 8-10 seconds at most, and how long each took is written to startup-timings.log in the app's log folder. A slow connection, or a slow lookup under Wine, can no longer add up to minutes before the display is ready. Needs the new FDD for Windows build.
+- FDD for Mac: a native Mac version of the app (unsigned: Open Anyway in System Settings > Privacy & Security the first time). The same checks and updates, starting EuroScope through Wine, CrossOver or Whisky. TrackAudio for Oceanic is a Windows installer, so it is not asked for on a Mac, and the app calls itself FDD for Mac.
+
 ## 2.19.7 - 2026-12-27
 - FDD for Windows: a sector pack or plugin update that turns up while EuroScope is running no longer covers the display in the middle of a control session (it could not be installed then anyway). A small "Update waiting" note shows instead, and the update is asked for again once EuroScope is closed.
 

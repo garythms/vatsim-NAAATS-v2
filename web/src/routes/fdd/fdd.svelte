@@ -580,7 +580,7 @@
         <span class="underline text-yellow-300 hover:cursor-pointer font-bold" on:click={natClick}>{natApp && !natOld && !natSigned ? "LOGIN" : "Open natTrak"}</span>
       </div>
       {#if natApp && natOld}
-        <div class="px-2 py-1 bg-red-900 text-red-100 border-b border-red-400 text-xs">This copy of FDD for Windows is out of date, so natTrak opens in your web browser. Install the new version to open natTrak inside the FDD: <a class="underline font-bold" href={app.APP_DOWNLOAD} on:click|preventDefault={() => app.openExternal(app.APP_DOWNLOAD)}>download FDD for Windows</a>, run it, then start the app again.</div>
+        <div class="px-2 py-1 bg-red-900 text-red-100 border-b border-red-400 text-xs">This copy of the FDD app is out of date, so natTrak opens in your web browser. Install the new version to open natTrak inside the FDD: <a class="underline font-bold" href={app.APP_DOWNLOAD} on:click|preventDefault={() => app.openExternal(app.APP_DOWNLOAD)}>download FDD for Windows</a>, run it, then start the app again.</div>
       {:else if natApp && !natSigned}
         <div class="px-2 py-1 bg-yellow-900 text-yellow-100 border-b border-yellow-500 text-xs">To use natTrak within the FDD you must log in to natTrak with your VATSIM details <b>once you have connected to the network through EuroScope</b>. You must be connected to EuroScope / the VATSIM network first, before connecting to natTrak. Please click the natTrak <b>LOGIN</b> button.</div>
       {/if}

@@ -697,6 +697,30 @@ pub fn is_exe(path: &Path) -> bool {
     path.is_file() && path.extension().map(|e| e.to_string_lossy().eq_ignore_ascii_case("exe")).unwrap_or(false)
 }
 
+/// A program the app may start. On Windows that is an .exe. On a Mac a Windows program (EuroScope, VACS ... run through Wine or CrossOver) is
+/// still a .exe, but a Mac program (.app) or a start script (.command, .sh) can be chosen too, since that is how Wine and CrossOver users start things.
+pub fn is_program(path: &Path) -> bool {
+    if is_exe(path) {
+        return true;
+    }
+    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    (ext == "app" && path.is_dir()) || ((ext == "command" || ext == "sh") && path.is_file())
+}
+
+/// Does the output of `ps -axo command=` show a process whose command line contains `exe_name` (case-insensitive)? On a Mac a Windows program run
+/// by Wine or CrossOver shows up as "... wine64-preloader ... Z:\\path\\EuroScope.exe", so the file name is looked for anywhere in the line.
+/// The `ps` command itself and lines of this app are not counted.
+pub fn ps_has(output: &str, exe_name: &str) -> bool {
+    let want = exe_name.trim().to_ascii_lowercase();
+    if want.is_empty() {
+        return false;
+    }
+    output.lines().any(|l| {
+        let l = l.to_ascii_lowercase();
+        l.contains(&want) && !l.contains("ps -ax") && !l.contains("vnaaats-app") && !l.contains("pgrep")
+    })
+}
+
 /// Options the plugin no longer has. A refresh drops these lines instead of keeping them at the end of the file.
 const RETIRED_OPTIONS: &[&str] = &["squawk"];
 
@@ -771,6 +795,32 @@ pub fn refresh_cfg(dir: &Path, template: &str) -> Result<bool, String> {
     fs::write(&tmp, text).map_err(|e| format!("could not write vnaaats.cfg: {}", e))?;
     fs::rename(&tmp, &path).map_err(|e| format!("could not save vnaaats.cfg: {}", e))?;
     Ok(true)
+}
+
+/// A job run on its own thread whose answer is waited for for a limited time. A network call that hangs (a slow or broken DNS lookup under Wine
+/// can take minutes and no timeout of the HTTP library covers it) then costs the startup checks at most the time given, not minutes.
+/// The thread of a job that never answers is simply left behind. `get` also says how long the job took.
+pub struct Bg<T> {
+    rx: std::sync::mpsc::Receiver<(T, std::time::Duration)>,
+    started: std::time::Instant,
+}
+
+impl<T: Send + 'static> Bg<T> {
+    pub fn start<F: FnOnce() -> T + Send + 'static>(f: F) -> Bg<T> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = std::time::Instant::now();
+        std::thread::spawn(move || {
+            let r = f();
+            let _ = tx.send((r, started.elapsed()));
+        });
+        Bg { rx, started }
+    }
+    /// The answer and how long it took, or None when there is none after `secs` seconds counted from when the job started.
+    pub fn get(self, secs: u64) -> Option<(T, std::time::Duration)> {
+        let limit = std::time::Duration::from_secs(secs);
+        let left = limit.checked_sub(self.started.elapsed()).unwrap_or_default();
+        self.rx.recv_timeout(left).ok()
+    }
 }
 
 /// Does `tasklist /FO CSV /NH` output list a process called `exe_name` (case-insensitive)? Lines look like "EuroScope.exe","1234",...
@@ -1183,6 +1233,42 @@ mod tests {
         assert_eq!(ensure_cfg_defaults(d.path(), &[("autotype", "1")]), Ok(false));      // the controller's own choice stays
         assert!(fs::read_to_string(d.path().join(CFG_NAME)).unwrap().contains("autotype=0"));
         assert_eq!(ensure_cfg_defaults(&d.path().join("nothing"), &[("autotype", "1")]), Ok(false));
+    }
+
+    #[test]
+    fn programs_the_mac_app_may_start() {
+        let d = tempfile::tempdir().unwrap();
+        let exe = d.path().join("EuroScope.exe");
+        let cmd = d.path().join("start-euroscope.command");
+        let sh = d.path().join("run.sh");
+        let txt = d.path().join("notes.txt");
+        for f in [&exe, &cmd, &sh, &txt] { fs::write(f, b"x").unwrap(); }
+        let app = d.path().join("TrackAudio.app");
+        fs::create_dir_all(&app).unwrap();
+        assert!(is_program(&exe) && is_program(&cmd) && is_program(&sh) && is_program(&app));
+        assert!(!is_program(&txt));
+        assert!(!is_program(&d.path().join("missing.exe")));
+        assert!(!is_exe(&app));          // the Windows rule stays as it was
+    }
+
+    #[test]
+    fn ps_output_shows_a_wine_program() {
+        let out = "/sbin/launchd\n/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineloader C:\\EXCXO\\EuroScope.exe\n/bin/ps -axo command=\n";
+        assert!(ps_has(out, "EuroScope.exe"));
+        assert!(ps_has(out, "euroscope.EXE"));
+        assert!(!ps_has(out, "TrackAudio.exe"));
+        assert!(!ps_has("/bin/ps -axo command= EuroScope.exe\n", "EuroScope.exe"));
+        assert!(!ps_has(out, ""));
+    }
+
+    #[test]
+    fn a_background_job_answers_or_is_given_up_on() {
+        let quick = Bg::start(|| 7);
+        assert_eq!(quick.get(5).map(|r| r.0), Some(7));
+        let slow = Bg::start(|| { std::thread::sleep(std::time::Duration::from_secs(3)); 1 });
+        let t = std::time::Instant::now();
+        assert!(slow.get(1).is_none());
+        assert!(t.elapsed() < std::time::Duration::from_secs(2));
     }
 
     #[test]

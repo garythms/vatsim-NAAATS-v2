@@ -119,8 +119,8 @@ export async function pluginRunning(): Promise<{ seen: boolean; version: string;
 // The words for "EuroScope did not answer", saying why when the server knows.
 export async function noAnswerReason(position: string): Promise<string> {
   const p = await pluginRunning();
-  if (p && p.outdated) return "Your EuroScope is running vNAAATS plugin " + p.version + ", and " + p.required + " is required. Close EuroScope and press Update now in FDD for Windows: it replaces every old copy.";
-  if (p && !p.seen) return "No vNAAATS plugin has reported in as " + position + ". Is EuroScope open with the plugin loaded? An old or missing plugin looks like this: open FDD for Windows and press Update now.";
+  if (p && p.outdated) return "Your EuroScope is running vNAAATS plugin " + p.version + ", and " + p.required + " is required. Close EuroScope and press Update now in the FDD app: it replaces every old copy.";
+  if (p && !p.seen) return "No vNAAATS plugin has reported in as " + position + ". Is EuroScope open with the plugin loaded? An old or missing plugin looks like this: open the FDD app and press Update now.";
   return "Waiting - is your EuroScope running with the vNAAATS plugin and signed in as " + position + "?";
 }
 

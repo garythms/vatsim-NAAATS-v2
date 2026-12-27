@@ -24,11 +24,12 @@
     } catch (e) { /* cannot check: not blocked */ }
     try {
       const o = await app.oceanicStatus();
-      if (!o.installed) n.push({ id: "oceanic", title: "TrackAudio for Oceanic", detail: "Everyone must use TrackAudio for Oceanic. It replaces a TrackAudio you already have and keeps your settings. TrackAudio must be closed." });
+      if (o.supported === false || app.IS_MAC) { /* a Mac: TrackAudio for Oceanic is a Windows installer, so it is not required there */ }
+      else if (!o.installed) n.push({ id: "oceanic", title: "TrackAudio for Oceanic", detail: "Everyone must use TrackAudio for Oceanic. It replaces a TrackAudio you already have and keeps your settings. TrackAudio must be closed." });
       else if (o.update_available === true) n.push({ id: "oceanic", title: "TrackAudio for Oceanic", detail: "A newer version" + (o.latest_version ? " (" + o.latest_version + ")" : "") + " is required. TrackAudio must be closed." });
     } catch (e) { /* cannot check: not blocked */ }
     const u = await app.updateCheck();
-    if (u) n.push({ id: "app", title: "FDD for Windows", detail: "Version " + u.version + " is required. The app starts again by itself and your sign-in and settings are kept." });
+    if (u) n.push({ id: "app", title: app.APP_NAME, detail: "Version " + u.version + " is required. The app starts again by itself and your sign-in and settings are kept." });
     // Once the display has been open, an update that only turns up while EuroScope is running must not cover the screen in the middle of a control session
     // (a sector pack or plugin cannot be installed then anyway): it waits as a banner and is required again once EuroScope is closed
     const wait: Need[] = !firstCheck && esRunning ? n.filter((x) => x.id === "sector" || x.id === "plugin") : [];
@@ -87,7 +88,7 @@
       <button class="w-full mb-2 py-2 font-bold bg-blue-10 text-black disabled:opacity-50" disabled={busy} on:click={go}>{busy ? "Updating " + doing + "..." : "Update now"}</button>
       <div class="flex gap-2">
         <button class="flex-1 py-1 text-sm border border-blue-6 bg-blue-4" disabled={busy} on:click={check}>Check again</button>
-        <button class="flex-1 py-1 text-sm border border-blue-6 bg-blue-4" disabled={busy} on:click={() => app.quitApp()}>Quit FDD for Windows</button>
+        <button class="flex-1 py-1 text-sm border border-blue-6 bg-blue-4" disabled={busy} on:click={() => app.quitApp()}>Quit {app.APP_NAME}</button>
       </div>
     </div>
   </div>
