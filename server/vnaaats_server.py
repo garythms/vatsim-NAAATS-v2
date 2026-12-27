@@ -95,7 +95,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.19.4"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.19.5"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -1512,7 +1512,7 @@ class NetworkTraffic:
                 try:
                     if int(c.get("facility", 0)) in (1, 5, 6) and not str(c["callsign"]).upper().endswith("_ATIS"):
                         ctrls.append({"callsign": str(c["callsign"]).upper(), "frequency": str(c.get("frequency", "")),
-                                      "name": str(c.get("name", "")), "facility": int(c["facility"])})
+                                      "name": str(c.get("name", "")), "facility": int(c["facility"]), "logon": str(c.get("logon_time", ""))})
                 except (KeyError, TypeError, ValueError):
                     pass
             cids = set()
@@ -2049,7 +2049,7 @@ def contactme_telex(cpdlc, network, pos, cs):
         if network:
             with network.lock:
                 freq = next((c.get("frequency", "") for c in network.controllers if str(c.get("callsign", "")).upper() == pos.upper()), "")
-        st.send_telex(cs, cpdlc_mod.contact_me_telex_text(cpdlc_mod.station_display_name(pos), freq), by="auto (contact me)")
+        st.send_telex(cs, cpdlc_mod.contact_me_telex_text(cpdlc_mod.station_display_name(pos), freq, cpdlc_mod.controller_just_signed_on(network, pos)), by="auto (contact me)")
     except Exception as e:
         log.warning("contact me telex to %s failed: %s", cs, e)
 

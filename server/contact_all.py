@@ -8,6 +8,7 @@ import logging
 import math
 import threading
 
+import cpdlc as cpdlc_mod
 import rcl_auto as rcl_auto_mod
 
 log = logging.getLogger("vnaaats.contactall")
@@ -76,6 +77,21 @@ def nm_to_exit(position, lat, lon, eastbound):
     return None if e is None else nm_along(lat, lon, e[1])
 
 
+def nm_inside_ahead(position, lat, lon, heading, limit=300, step=10):
+    """How far (nm, to the nearest step) the aircraft carries on inside this position's airspace if it holds its heading: the real outline is walked
+    along, so an aircraft that only clips a corner (the north-west of Gander's, over Baffin and Greenland) gets a short distance, whatever its
+    longitude. Returns `limit` when it is still inside after that, None when the heading is not known."""
+    if not isinstance(heading, (int, float)):
+        return None
+    brg = math.radians(float(heading) % 360)
+    for d in range(step, limit + step, step):
+        la = lat + math.degrees(math.cos(brg) * d / 3440.065)
+        lo = lon + math.degrees(math.sin(brg) * d / 3440.065 / max(0.1, math.cos(math.radians((lat + la) / 2))))
+        if not in_airspace(position, la, lo):
+            return d - step
+    return limit
+
+
 def nm_to_ns(lat):
     """(nm, "N" or "S") to the nearest north or south boundary."""
     south, north = max(0.0, (lat - SOUTH_LAT) * 60.0), max(0.0, (NORTH_LAT - lat) * 60.0)
@@ -124,6 +140,9 @@ class ContactAll:
             to_exit = nm_to_exit(pos, lat, lon, east)
             if to_exit is not None and to_exit <= MIN_TO_EXIT_NM:
                 continue                                          # about to leave: not worth calling
+            ahead = nm_inside_ahead(pos, lat, lon, hdg)
+            if ahead is not None and ahead <= MIN_TO_EXIT_NM:
+                continue                                          # only skimming a corner of the outline: it leaves within a minute or so on its heading
             by = str(rec.get("trackedBy", "")).upper()
             if by and by.startswith(self.prefixes + ("NATTRAK",)):
                 continue                                  # an oceanic controller already has it
@@ -159,8 +178,9 @@ class ContactAll:
         if chosen is not None:
             wanted = {str(c).upper() for c in chosen}
             calls = [c for c in calls if c in wanted]         # only aircraft that are still eligible now
+        text = cpdlc_mod.contact_me_text(self.network, position)
         for cs in calls:
-            self.queue.add(position.upper(), "contactme", cs, {"text": ".contactme"}, by=by[:60])
+            self.queue.add(position.upper(), "contactme", cs, {"text": text}, by=by[:60])
         log.info("Auto contact me: %s sent Contact Me to %d aircraft", position, len(calls))
         return calls
 
