@@ -6,6 +6,8 @@
   // the question) does not block: only a known out-of-date version does.
   type Need = { id: "sector" | "plugin" | "oceanic" | "app"; title: string; detail: string };
   let needs: Need[] = [];
+  let later: Need[] = [];            // sector pack / plugin updates that turned up while EuroScope is running (they cannot be installed until it is closed): a banner, not a block
+  let firstCheck = true;
   let busy = false;
   let doing = "";
   let err = "";
@@ -13,8 +15,10 @@
 
   async function check(): Promise<void> {
     const n: Need[] = [];
+    let esRunning = false;
     try {
       const st = await app.status();
+      esRunning = st.euroscope_running === true;
       if (st.sector_up_to_date === false) n.push({ id: "sector", title: "Sector pack", detail: "A newer sector pack" + (st.sector_name ? " (" + st.sector_name + ")" : "") + " is required. EuroScope must be closed." });
       if (st.dll_found && st.up_to_date === false) n.push({ id: "plugin", title: "vNAAATS plugin", detail: "Version " + (st.latest_version ?? "newer") + " is required" + ((st.stale_copies ?? 0) > 1 ? ", and " + st.stale_copies + " old copies of the plugin were found; all of them are replaced" : "") + ". EuroScope must be closed." });
     } catch (e) { /* cannot check: not blocked */ }
@@ -25,7 +29,12 @@
     } catch (e) { /* cannot check: not blocked */ }
     const u = await app.updateCheck();
     if (u) n.push({ id: "app", title: "FDD for Windows", detail: "Version " + u.version + " is required. The app starts again by itself and your sign-in and settings are kept." });
-    needs = n;
+    // Once the display has been open, an update that only turns up while EuroScope is running must not cover the screen in the middle of a control session
+    // (a sector pack or plugin cannot be installed then anyway): it waits as a banner and is required again once EuroScope is closed
+    const wait: Need[] = !firstCheck && esRunning ? n.filter((x) => x.id === "sector" || x.id === "plugin") : [];
+    later = wait;
+    needs = n.filter((x) => !wait.includes(x));
+    firstCheck = false;
   }
 
   onMount(async () => {
@@ -53,6 +62,13 @@
     busy = false;
   }
 </script>
+
+{#if later.length > 0 && needs.length === 0}
+  <div class="fixed bottom-2 right-2 z-[80] max-w-sm bg-blue-4 border border-yellow-300 text-white text-xs p-2" role="status">
+    <div class="font-bold text-yellow-300">Update waiting: {later.map((x) => x.title).join(", ")}</div>
+    <div class="opacity-90">It cannot be installed while EuroScope is open. Close EuroScope after your session and update then (this screen will ask).</div>
+  </div>
+{/if}
 
 {#if needs.length > 0}
   <div class="fixed inset-0 z-[90] flex items-center justify-center" style="background: rgba(11,27,48,0.97);">
