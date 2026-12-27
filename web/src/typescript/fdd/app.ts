@@ -13,7 +13,8 @@ export type AppStatus = {
 };
 
 /** What this app is called on this computer: the Mac copy runs the same web app with a Mac browser engine. */
-export const APP_NAME: string = (() => { try { return /Mac/i.test(navigator.platform || navigator.userAgent) && !/Win/i.test(navigator.userAgent) ? "FDD for Mac" : "FDD for Windows"; } catch (e) { return "FDD for Windows"; } })();
+export const IS_MAC: boolean = (() => { try { return /Mac/i.test(navigator.platform || navigator.userAgent) && !/Win/i.test(navigator.userAgent); } catch (e) { return false; } })();
+export const APP_NAME: string = IS_MAC ? "FDD for Mac" : "FDD for Windows";
 
 function tauri(): any { try { return (window as any).__TAURI__; } catch (e) { return null; } }
 export function inApp(): boolean { return !!tauri()?.core?.invoke; }

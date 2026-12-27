@@ -24,7 +24,7 @@
     } catch (e) { /* cannot check: not blocked */ }
     try {
       const o = await app.oceanicStatus();
-      if (o.supported === false) { /* a Mac: TrackAudio for Oceanic is a Windows installer, so it is not required there */ }
+      if (o.supported === false || app.IS_MAC) { /* a Mac: TrackAudio for Oceanic is a Windows installer, so it is not required there */ }
       else if (!o.installed) n.push({ id: "oceanic", title: "TrackAudio for Oceanic", detail: "Everyone must use TrackAudio for Oceanic. It replaces a TrackAudio you already have and keeps your settings. TrackAudio must be closed." });
       else if (o.update_available === true) n.push({ id: "oceanic", title: "TrackAudio for Oceanic", detail: "A newer version" + (o.latest_version ? " (" + o.latest_version + ")" : "") + " is required. TrackAudio must be closed." });
     } catch (e) { /* cannot check: not blocked */ }
