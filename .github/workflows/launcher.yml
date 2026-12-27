@@ -58,7 +58,7 @@ jobs:
   build-mac:
     # FDD for Mac: the same app, native on macOS (Apple silicon and Intel in one), outside the App Store. It is not signed with an Apple Developer ID,
     # so the first start needs a right click, then Open. It manages EuroScope and the plugin inside the person's Wine / CrossOver setup.
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
