@@ -773,6 +773,32 @@ pub fn refresh_cfg(dir: &Path, template: &str) -> Result<bool, String> {
     Ok(true)
 }
 
+/// A job run on its own thread whose answer is waited for for a limited time. A network call that hangs (a slow or broken DNS lookup under Wine
+/// can take minutes and no timeout of the HTTP library covers it) then costs the startup checks at most the time given, not minutes.
+/// The thread of a job that never answers is simply left behind. `get` also says how long the job took.
+pub struct Bg<T> {
+    rx: std::sync::mpsc::Receiver<(T, std::time::Duration)>,
+    started: std::time::Instant,
+}
+
+impl<T: Send + 'static> Bg<T> {
+    pub fn start<F: FnOnce() -> T + Send + 'static>(f: F) -> Bg<T> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = std::time::Instant::now();
+        std::thread::spawn(move || {
+            let r = f();
+            let _ = tx.send((r, started.elapsed()));
+        });
+        Bg { rx, started }
+    }
+    /// The answer and how long it took, or None when there is none after `secs` seconds counted from when the job started.
+    pub fn get(self, secs: u64) -> Option<(T, std::time::Duration)> {
+        let limit = std::time::Duration::from_secs(secs);
+        let left = limit.checked_sub(self.started.elapsed()).unwrap_or_default();
+        self.rx.recv_timeout(left).ok()
+    }
+}
+
 /// Does `tasklist /FO CSV /NH` output list a process called `exe_name` (case-insensitive)? Lines look like "EuroScope.exe","1234",...
 pub fn tasklist_has(output: &str, exe_name: &str) -> bool {
     output.lines().any(|l| {
@@ -1183,6 +1209,16 @@ mod tests {
         assert_eq!(ensure_cfg_defaults(d.path(), &[("autotype", "1")]), Ok(false));      // the controller's own choice stays
         assert!(fs::read_to_string(d.path().join(CFG_NAME)).unwrap().contains("autotype=0"));
         assert_eq!(ensure_cfg_defaults(&d.path().join("nothing"), &[("autotype", "1")]), Ok(false));
+    }
+
+    #[test]
+    fn a_background_job_answers_or_is_given_up_on() {
+        let quick = Bg::start(|| 7);
+        assert_eq!(quick.get(5).map(|r| r.0), Some(7));
+        let slow = Bg::start(|| { std::thread::sleep(std::time::Duration::from_secs(3)); 1 });
+        let t = std::time::Instant::now();
+        assert!(slow.get(1).is_none());
+        assert!(t.elapsed() < std::time::Duration::from_secs(2));
     }
 
     #[test]

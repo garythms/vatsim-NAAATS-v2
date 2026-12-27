@@ -9,7 +9,7 @@ export type AppStatus = {
   dll_copies?: number; stale_copies?: number; latest_version: string | null; latest_sha: string | null; up_to_date: boolean | null;
   airlines_found: boolean; airlines_up_to_date: boolean | null; font_found?: boolean;
   cfg_exists: boolean; cfg_has_key: boolean; cfg_contact_key?: number | null; error: string | null;
-  euroscope_running?: boolean; sector_name?: string | null; sector_up_to_date?: boolean | null; key_status?: string | null; key_expires?: number | null;
+  euroscope_running?: boolean; sector_name?: string | null; sector_up_to_date?: boolean | null; key_status?: string | null; key_expires?: number | null; timings?: string[];
 };
 
 function tauri(): any { try { return (window as any).__TAURI__; } catch (e) { return null; } }
@@ -19,7 +19,7 @@ async function call<T>(cmd: string, args: Record<string, unknown> = {}): Promise
   return await tauri().core.invoke(cmd, args) as T;
 }
 
-export const status = (): Promise<AppStatus> => call<AppStatus>("status");
+export const status = (): Promise<AppStatus> => call<AppStatus>("status").then((st) => { if (st.timings?.length) console.info("[app startup checks] " + st.timings.join(", ")); return st; });
 /** Closes FDD for Windows at once. A copy of the app that is too old to have this command closes its window instead (it may ask "Quit?" first). */
 export async function quitApp(): Promise<void> {
   try { await call("quit_app"); return; } catch (e) { /* older app */ }

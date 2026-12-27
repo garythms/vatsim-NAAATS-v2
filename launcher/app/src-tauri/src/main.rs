@@ -61,7 +61,7 @@ fn sector_file_name(zip_name: &str) -> String {
 
 /// The sector pack release on GitHub: (zip download address, file name, a label that changes whenever the file is replaced).
 fn sector_latest() -> Result<(String, String, String), String> {
-    let resp = ureq::get(SECTOR_RELEASE).set("User-Agent", "vnaaats-app").timeout(std::time::Duration::from_secs(30)).call().map_err(|e| format!("could not check for a sector pack: {}", e))?;
+    let resp = ureq::get(SECTOR_RELEASE).set("User-Agent", "vnaaats-app").timeout(std::time::Duration::from_secs(10)).call().map_err(|e| format!("could not check for a sector pack: {}", e))?;
     let v: serde_json::Value = serde_json::from_reader(resp.into_reader()).map_err(|e| e.to_string())?;
     let a = v["assets"].as_array().and_then(|l| l.iter().find(|a| a["name"].as_str().map(|n| n.to_ascii_lowercase().ends_with(".zip")).unwrap_or(false))).ok_or("the sector pack release has no zip file")?;
     let url = a["browser_download_url"].as_str().ok_or("no download address")?.to_string();
@@ -75,7 +75,7 @@ fn sector_latest() -> Result<(String, String, String), String> {
 /// Ask the server whether this key is accepted. "ok", or why not ("unknown", "expired", "revoked").
 /// None when it cannot be told (offline, or an older server without the check): the app then does not warn.
 fn key_check(key: &str) -> (Option<String>, Option<i64>) {
-    match ureq::get(&format!("{}/KeyCheck", SITE)).query("code", key).timeout(std::time::Duration::from_secs(15)).call() {
+    match ureq::get(&format!("{}/KeyCheck", SITE)).query("code", key).timeout(std::time::Duration::from_secs(8)).call() {
         Ok(resp) => {
             let v: Option<serde_json::Value> = serde_json::from_reader(resp.into_reader()).ok();
             (Some("ok".to_string()), v.and_then(|v| v["expires"].as_i64()))      // older servers do not say when the key runs out
@@ -132,6 +132,18 @@ fn euroscope_running(saved: &Saved) -> bool {
     is_running(&name)
 }
 
+/// Adds the startup check timings to startup-timings.log in the app's log folder (kept to the last 200 lines), so a slow start can be looked at afterwards.
+fn log_timings(app: &tauri::AppHandle, times: &[String]) {
+    let Ok(dir) = app.path().app_log_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("startup-timings.log");
+    let mut lines: Vec<String> = std::fs::read_to_string(&file).map(|t| t.lines().map(String::from).collect()).unwrap_or_default();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    lines.push(format!("{} (unix time): {}", now, times.join(", ")));
+    if lines.len() > 200 { lines.drain(0..lines.len() - 200); }
+    let _ = std::fs::write(&file, lines.join("\n") + "\n");
+}
+
 fn http_get(path: &str, max: u64) -> Result<Vec<u8>, String> {
     use std::io::Read;
     let resp = ureq::get(&format!("{}{}", SITE, path)).timeout(std::time::Duration::from_secs(60)).call().map_err(|e| format!("could not reach vnaaats.com: {}", e))?;
@@ -168,12 +180,23 @@ struct Status {
     key_status: Option<String>,         // "ok", "unknown", "expired", "revoked"; None when there is no key or the server cannot say
     key_expires: Option<i64>,           // when the key runs out (unix seconds); None when the server does not say
     error: Option<String>,
+    timings: Vec<String>,               // how long each check took ("sector pack 1.2s"), also written to startup-timings.log
 }
 
 #[tauri::command]
 async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, String> {
     check_origin(&window)?;
     let saved = load(&app);
+    let t0 = std::time::Instant::now();
+    // The three network questions are asked at the same time, each given 10 seconds at most, so a slow connection (or a slow DNS lookup under Wine)
+    // cannot add up to minutes before the display can be used
+    let sector_bg = if saved.root.is_some() { Some(vnaaats_core::Bg::start(sector_latest)) } else { None };
+    let latest_bg = vnaaats_core::Bg::start(|| http_get("/plugin/latest.json", 4096));
+    let es_running = {
+        let s2 = saved.clone();
+        vnaaats_core::Bg::start(move || euroscope_running(&s2)).get(5).map(|r| r.0).unwrap_or(false)
+    };
+    let mut times: Vec<String> = vec![format!("EuroScope running check {:.1}s", t0.elapsed().as_secs_f32())];
     let mut st = Status {
         app_version: env!("CARGO_PKG_VERSION").to_string(),
         root: saved.root.clone(),
@@ -195,15 +218,21 @@ async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, 
         cfg_exists: false,
         cfg_has_key: false,
         cfg_contact_key: None,
-        euroscope_running: euroscope_running(&saved),
+        euroscope_running: es_running,
         sector_name: None,
         sector_up_to_date: None,
         key_status: None,
         key_expires: None,
         error: None,
+        timings: Vec::new(),
     };
     if saved.root.is_some() {
-        if let Ok((_, name, id)) = sector_latest() {
+        let sector = match sector_bg.map(|b| b.get(10)) {
+            Some(Some((r, d))) => { times.push(format!("sector pack check {:.1}s", d.as_secs_f32())); r }
+            _ => { times.push("sector pack check: no answer in 10s".to_string()); Err("no answer".to_string()) }
+        };
+        let t_files = std::time::Instant::now();
+        if let Ok((_, name, id)) = sector {
             st.sector_name = Some(name.clone());
             // "up to date" also needs the pack's files to be there: a deleted folder must not look installed
             let files_there = vnaaats_core::find_plugin_dll(Path::new(saved.root.as_deref().unwrap_or("")), 6).is_some()
@@ -212,9 +241,10 @@ async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, 
                 && vnaaats_core::profiles_off_sector(Path::new(saved.root.as_deref().unwrap_or("")), &sector_file_name(&name)).is_empty();   // a profile still on an older sector file needs the update too
             st.sector_up_to_date = Some(saved.sector_id.as_deref() == Some(id.as_str()) && files_there);
         }
+        times.push(format!("sector pack files {:.1}s", t_files.elapsed().as_secs_f32()));
     }
     let saved2 = saved.clone();
-    let Some(root) = saved.root else { return Ok(st) };
+    let Some(root) = saved.root else { st.timings = times; return Ok(st) };
     let mut airlines_local: Option<String> = None;
     if let Some(dll) = vnaaats_core::find_plugin_dll(Path::new(&root), 6) {
         st.dll_found = true;
@@ -232,14 +262,24 @@ async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, 
             st.cfg_contact_key = c.contact_key;
             if c.has_key {
                 if let Some(k) = vnaaats_core::read_key(dir) {
-                    let (status, expires) = key_check(&k);
+                    let tk = std::time::Instant::now();
+                    let (status, expires) = match vnaaats_core::Bg::start(move || key_check(&k)).get(8) {
+                        Some((r, _)) => r,
+                        None => (None, None),           // no answer in time: the app does not warn
+                    };
+                    times.push(format!("access key check {:.1}s", tk.elapsed().as_secs_f32()));
                     st.key_status = status;
                     st.key_expires = expires;
                 }
             }
         }
     }
-    match http_get("/plugin/latest.json", 4096).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).map_err(|e| e.to_string())) {
+    let latest = match latest_bg.get(10) {
+        Some((r, d)) => { times.push(format!("plugin version check {:.1}s", d.as_secs_f32())); r }
+        None => { times.push("plugin version check: no answer in 10s".to_string()); Err("could not reach vnaaats.com (no answer in 10 seconds)".to_string()) }
+    };
+    let t_copies = std::time::Instant::now();
+    match latest.and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).map_err(|e| e.to_string())) {
         Ok(v) => {
             st.latest_version = v["version"].as_str().map(String::from);
             st.latest_sha = v["sha256"].as_str().map(String::from);
@@ -258,6 +298,10 @@ async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, 
         }
         Err(e) => st.error = Some(e),
     }
+    times.push(format!("plugin copies {:.1}s", t_copies.elapsed().as_secs_f32()));
+    times.push(format!("total {:.1}s", t0.elapsed().as_secs_f32()));
+    log_timings(&app, &times);
+    st.timings = times;
     Ok(st)
 }
 
@@ -509,12 +553,13 @@ struct OceanicStatus {
 async fn oceanic_status(window: WebviewWindow, app: tauri::AppHandle) -> Result<OceanicStatus, String> {
     check_origin(&window)?;
     let saved = load(&app);
-    let latest = oceanic_manifest().ok();
+    let latest = vnaaats_core::Bg::start(oceanic_manifest).get(10).and_then(|r| r.0.ok());
+    let ta_running = vnaaats_core::Bg::start(|| is_running("trackaudio.exe")).get(5).map(|r| r.0).unwrap_or(false);
     Ok(OceanicStatus {
         installed: saved.oceanic_built.is_some(),
         update_available: latest.as_ref().map(|m| saved.oceanic_built.as_deref() != Some(m.built.as_str())),
         latest_version: latest.map(|m| m.version),
-        trackaudio_running: is_running("trackaudio.exe"),
+        trackaudio_running: ta_running,
         trackaudio_path: saved.trackaudio,
     })
 }
