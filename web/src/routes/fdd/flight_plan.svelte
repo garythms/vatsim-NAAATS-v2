@@ -66,8 +66,7 @@
     if (bad) { messageOk = false; message = bad; routeDraft = asel.Route.join(" "); return; }
     routeDraft = expandTango(routeDraft);
     if (routeDraft.trim().toUpperCase().split(/\s+/).join(" ") === asel.Route.join(" ")) return;
-    let fixes: string[] = routeDraft.trim().toUpperCase().split(/\s+/);
-    if (!asel.Direction) fixes = fixes.reverse();     // the display shows westbound routes the other way round
+    const fixes: string[] = routeDraft.trim().toUpperCase().split(/\s+/);     // routes are shown in the order they are flown, whichever way the flight goes
     await save("route", fixes.join(" "));
   }
 
@@ -164,6 +163,9 @@
         value={asel.Callsign}
         isDisabled={true}
       />
+      {#if asel.Direction !== undefined && asel.Direction !== null}
+        <span class="ml-2 mr-1 px-2 py-0.5 self-end mb-1 text-xs font-bold border-2 {asel.Direction ? 'bg-blue-10 text-black border-blue-10' : 'bg-yellow-300 text-black border-yellow-300'}" title={asel.Direction ? "Eastbound: the route is shown in the order it is flown, west to east" : "Westbound: the route is shown in the order it is flown, east to west"}>{asel.Direction ? "EASTBOUND \u2192" : "\u2190 WESTBOUND"}</span>
+      {/if}
       <div class="relative" title={isNofp(asel.Type) ? "No aircraft type - click to open the flight plan" : ""}>
         <TextInput
           label={"Type"}
