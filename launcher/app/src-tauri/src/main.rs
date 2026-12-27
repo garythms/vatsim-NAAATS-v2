@@ -543,6 +543,7 @@ fn oceanic_manifest() -> Result<OceanicManifest, String> {
 
 #[derive(Serialize)]
 struct OceanicStatus {
+    supported: bool,                    // false on a Mac: TrackAudio for Oceanic is a Windows installer, so nothing there asks for it
     installed: bool,                    // the installer of TrackAudio for Oceanic has been run here
     update_available: Option<bool>,     // None when the release cannot be checked
     latest_version: Option<String>,
@@ -557,6 +558,7 @@ async fn oceanic_status(window: WebviewWindow, app: tauri::AppHandle) -> Result<
     let latest = vnaaats_core::Bg::start(oceanic_manifest).get(10).and_then(|r| r.0.ok());
     let ta_running = vnaaats_core::Bg::start(|| trackaudio_running()).get(5).map(|r| r.0).unwrap_or(false);
     Ok(OceanicStatus {
+        supported: cfg!(windows),
         installed: saved.oceanic_built.is_some(),
         update_available: latest.as_ref().map(|m| saved.oceanic_built.as_deref() != Some(m.built.as_str())),
         latest_version: latest.map(|m| m.version),

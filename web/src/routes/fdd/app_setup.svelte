@@ -179,7 +179,7 @@
         </div>
       {/if}
       {#if st && !updated && !(pluginOk && sectorOk)}
-        <div class="text-sm mb-1">The sector pack and plugin must be up to date to use vNAAATS. Update now, or quit FDD for Windows:</div>
+        <div class="text-sm mb-1">The sector pack and plugin must be up to date to use vNAAATS. Update now, or quit {app.APP_NAME}:</div>
         <ul class="list-disc ml-5 mb-3 text-sm">
           {#if st.up_to_date === false}<li>A newer vNAAATS plugin{st.latest_version ? " (" + st.latest_version + ")" : ""}</li>{/if}
           {#if st.airlines_up_to_date === false}<li>A newer airline list (ICAO_Airlines.txt)</li>{/if}
@@ -246,7 +246,7 @@
 {:else if show}
   <div class="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto" style="background: #0b1b30;">
     <div class="w-[34rem] max-w-full max-h-full overflow-y-auto bg-blue-3 border-2 border-blue-10 text-white font-regular p-4">
-      <div class="text-xl font-bold mb-1">FDD for Windows - {firstTime ? "one-time setup" : "setup"}</div>
+      <div class="text-xl font-bold mb-1">{app.APP_NAME} - {firstTime ? "one-time setup" : "setup"}</div>
       <div class="mb-3 text-sm opacity-80">{firstTime ? "This only needs doing once. Next time the app opens straight to the display and only asks you if an update is needed." : "A quick check that this computer is ready."}{st ? " (app " + st.app_version + ")" : ""}</div>
       <details class="mb-3 border border-blue-6 bg-blue-4 p-2" open={firstTime}>
         <summary class="cursor-pointer font-bold text-sm">Watch the how-to video (about a minute): getting vNAAATS working in EuroScope</summary>
