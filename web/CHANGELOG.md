@@ -2,7 +2,7 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
-## Unreleased
+## 2.19.6 - 2026-12-27
 - Routes (flight strips, the flight plan window, the track list and the position report window) are now always written left to right in the order they are flown, eastbound or westbound, instead of westbound flights being turned round. The flight plan window shows an EASTBOUND or WESTBOUND badge next to the callsign.
 
 ## 2.19.5 - 2026-12-27
