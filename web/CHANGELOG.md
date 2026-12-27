@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.19.7 - 2026-12-27
+- FDD for Windows: a sector pack or plugin update that turns up while EuroScope is running no longer covers the display in the middle of a control session (it could not be installed then anyway). A small "Update waiting" note shows instead, and the update is asked for again once EuroScope is closed.
+
 ## 2.19.6 - 2026-12-27
 - Routes (flight strips, the flight plan window, the track list and the position report window) are now always written left to right in the order they are flown, eastbound or westbound, instead of westbound flights being turned round. The flight plan window shows an EASTBOUND or WESTBOUND badge next to the callsign.
 
