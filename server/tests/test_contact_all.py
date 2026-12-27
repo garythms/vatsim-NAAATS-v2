@@ -55,6 +55,15 @@ class ContactAllTests(unittest.TestCase):
         self.assertLess(ca.nm_to_exit("CZQO_CTR", 52.0, -31.0, True), 60)
         self.assertIsNone(ca.nm_to_exit("CZQO_CTR", 52.0, -35.0, None))
 
+    def test_aircraft_only_skimming_a_corner_are_left_out(self):
+        # inside the outline just under the 63.5N northern edge, heading north-east: out of it within a few miles. The same place heading south-west stays in.
+        self.net.positions = {"SKIM": (64.2, -57.5), "DEEP": (64.2, -57.5), "MID": (52.0, -45.0)}
+        self.net.pilots = {"SKIM": {"altitude": 40000, "groundspeed": 480, "heading": 60}, "DEEP": {"altitude": 40000, "groundspeed": 480, "heading": 200},
+                           "MID": {"altitude": 35000, "groundspeed": 450, "heading": 90}}
+        self.assertEqual(sorted(self.c.aircraft("CZQO_CTR")), ["DEEP", "MID"])
+        self.assertLess(ca.nm_inside_ahead("CZQO_CTR", 64.2, -57.5, 60), 60)
+        self.assertIsNone(ca.nm_inside_ahead("CZQO_CTR", 64.2, -57.5, None))
+
     def test_distances_and_choosing_which_aircraft(self):
         self.net.positions = {"A1": (52.0, -45.0), "A2": (56.0, -40.0), "A3": (46.0, -35.0)}
         for cs in self.net.positions:

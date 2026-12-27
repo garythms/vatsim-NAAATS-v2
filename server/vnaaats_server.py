@@ -2045,12 +2045,11 @@ def contactme_telex(cpdlc, network, pos, cs):
         st = cpdlc.station_for_sender(pos)
         if not st or cs not in (st.ping_online([cs]) or set()):
             return
-        freq, logon = "", ""
+        freq = ""
         if network:
             with network.lock:
-                me = next((c for c in network.controllers if str(c.get("callsign", "")).upper() == pos.upper()), {})
-            freq, logon = me.get("frequency", ""), me.get("logon", "")
-        st.send_telex(cs, cpdlc_mod.contact_me_telex_text(cpdlc_mod.station_display_name(pos), freq, cpdlc_mod.just_signed_on(logon)), by="auto (contact me)")
+                freq = next((c.get("frequency", "") for c in network.controllers if str(c.get("callsign", "")).upper() == pos.upper()), "")
+        st.send_telex(cs, cpdlc_mod.contact_me_telex_text(cpdlc_mod.station_display_name(pos), freq, cpdlc_mod.controller_just_signed_on(network, pos)), by="auto (contact me)")
     except Exception as e:
         log.warning("contact me telex to %s failed: %s", cs, e)
 

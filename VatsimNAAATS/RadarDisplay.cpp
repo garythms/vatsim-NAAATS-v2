@@ -511,6 +511,12 @@ static void TypeThread(void* arg) {
 // so if the controller clicks away the run stops at once and the rest are reported as not sent. A command the FDD cancels (Stop) is skipped.
 struct CBurstJob { vector<std::pair<int, string>> Items; string ChatMsg; };   // (command id, callsign)
 
+// The Contact Me chat message. A controller who signed on a few minutes ago is asked to be given a moment (the server marks those commands ".contactme wait")
+static string ContactMeMessage(const string& who, const char* freq, bool wait) {
+	return string("*THIS IS AN AUTOMATED MESSAGE* - Please contact ") + who + " on " + freq + " ** CALLSIGN ONLY **" + (wait ? " - Please wait 1-2 minutes before calling" : "");
+}
+static bool WantsWait(const string& text) { return text.size() > 5 && text.compare(text.size() - 5, 5, " wait") == 0; }
+
 static bool PutClipboardText(const string& text) {
 	bool ok = false;
 	for (int attempt = 0; attempt < 5 && !ok; attempt++) {
@@ -799,7 +805,7 @@ void CRadarDisplay::RunRemoteCommands()
 			if (me.IsValid() && me.GetPrimaryFrequency() > 100.0) snprintf(fb, sizeof(fb), "%.3f", me.GetPrimaryFrequency());
 			string who = (me.IsValid() && me.GetCallsign() && me.GetCallsign()[0]) ? string(me.GetCallsign()) : string("me");
 			CBurstJob* bj = new CBurstJob();
-			bj->ChatMsg = string("*THIS IS AN AUTOMATED MESSAGE* - Please contact ") + who + " on " + fb + " ** CALLSIGN ONLY **";
+			bj->ChatMsg = ContactMeMessage(who, fb, WantsWait(typeBacklog.front().Text));
 			size_t used = 0;
 			while (used < typeBacklog.size() && typeBacklog[used].Type == "contactme") {
 				const CDataHandler::CRemoteCommand& c = typeBacklog[used++];
@@ -971,7 +977,7 @@ void CRadarDisplay::RunRemoteCommands()
 					if (me.IsValid() && me.GetPrimaryFrequency() > 100.0) snprintf(fb, sizeof(fb), "%.3f", me.GetPrimaryFrequency());
 					job->Callsign = cmd.Callsign;
 					string who = (me.IsValid() && me.GetCallsign() && me.GetCallsign()[0]) ? string(me.GetCallsign()) : string("me");
-					job->ChatMsg = string("*THIS IS AN AUTOMATED MESSAGE* - Please contact ") + who + " on " + fb + " ** CALLSIGN ONLY **";
+					job->ChatMsg = ContactMeMessage(who, fb, WantsWait(cmd.Text));
 					job->Click = false; job->HomeContact = false;
 				}
 				else if (job->Click && CDataHandler::HomeContact) { job->HomeContact = true; job->Click = false; }   // hover + Home instead of typing and clicking

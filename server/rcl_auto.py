@@ -390,8 +390,9 @@ class RclAuto:
         if not self.contact:
             return []
         calls = [c for c in self.contact.aircraft(sender) if c not in self.contacted]
+        text = cpdlc_mod.contact_me_text(self.network, sender)       # a controller who signed on under 5 minutes ago: "please wait 1-2 minutes"
         for cs in calls:
-            self.queue.add(sender.upper(), "contactme", cs, {"text": ".contactme"}, by=CONTACT_BY[:60])
+            self.queue.add(sender.upper(), "contactme", cs, {"text": text}, by=CONTACT_BY[:60])
             self.contacted.add(cs)
         if calls:
             log.info("Auto contact me: %d aircraft sent Contact Me via %s", len(calls), sender)

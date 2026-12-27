@@ -138,6 +138,21 @@ def just_signed_on(logon, now=None):
     return 0 <= secs < SIGNON_NEW_MINUTES * 60
 
 
+def controller_just_signed_on(network, position, now=None):
+    """True when this controller position signed on less than SIGNON_NEW_MINUTES ago, from the VATSIM feed copy in the network object."""
+    try:
+        with network.lock:
+            me = next((c for c in network.controllers if str(c.get("callsign", "")).upper() == str(position).upper()), {})
+        return just_signed_on(me.get("logon", ""), now)
+    except Exception:
+        return False
+
+
+def contact_me_text(network, position):
+    """The Contact Me command text: ".contactme wait" (the plugin adds "please wait 1-2 minutes") for a controller who has only just signed on."""
+    return ".contactme wait" if controller_just_signed_on(network, position) else ".contactme"
+
+
 def contact_me_telex_text(name, freq="", new_signon=False):
     """Sent quietly with Contact Me to a pilot who is on telex (not CPDLC), so they know to call on voice.
     new_signon: the controller signed on a few minutes ago, so the pilot is asked to wait 1-2 minutes before calling."""
