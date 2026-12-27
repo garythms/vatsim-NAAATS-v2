@@ -509,7 +509,12 @@ static void TypeThread(void* arg) {
 // A whole batch of Contact Me messages is typed in one run: EuroScope is brought to the front once, the controller's clipboard is saved once, and for each aircraft
 // the command line is emptied, ".msg CALLSIGN text" is pasted and Enter pressed, with only a short pause between aircraft. The window in front is checked before every step,
 // so if the controller clicks away the run stops at once and the rest are reported as not sent. A command the FDD cancels (Stop) is skipped.
-struct CBurstJob { vector<std::pair<int, string>> Items; string ChatMsg; };   // (command id, callsign)
+struct CBurstJob {
+	vector<std::pair<int, string>> Items;   // (command id, callsign)
+	string ChatMsg;                          // Contact Me: the one message sent to every aircraft (".msg CALLSIGN " is put in front)
+	vector<string> Lines;                    // Auto RCL: the whole ".msg CALLSIGN text" line for each item (a different text for every aircraft); empty for Contact Me
+	bool ClickFreq = false;                  // Auto RCL: select 131.900 in the channel list once before the first line
+};
 
 // The Contact Me chat message. A controller who signed on a few minutes ago is asked to be given a moment (the server marks those commands ".contactme wait")
 static string ContactMeMessage(const string& who, const char* freq, bool wait) {
@@ -562,7 +567,12 @@ static void BurstThread(void* arg) {
 		EnumWindows(FindEsWindow, (LPARAM)&es);
 		if (!es) failWhy = "EuroScope's window was not found";
 		else if (!BringEsToFront(es)) failWhy = "Windows would not let the plugin bring EuroScope to the front - click on EuroScope and try again";
-		CLogger::Log(CLogType::NORM, "Contact Me burst: " + to_string(job->Items.size()) + " aircraft" + (failWhy.empty() ? "" : " (not started: " + failWhy + ")"), "BurstThread");
+		if (failWhy.empty() && job->ClickFreq && CDataHandler::RclFreqClick) {
+			string clickWhy;
+			if (!ClickEsFreq(es, clickWhy)) failWhy = clickWhy.empty() ? string("could not select 131.900 in EuroScope") : clickWhy;
+			else Sleep(100);
+		}
+		CLogger::Log(CLogType::NORM, string(job->Lines.empty() ? "Contact Me" : "RCL") + " burst: " + to_string(job->Items.size()) + " aircraft" + (failWhy.empty() ? "" : " (not started: " + failWhy + ")"), "BurstThread");
 		if (failWhy.empty()) {
 			auto esInFront = [&]() -> bool {
 				HWND f = GetForegroundWindow();
@@ -570,7 +580,7 @@ static void BurstThread(void* arg) {
 				if (f) GetWindowThreadProcessId(f, &p2);
 				return p2 == GetCurrentProcessId();
 			};
-			const string interrupted = "interrupted - you switched away from EuroScope, so this Contact Me was NOT sent";
+			const string interrupted = "interrupted - you switched away from EuroScope, so this message was NOT sent";
 			vector<INPUT> in;
 			auto send = [&]() { if (!in.empty()) SendInput((UINT)in.size(), in.data(), sizeof(INPUT)); in.clear(); };
 			auto key = [&](WORD vk) { INPUT d = {}; d.type = INPUT_KEYBOARD; d.ki.wVk = vk; in.push_back(d); INPUT u = d; u.ki.dwFlags = KEYEVENTF_KEYUP; in.push_back(u); };
@@ -587,7 +597,7 @@ static void BurstThread(void* arg) {
 				send();
 				Sleep(50);
 				if (!esInFront()) { failWhy = interrupted; break; }
-				if (!PutClipboardText(".msg " + cs + " " + job->ChatMsg)) { failWhy = "Windows would not let the plugin use the clipboard"; break; }
+				if (!PutClipboardText(job->Lines.empty() ? ".msg " + cs + " " + job->ChatMsg : job->Lines[done])) { failWhy = "Windows would not let the plugin use the clipboard"; break; }
 				ownClip = true; ourSeq = GetClipboardSequenceNumber();
 				{
 					INPUT c = {}; c.type = INPUT_KEYBOARD; c.ki.wVk = VK_CONTROL; in.push_back(c);
@@ -599,7 +609,7 @@ static void BurstThread(void* arg) {
 				Sleep(150);                                                     // EuroScope takes the paste before the clipboard changes again
 				if (!esInFront()) { failWhy = interrupted; break; }
 				key(VK_RETURN); send();
-				CDataHandler::ReportRemoteResult(id, true, "Contact Me chat message sent to " + cs + " (EuroScope gives no confirmation)");
+				CDataHandler::ReportRemoteResult(id, true, job->Lines.empty() ? "Contact Me chat message sent to " + cs + " (EuroScope gives no confirmation)" : "RCL message sent to " + cs + " (EuroScope gives no confirmation)");
 				Sleep(gap);
 			}
 			if (ownClip) {
@@ -614,9 +624,9 @@ static void BurstThread(void* arg) {
 	catch (...) { failWhy = "plugin error while typing"; }
 	for (size_t i = done; i < job->Items.size(); i++) {
 		if (CDataHandler::IsCancelled(job->Items[i].first)) continue;
-		CDataHandler::ReportRemoteResult(job->Items[i].first, false, failWhy.empty() ? string("Contact Me not sent") : failWhy);
+		CDataHandler::ReportRemoteResult(job->Items[i].first, false, failWhy.empty() ? string("message not sent") : failWhy);
 	}
-	if (!failWhy.empty()) CLogger::Log(CLogType::WARN, "Contact Me burst stopped: " + failWhy, "BurstThread");
+	if (!failWhy.empty()) CLogger::Log(CLogType::WARN, string(job->Lines.empty() ? "Contact Me" : "RCL") + " burst stopped: " + failWhy, "BurstThread");
 	InterlockedExchange(&TypingBusy, 0);
 	delete job;
 }
@@ -811,6 +821,23 @@ void CRadarDisplay::RunRemoteCommands()
 				const CDataHandler::CRemoteCommand& c = typeBacklog[used++];
 				if (c.Callsign.empty() || c.Callsign.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") != string::npos || !(c.Text == ".contactme" || c.Text.rfind(".contactme ", 0) == 0)) { CDataHandler::ReportRemoteResult(c.Id, false, "refused: not an allowed command"); continue; }
 				bj->Items.push_back(std::make_pair(c.Id, c.Callsign));
+			}
+			typeBacklog.erase(typeBacklog.begin(), typeBacklog.begin() + used);
+			if (bj->Items.empty()) delete bj;
+			else { InterlockedExchange(&TypingBusy, 1); _beginthread(BurstThread, 0, (void*)bj); }
+			lastTyped = clock();
+		}
+		else if (CDataHandler::Burst && CDataHandler::AutoType && typeBacklog.front().Type == "natmsg") {
+			// Auto RCL: every reminder waiting at the front of the line goes out in one run, each pasted whole and sent at once (the same run as Contact Me)
+			CBurstJob* bj = new CBurstJob();
+			bj->ClickFreq = true;
+			size_t used = 0;
+			while (used < typeBacklog.size() && typeBacklog[used].Type == "natmsg") {
+				const CDataHandler::CRemoteCommand& c = typeBacklog[used++];
+				string want = ".msg " + c.Callsign + " ";
+				if (c.Callsign.empty() || c.Callsign.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") != string::npos || c.Text.rfind(want, 0) != 0 || c.Text.size() > 1500 || c.Text.find_first_of("\r\n") != string::npos) { CDataHandler::ReportRemoteResult(c.Id, false, "refused: not an allowed command"); continue; }
+				bj->Items.push_back(std::make_pair(c.Id, c.Callsign));
+				bj->Lines.push_back(c.Text);
 			}
 			typeBacklog.erase(typeBacklog.begin(), typeBacklog.begin() + used);
 			if (bj->Items.empty()) delete bj;

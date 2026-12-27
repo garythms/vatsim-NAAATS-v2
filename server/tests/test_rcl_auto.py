@@ -460,23 +460,17 @@ class TenMinuteScanTests(Base):
         self.poll()
         self.assertEqual(self.rcl.tick(), "BAW1")                       # the next scan finds it
 
-    def test_the_scan_collects_a_batch_and_sends_one_per_tick(self):
+    def test_the_scan_collects_a_batch_and_queues_it_together(self):
         rec2 = {"callsign": "BAW2", "route": "A B", "routeEtas": "1300 1330", "trackedBy": ""}
         self.net.flights = [self.rec, rec2]
         self.net.pos["BAW2"] = (51.0, -8.0)
         self.net.pilots["BAW2"] = {"groundspeed": 450}
         self.poll()
-        first = self.rcl.tick()
+        self.rcl.tick()
         self.assertEqual(self.rcl.status()["batch"]["total"], 2)
         c = self.q.pending_for("CZQO_CTR")
-        self.q.done(c[0]["id"], True, "")
-        self.rcl.done(c[0], True, "")
-        self.assertIsNone(self.rcl.tick())                              # paced: the next message waits PACE_SECONDS after the last finished
-        self.t[0] += r.PACE_SECONDS - 1
-        self.assertIsNone(self.rcl.tick())
-        self.t[0] += 2
-        second = self.rcl.tick()
-        self.assertEqual({first, second}, {"BAW1", "BAW2"})
+        self.assertEqual({x["callsign"] for x in c}, {"BAW1", "BAW2"})  # both are queued in the same tick: the plugin types them in one run
+        self.assertIsNone(self.rcl.tick())                              # and nothing is queued twice
 
     def test_status_has_no_ask_first(self):
         st = self.rcl.status()

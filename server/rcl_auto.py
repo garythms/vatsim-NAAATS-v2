@@ -61,6 +61,7 @@ VOICE_QUIET_SECONDS = 2         # and nothing is queued until the frequency has 
 MAX_PAUSE_MINUTES = 240
 EST_RCL_SECONDS = 3             # rough time EuroScope needs for one RCL reminder (typed, then a rest): only used for the estimate on the start-up box
 EST_CONTACT_SECONDS = 0.5       # and for one Contact Me (they go out together in one quick burst)
+MAX_QUEUED_AT_ONCE = 25         # every reminder that is due goes to the plugin together (up to this many), which types them one after another in a single run
 PACE_SECONDS = 2                # a reminder is typed no sooner than this after the one before it finished: EuroScope gets a rest between messages instead of a typed burst
 STALL_SECONDS = 60            # released flights with nothing in flight and no progress for this long: the batch is abandoned
 BY = "AUTO"
@@ -755,7 +756,8 @@ class RclAuto:
             return None                                              # pace the messages: the next one waits its turn
         if to_send and t < self.radio_busy_until(sender):
             return None                                              # somebody is talking on the sender's TrackAudio: wait until it is quiet
-        for cs, rec, tr, voice_kind, tkey in to_send:
+        queued = None
+        for cs, rec, tr, voice_kind, tkey in to_send[:MAX_QUEUED_AT_ONCE]:
             body = self.message_body(cs, rec, sender, voice_kind, t)
             typ, _, args, err = commands_mod.clean_command(body)
             if err:
@@ -767,8 +769,8 @@ class RclAuto:
                 self.tries[tkey] = {"n": tr["n"] + 1, "next": t + RETRY_SECONDS}
             self.hist(cs, "message", ("Voice clearance message queued on %s" if voice_kind else "EuroScope message queued on %s") % sender)
             log.info("Auto RCL %s queued for %s via %s", "voice message" if voice_kind else "REQ", cs, sender)
-            return cs
-        return None
+            queued = cs                                              # all of them go in the same poll: the plugin types them in one run, back to back
+        return queued
 
     def done(self, cmd, ok, msg=""):
         """Called when the plugin reports back on one of our commands (cmd is the finished queue item)."""
