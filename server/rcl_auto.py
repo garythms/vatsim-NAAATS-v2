@@ -61,6 +61,7 @@ VOICE_QUIET_SECONDS = 2         # and nothing is queued until the frequency has 
 MAX_PAUSE_MINUTES = 240
 EST_RCL_SECONDS = 3             # rough time EuroScope needs for one RCL reminder (typed, then a rest): only used for the estimate on the start-up box
 EST_CONTACT_SECONDS = 0.5       # and for one Contact Me (they go out together in one quick burst)
+MAX_QUEUED_AT_ONCE = 25         # every reminder that is due goes to the plugin together (up to this many), which types them one after another in a single run
 PACE_SECONDS = 2                # a reminder is typed no sooner than this after the one before it finished: EuroScope gets a rest between messages instead of a typed burst
 STALL_SECONDS = 60            # released flights with nothing in flight and no progress for this long: the batch is abandoned
 BY = "AUTO"
@@ -118,9 +119,9 @@ def oca_state(pos, eastbound):
         return "past"
     if eastbound is False and lon < OCA_WEST_LON:
         return "past"
-    if lat < OCA_MIN_LAT or lat > OCA_MAX_LAT:
-        return "before"
     if OCA_WEST_LON <= lon <= OCA_EAST_LON:
+        # Between 53W and 15W the flight is over the ocean whatever its latitude: a flight that has dipped below 43N on its way to New York
+        # (OTA620 at 43N040W, heading for 41N050W) or one over the Azores is not waiting to enter, and was being sent a reminder
         return "inside"
     return "before"
 
@@ -390,8 +391,9 @@ class RclAuto:
         if not self.contact:
             return []
         calls = [c for c in self.contact.aircraft(sender) if c not in self.contacted]
+        text = cpdlc_mod.contact_me_text(self.network, sender)       # a controller who signed on under 5 minutes ago: "please wait 1-2 minutes"
         for cs in calls:
-            self.queue.add(sender.upper(), "contactme", cs, {"text": ".contactme"}, by=CONTACT_BY[:60])
+            self.queue.add(sender.upper(), "contactme", cs, {"text": text}, by=CONTACT_BY[:60])
             self.contacted.add(cs)
         if calls:
             log.info("Auto contact me: %d aircraft sent Contact Me via %s", len(calls), sender)
@@ -754,7 +756,8 @@ class RclAuto:
             return None                                              # pace the messages: the next one waits its turn
         if to_send and t < self.radio_busy_until(sender):
             return None                                              # somebody is talking on the sender's TrackAudio: wait until it is quiet
-        for cs, rec, tr, voice_kind, tkey in to_send:
+        queued = None
+        for cs, rec, tr, voice_kind, tkey in to_send[:MAX_QUEUED_AT_ONCE]:
             body = self.message_body(cs, rec, sender, voice_kind, t)
             typ, _, args, err = commands_mod.clean_command(body)
             if err:
@@ -766,8 +769,8 @@ class RclAuto:
                 self.tries[tkey] = {"n": tr["n"] + 1, "next": t + RETRY_SECONDS}
             self.hist(cs, "message", ("Voice clearance message queued on %s" if voice_kind else "EuroScope message queued on %s") % sender)
             log.info("Auto RCL %s queued for %s via %s", "voice message" if voice_kind else "REQ", cs, sender)
-            return cs
-        return None
+            queued = cs                                              # all of them go in the same poll: the plugin types them in one run, back to back
+        return queued
 
     def done(self, cmd, ok, msg=""):
         """Called when the plugin reports back on one of our commands (cmd is the finished queue item)."""

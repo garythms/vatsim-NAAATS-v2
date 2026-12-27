@@ -356,6 +356,15 @@ class AutomationTests(unittest.TestCase):
     def test_contact_me_text(self):
         self.assertEqual(c.contact_me_telex_text("Shanwick Radio", "127.9"), "PLEASE CONTACT SHANWICK RADIO ON VOICE 127.900 ** CALLSIGN ONLY **")
         self.assertEqual(c.contact_me_telex_text("Gander", ""), "PLEASE CONTACT GANDER ON VOICE ** CALLSIGN ONLY **")
+        self.assertEqual(c.contact_me_telex_text("Gander", "", True), "PLEASE CONTACT GANDER ON VOICE ** CALLSIGN ONLY ** - PLEASE WAIT 1-2 MINUTES BEFORE CALLING")
+
+    def test_just_signed_on(self):
+        now = 1766800000.0
+        iso = lambda secs: __import__("datetime").datetime.fromtimestamp(now - secs, __import__("datetime").timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.123456Z")
+        self.assertTrue(c.just_signed_on(iso(120), now))
+        self.assertFalse(c.just_signed_on(iso(400), now))
+        self.assertFalse(c.just_signed_on("", now))
+        self.assertFalse(c.just_signed_on("nonsense", now))
 
     def test_near_oceanic(self):
         tracks = [{"route": [{"latitude": 52, "longitude": -15}, {"latitude": 52, "longitude": -30}]}]
