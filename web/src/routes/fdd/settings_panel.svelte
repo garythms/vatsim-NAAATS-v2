@@ -136,7 +136,7 @@
     <div transition:fly={{ y: 24, duration: 220 }} class="w-full max-w-xl max-h-full overflow-y-auto bg-blue-2 border-2 border-blue-10 text-white font-web">
       <div class="flex flex-row justify-between items-center px-3 py-1 bg-blue-3 font-bold">
         <span>Plugin settings</span>
-        {#if app.inApp()}<button class="ml-auto mr-2 px-3 py-0.5 text-sm font-bold border-2 border-blue-10 bg-blue-4 hover:bg-blue-10 hover:text-black" title="Open the FDD for Windows setup again (folder, access, EuroScope, VACS, audio client)" on:click={() => { settingsOpen.set(false); app.setupOpen.set(true); }}>App setup...</button>{/if}
+        {#if app.inApp()}<button class="ml-auto mr-2 px-3 py-0.5 text-sm font-bold border-2 border-blue-10 bg-blue-4 hover:bg-blue-10 hover:text-black" title="Open the FDD app setup again (folder, access, EuroScope, VACS, audio client)" on:click={() => { settingsOpen.set(false); app.setupOpen.set(true); }}>App setup...</button>{/if}
         <button class="{app.inApp() ? '' : 'ml-auto'} mr-2 px-3 py-0.5 text-sm font-bold border-2 border-blue-10 bg-blue-4 hover:bg-blue-10 hover:text-black" title="What changed in the latest release" on:click={() => { settingsOpen.set(false); whatsNewOpen.set(true); }}>What's new</button>
         <button class="px-3 py-0.5 text-sm font-bold border-2 border-blue-10 bg-blue-4 hover:bg-blue-10 hover:text-black" on:click={() => settingsOpen.set(false)}>Close</button>
       </div>
@@ -147,9 +147,9 @@
       {#if app.inApp()}
         <div class="mx-3 mb-3 p-2 border border-blue-6 bg-blue-3 text-sm">
           <div class="font-bold">Audio client: {app.audioGet() === "afv" ? "Audio for VATSIM" : app.audioGet() === "trackaudio" ? "TrackAudio" : "none chosen"}</div>
-          <div class="text-xs opacity-80 mb-2">To switch between Audio for VATSIM and TrackAudio, have the setup screen shown again the next time FDD for Windows starts, and choose there.</div>
+          <div class="text-xs opacity-80 mb-2">To switch between Audio for VATSIM and TrackAudio, have the setup screen shown again the next time {app.APP_NAME} starts, and choose there.</div>
           {#if setupAgain}
-            <span class="text-green-300">The setup screen will open the next time you start FDD for Windows.</span>
+            <span class="text-green-300">The setup screen will open the next time you start {app.APP_NAME}.</span>
             <button class="ml-2 underline" on:click={() => { app.setupAgainSet(false); setupAgain = app.setupAgainGet(); }}>Cancel</button>
           {:else}
             <button class="px-3 py-1 font-bold bg-blue-10 text-black" on:click={() => { app.setupAgainSet(true); setupAgain = app.setupAgainGet(); }}>Change audio client at next start</button>

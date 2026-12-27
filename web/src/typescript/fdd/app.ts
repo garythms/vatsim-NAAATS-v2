@@ -9,8 +9,12 @@ export type AppStatus = {
   dll_copies?: number; stale_copies?: number; latest_version: string | null; latest_sha: string | null; up_to_date: boolean | null;
   airlines_found: boolean; airlines_up_to_date: boolean | null; font_found?: boolean;
   cfg_exists: boolean; cfg_has_key: boolean; cfg_contact_key?: number | null; error: string | null;
-  euroscope_running?: boolean; sector_name?: string | null; sector_up_to_date?: boolean | null; key_status?: string | null; key_expires?: number | null;
+  euroscope_running?: boolean; sector_name?: string | null; sector_up_to_date?: boolean | null; key_status?: string | null; key_expires?: number | null; timings?: string[];
 };
+
+/** What this app is called on this computer: the Mac copy runs the same web app with a Mac browser engine. */
+export const IS_MAC: boolean = (() => { try { return /Mac/i.test(navigator.platform || navigator.userAgent) && !/Win/i.test(navigator.userAgent); } catch (e) { return false; } })();
+export const APP_NAME: string = IS_MAC ? "FDD for Mac" : "FDD for Windows";
 
 function tauri(): any { try { return (window as any).__TAURI__; } catch (e) { return null; } }
 export function inApp(): boolean { return !!tauri()?.core?.invoke; }
@@ -19,7 +23,7 @@ async function call<T>(cmd: string, args: Record<string, unknown> = {}): Promise
   return await tauri().core.invoke(cmd, args) as T;
 }
 
-export const status = (): Promise<AppStatus> => call<AppStatus>("status");
+export const status = (): Promise<AppStatus> => call<AppStatus>("status").then((st) => { if (st.timings?.length) console.info("[app startup checks] " + st.timings.join(", ")); return st; });
 /** Closes FDD for Windows at once. A copy of the app that is too old to have this command closes its window instead (it may ask "Quit?" first). */
 export async function quitApp(): Promise<void> {
   try { await call("quit_app"); return; } catch (e) { /* older app */ }
@@ -32,7 +36,7 @@ export const updateSector = (): Promise<string> => call("update_sector");
 export const saveContactKey = (code: number): Promise<void> => call("save_contact_key", { code });
 export type ProfileInfo = { profiles: number; realname: string; certificate: string; rating: number | null; has_password: boolean; euroscope_running: boolean };
 /** TrackAudio for Oceanic: a build of TrackAudio that can send SELCAL tones on the controller's frequency itself. Downloaded and installed only when the controller agrees. */
-export type OceanicStatus = { installed: boolean; update_available: boolean | null; latest_version: string | null; trackaudio_running: boolean; trackaudio_path: string | null };
+export type OceanicStatus = { supported?: boolean; installed: boolean; update_available: boolean | null; latest_version: string | null; trackaudio_running: boolean; trackaudio_path: string | null };
 export const oceanicStatus = (): Promise<OceanicStatus> => call<OceanicStatus>("oceanic_status");
 export const oceanicInstall = (): Promise<string> => call<string>("oceanic_install");
 /** Discord Rich Presence (the "Playing vNAAATS" card). Returns false when Discord is not running or the app has no Discord application id yet. */
@@ -144,7 +148,7 @@ export const errDetail = writable<string>("");
 // Turns a raw error from the app into a sentence a controller can act on. The raw text is kept in errDetail.
 export function friendlyError(raw: string): string {
   const r = raw.toLowerCase();
-  if (/not allowed|acl|permission list/.test(r)) return "This version of the app is missing a permission it needs. Close FDD for Windows and open it again so it can update itself, then try again.";
+  if (/not allowed|acl|permission list/.test(r)) return "This version of the app is missing a permission it needs. Close " + APP_NAME + " and open it again so it can update itself, then try again.";
   if (/euroscope is (open|running)|close euroscope/.test(r)) return "EuroScope is open. Close it first, then try again.";
   if (/os error (5)\b|access is denied|permission denied/.test(r)) return "Windows would not let the app change that file. Close EuroScope and anything else using the folder, then try again.";
   if (/os error (32)\b|being used by another process|sharing violation/.test(r)) return "A file is in use by another program. Close EuroScope, then try again.";

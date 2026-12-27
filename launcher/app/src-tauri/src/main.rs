@@ -61,7 +61,7 @@ fn sector_file_name(zip_name: &str) -> String {
 
 /// The sector pack release on GitHub: (zip download address, file name, a label that changes whenever the file is replaced).
 fn sector_latest() -> Result<(String, String, String), String> {
-    let resp = ureq::get(SECTOR_RELEASE).set("User-Agent", "vnaaats-app").timeout(std::time::Duration::from_secs(30)).call().map_err(|e| format!("could not check for a sector pack: {}", e))?;
+    let resp = ureq::get(SECTOR_RELEASE).set("User-Agent", "vnaaats-app").timeout(std::time::Duration::from_secs(10)).call().map_err(|e| format!("could not check for a sector pack: {}", e))?;
     let v: serde_json::Value = serde_json::from_reader(resp.into_reader()).map_err(|e| e.to_string())?;
     let a = v["assets"].as_array().and_then(|l| l.iter().find(|a| a["name"].as_str().map(|n| n.to_ascii_lowercase().ends_with(".zip")).unwrap_or(false))).ok_or("the sector pack release has no zip file")?;
     let url = a["browser_download_url"].as_str().ok_or("no download address")?.to_string();
@@ -75,7 +75,7 @@ fn sector_latest() -> Result<(String, String, String), String> {
 /// Ask the server whether this key is accepted. "ok", or why not ("unknown", "expired", "revoked").
 /// None when it cannot be told (offline, or an older server without the check): the app then does not warn.
 fn key_check(key: &str) -> (Option<String>, Option<i64>) {
-    match ureq::get(&format!("{}/KeyCheck", SITE)).query("code", key).timeout(std::time::Duration::from_secs(15)).call() {
+    match ureq::get(&format!("{}/KeyCheck", SITE)).query("code", key).timeout(std::time::Duration::from_secs(8)).call() {
         Ok(resp) => {
             let v: Option<serde_json::Value> = serde_json::from_reader(resp.into_reader()).ok();
             (Some("ok".to_string()), v.and_then(|v| v["expires"].as_i64()))      // older servers do not say when the key runs out
@@ -128,8 +128,21 @@ fn plugin_copies_of(root: &str, saved: &Saved, running: bool) -> Vec<PathBuf> {
 }
 
 fn euroscope_running(saved: &Saved) -> bool {
-    let name = saved.euroscope.as_deref().and_then(|p| Path::new(p).file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_else(|| "EuroScope.exe".to_string());
+    // On a Mac EuroScope is often started through a script or an app of the Wine/CrossOver setup: the process to look for is still EuroScope.exe
+    let name = saved.euroscope.as_deref().and_then(|p| Path::new(p).file_name().map(|n| n.to_string_lossy().to_string())).filter(|n| n.to_ascii_lowercase().ends_with(".exe")).unwrap_or_else(|| "EuroScope.exe".to_string());
     is_running(&name)
+}
+
+/// Adds the startup check timings to startup-timings.log in the app's log folder (kept to the last 200 lines), so a slow start can be looked at afterwards.
+fn log_timings(app: &tauri::AppHandle, times: &[String]) {
+    let Ok(dir) = app.path().app_log_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("startup-timings.log");
+    let mut lines: Vec<String> = std::fs::read_to_string(&file).map(|t| t.lines().map(String::from).collect()).unwrap_or_default();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    lines.push(format!("{} (unix time): {}", now, times.join(", ")));
+    if lines.len() > 200 { lines.drain(0..lines.len() - 200); }
+    let _ = std::fs::write(&file, lines.join("\n") + "\n");
 }
 
 fn http_get(path: &str, max: u64) -> Result<Vec<u8>, String> {
@@ -168,12 +181,23 @@ struct Status {
     key_status: Option<String>,         // "ok", "unknown", "expired", "revoked"; None when there is no key or the server cannot say
     key_expires: Option<i64>,           // when the key runs out (unix seconds); None when the server does not say
     error: Option<String>,
+    timings: Vec<String>,               // how long each check took ("sector pack 1.2s"), also written to startup-timings.log
 }
 
 #[tauri::command]
 async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, String> {
     check_origin(&window)?;
     let saved = load(&app);
+    let t0 = std::time::Instant::now();
+    // The three network questions are asked at the same time, each given 10 seconds at most, so a slow connection (or a slow DNS lookup under Wine)
+    // cannot add up to minutes before the display can be used
+    let sector_bg = if saved.root.is_some() { Some(vnaaats_core::Bg::start(sector_latest)) } else { None };
+    let latest_bg = vnaaats_core::Bg::start(|| http_get("/plugin/latest.json", 4096));
+    let es_running = {
+        let s2 = saved.clone();
+        vnaaats_core::Bg::start(move || euroscope_running(&s2)).get(5).map(|r| r.0).unwrap_or(false)
+    };
+    let mut times: Vec<String> = vec![format!("EuroScope running check {:.1}s", t0.elapsed().as_secs_f32())];
     let mut st = Status {
         app_version: env!("CARGO_PKG_VERSION").to_string(),
         root: saved.root.clone(),
@@ -195,15 +219,21 @@ async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, 
         cfg_exists: false,
         cfg_has_key: false,
         cfg_contact_key: None,
-        euroscope_running: euroscope_running(&saved),
+        euroscope_running: es_running,
         sector_name: None,
         sector_up_to_date: None,
         key_status: None,
         key_expires: None,
         error: None,
+        timings: Vec::new(),
     };
     if saved.root.is_some() {
-        if let Ok((_, name, id)) = sector_latest() {
+        let sector = match sector_bg.map(|b| b.get(10)) {
+            Some(Some((r, d))) => { times.push(format!("sector pack check {:.1}s", d.as_secs_f32())); r }
+            _ => { times.push("sector pack check: no answer in 10s".to_string()); Err("no answer".to_string()) }
+        };
+        let t_files = std::time::Instant::now();
+        if let Ok((_, name, id)) = sector {
             st.sector_name = Some(name.clone());
             // "up to date" also needs the pack's files to be there: a deleted folder must not look installed
             let files_there = vnaaats_core::find_plugin_dll(Path::new(saved.root.as_deref().unwrap_or("")), 6).is_some()
@@ -212,9 +242,10 @@ async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, 
                 && vnaaats_core::profiles_off_sector(Path::new(saved.root.as_deref().unwrap_or("")), &sector_file_name(&name)).is_empty();   // a profile still on an older sector file needs the update too
             st.sector_up_to_date = Some(saved.sector_id.as_deref() == Some(id.as_str()) && files_there);
         }
+        times.push(format!("sector pack files {:.1}s", t_files.elapsed().as_secs_f32()));
     }
     let saved2 = saved.clone();
-    let Some(root) = saved.root else { return Ok(st) };
+    let Some(root) = saved.root else { st.timings = times; return Ok(st) };
     let mut airlines_local: Option<String> = None;
     if let Some(dll) = vnaaats_core::find_plugin_dll(Path::new(&root), 6) {
         st.dll_found = true;
@@ -232,14 +263,24 @@ async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, 
             st.cfg_contact_key = c.contact_key;
             if c.has_key {
                 if let Some(k) = vnaaats_core::read_key(dir) {
-                    let (status, expires) = key_check(&k);
+                    let tk = std::time::Instant::now();
+                    let (status, expires) = match vnaaats_core::Bg::start(move || key_check(&k)).get(8) {
+                        Some((r, _)) => r,
+                        None => (None, None),           // no answer in time: the app does not warn
+                    };
+                    times.push(format!("access key check {:.1}s", tk.elapsed().as_secs_f32()));
                     st.key_status = status;
                     st.key_expires = expires;
                 }
             }
         }
     }
-    match http_get("/plugin/latest.json", 4096).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).map_err(|e| e.to_string())) {
+    let latest = match latest_bg.get(10) {
+        Some((r, d)) => { times.push(format!("plugin version check {:.1}s", d.as_secs_f32())); r }
+        None => { times.push("plugin version check: no answer in 10s".to_string()); Err("could not reach vnaaats.com (no answer in 10 seconds)".to_string()) }
+    };
+    let t_copies = std::time::Instant::now();
+    match latest.and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).map_err(|e| e.to_string())) {
         Ok(v) => {
             st.latest_version = v["version"].as_str().map(String::from);
             st.latest_sha = v["sha256"].as_str().map(String::from);
@@ -258,6 +299,10 @@ async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, 
         }
         Err(e) => st.error = Some(e),
     }
+    times.push(format!("plugin copies {:.1}s", t_copies.elapsed().as_secs_f32()));
+    times.push(format!("total {:.1}s", t0.elapsed().as_secs_f32()));
+    log_timings(&app, &times);
+    st.timings = times;
     Ok(st)
 }
 
@@ -498,6 +543,7 @@ fn oceanic_manifest() -> Result<OceanicManifest, String> {
 
 #[derive(Serialize)]
 struct OceanicStatus {
+    supported: bool,                    // false on a Mac: TrackAudio for Oceanic is a Windows installer, so nothing there asks for it
     installed: bool,                    // the installer of TrackAudio for Oceanic has been run here
     update_available: Option<bool>,     // None when the release cannot be checked
     latest_version: Option<String>,
@@ -509,12 +555,14 @@ struct OceanicStatus {
 async fn oceanic_status(window: WebviewWindow, app: tauri::AppHandle) -> Result<OceanicStatus, String> {
     check_origin(&window)?;
     let saved = load(&app);
-    let latest = oceanic_manifest().ok();
+    let latest = vnaaats_core::Bg::start(oceanic_manifest).get(10).and_then(|r| r.0.ok());
+    let ta_running = vnaaats_core::Bg::start(|| trackaudio_running()).get(5).map(|r| r.0).unwrap_or(false);
     Ok(OceanicStatus {
+        supported: cfg!(windows),
         installed: saved.oceanic_built.is_some(),
         update_available: latest.as_ref().map(|m| saved.oceanic_built.as_deref() != Some(m.built.as_str())),
         latest_version: latest.map(|m| m.version),
-        trackaudio_running: is_running("trackaudio.exe"),
+        trackaudio_running: ta_running,
         trackaudio_path: saved.trackaudio,
     })
 }
@@ -522,6 +570,11 @@ async fn oceanic_status(window: WebviewWindow, app: tauri::AppHandle) -> Result<
 /// Where the installer puts TrackAudio: per user (the default) or for all users.
 fn trackaudio_candidates() -> Vec<PathBuf> {
     let mut v = Vec::new();
+    #[cfg(not(windows))]
+    {
+        v.push(PathBuf::from("/Applications/TrackAudio.app"));
+        if let Ok(h) = std::env::var("HOME") { v.push(PathBuf::from(h).join("Applications").join("TrackAudio.app")); }
+    }
     for var in ["LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"] {
         if let Ok(base) = std::env::var(var) {
             let base = PathBuf::from(base);
@@ -536,8 +589,11 @@ fn trackaudio_candidates() -> Vec<PathBuf> {
 #[tauri::command]
 async fn oceanic_install(window: WebviewWindow, app: tauri::AppHandle) -> Result<String, String> {
     check_origin(&window)?;
-    if is_running("trackaudio.exe") {
+    if trackaudio_running() {
         return Err("close TrackAudio first, then install again".into());
+    }
+    if cfg!(not(windows)) {
+        return Err("TrackAudio for Oceanic is a Windows installer: on a Mac install it by hand (see the install guide at vnaaats.com/guide)".into());
     }
     let m = oceanic_manifest()?;
     let tmp_dir = std::env::temp_dir().join("vnaaats-trackaudio");
@@ -572,7 +628,7 @@ async fn oceanic_install(window: WebviewWindow, app: tauri::AppHandle) -> Result
         }
         let mut saved = load(&app);
         saved.oceanic_built = Some(m.built.clone());
-        if let Some(found) = trackaudio_candidates().into_iter().find(|p| vnaaats_core::is_exe(p)) {
+        if let Some(found) = trackaudio_candidates().into_iter().find(|p| is_prog(p)) {
             saved.trackaudio = Some(found.to_string_lossy().into_owned());
         }
         store(&app, &saved)?;
@@ -604,6 +660,11 @@ async fn profile_save(window: WebviewWindow, app: tauri::AppHandle, name: String
 
 fn dir_of(dll: &Path) -> Result<&Path, String> { dll.parent().ok_or_else(|| "bad folder".to_string()) }
 
+/// Something the app may start: on Windows an .exe; on a Mac also an .app or a start script (.command, .sh), as Wine and CrossOver users start things that way.
+fn is_prog(p: &Path) -> bool {
+    if cfg!(windows) { vnaaats_core::is_exe(p) } else { vnaaats_core::is_program(p) }
+}
+
 fn kind_ok(kind: &str) -> Result<(), String> {
     if ["euroscope", "vacs", "afv", "trackaudio"].contains(&kind) { Ok(()) } else { Err("unknown program".into()) }
 }
@@ -618,10 +679,10 @@ async fn pick_exe(window: WebviewWindow, app: tauri::AppHandle, kind: String) ->
         "trackaudio" => "Choose the TrackAudio program",
         _ => "Choose the VACS program",
     };
-    let Some(p) = app.dialog().file().set_parent(&window).set_title(title).add_filter("Program", &["exe"]).blocking_pick_file() else { return Ok(None) };
+    let Some(p) = app.dialog().file().set_parent(&window).set_title(title).add_filter("Program", if cfg!(windows) { &["exe"][..] } else { &["exe", "app", "command", "sh"][..] }).blocking_pick_file() else { return Ok(None) };
     let path = p.into_path().map_err(|e| e.to_string())?;
-    if !vnaaats_core::is_exe(&path) {
-        return Err("that is not a program (.exe)".into());
+    if !is_prog(&path) {
+        return Err(if cfg!(windows) { "that is not a program (.exe)" } else { "that is not a program (.exe, .app, .command or .sh)" }.into());
     }
     let mut s = load(&app);
     let text = path.to_string_lossy().into_owned();
@@ -648,15 +709,20 @@ async fn launch(window: WebviewWindow, app: tauri::AppHandle, kind: String) -> R
     }
     .ok_or("choose the program first")?;
     let p = PathBuf::from(&path);
-    if !vnaaats_core::is_exe(&p) {
+    if !is_prog(&p) {
         return Err("that program is no longer there - choose it again".into());
     }
-    if let Some(name) = p.file_name().map(|n| n.to_string_lossy().to_string()) {
+    if let Some(name) = p.file_name().map(|n| n.to_string_lossy().to_string()).filter(|n| n.to_ascii_lowercase().ends_with(".exe")) {
         if is_running(&name) {
             return Ok(());                  // already open: a second copy would only get in the way
         }
     }
-    let mut cmd = Command::new(&p);
+    start_program(&p)
+}
+
+#[cfg(windows)]
+fn start_program(p: &Path) -> Result<(), String> {
+    let mut cmd = Command::new(p);
     if let Some(dir) = p.parent() {
         cmd.current_dir(dir);
     }
@@ -664,8 +730,47 @@ async fn launch(window: WebviewWindow, app: tauri::AppHandle, kind: String) -> R
         Ok(_) => Ok(()),
         // Some programs (Audio for VATSIM can) ask Windows for administrator rights; starting them directly then fails with error 740.
         // Opening the file the way Explorer does shows the normal Windows permission prompt instead.
-        Err(e) if e.raw_os_error() == Some(740) => open_like_explorer(&p),
+        Err(e) if e.raw_os_error() == Some(740) => open_like_explorer(p),
         Err(e) => Err(format!("could not start it: {}", e)),
+    }
+}
+
+/// On a Mac: an .app or .command is opened the Mac way, a .sh is run, and a Windows .exe is started through the Wine the program's own folder belongs to.
+#[cfg(not(windows))]
+fn start_program(p: &Path) -> Result<(), String> {
+    use std::process::Stdio;
+    let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let dir = p.parent().map(|d| d.to_path_buf());
+    let go = |mut cmd: Command| -> Result<(), String> {
+        if let Some(d) = &dir { cmd.current_dir(d); }
+        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(|e| format!("could not start it: {}", e))
+    };
+    match ext.as_str() {
+        "app" | "command" => { let mut c = Command::new("open"); c.arg(p); go(c) }
+        "sh" => { let mut c = Command::new("/bin/sh"); c.arg(p); go(c) }
+        _ => {
+            let prefix = p.ancestors().find(|a| a.join("drive_c").is_dir()).map(|a| a.to_path_buf());
+            let home = std::env::var("HOME").unwrap_or_default();
+            let ptxt = prefix.as_ref().map(|a| a.to_string_lossy().to_string()).unwrap_or_default();
+            let first = |list: Vec<String>| list.into_iter().map(PathBuf::from).find(|c| c.is_file());
+            let mut c;
+            if ptxt.contains("CrossOver/Bottles") {
+                let wine = first(vec!["/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine".into(), format!("{}/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine", home)])
+                    .ok_or("CrossOver was not found in Applications - choose a .command or .app that starts it instead")?;
+                let bottle = prefix.as_ref().and_then(|a| a.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                c = Command::new(wine);
+                c.args(["--bottle", &bottle]).arg(p);
+            } else {
+                let wine = first(vec![
+                    format!("{}/Library/Application Support/com.isaacmarovitz.Whisky/Libraries/Wine/bin/wine64", home),
+                    "/opt/homebrew/bin/wine64".into(), "/opt/homebrew/bin/wine".into(), "/usr/local/bin/wine64".into(), "/usr/local/bin/wine".into(),
+                ]).ok_or("Wine was not found - choose a .command or .app that starts the program instead")?;
+                c = Command::new(wine);
+                if let Some(pre) = &prefix { c.env("WINEPREFIX", pre); }
+                c.arg(p);
+            }
+            go(c)
+        }
     }
 }
 
@@ -684,8 +789,19 @@ fn is_running(exe_name: &str) -> bool {
 }
 
 #[cfg(not(windows))]
-fn is_running(_exe_name: &str) -> bool {
-    false
+fn is_running(exe_name: &str) -> bool {
+    match Command::new("ps").args(["-axo", "command="]).output() {
+        Ok(o) => vnaaats_core::ps_has(&String::from_utf8_lossy(&o.stdout), exe_name),
+        Err(_) => false,
+    }
+}
+
+/// Is TrackAudio running? On a Mac it is the native app, not trackaudio.exe.
+fn trackaudio_running() -> bool {
+    if cfg!(windows) {
+        return is_running("trackaudio.exe");
+    }
+    is_running("TrackAudio.app/Contents/MacOS") || is_running("trackaudio.exe")
 }
 
 #[cfg(windows)]
@@ -694,8 +810,8 @@ fn open_like_explorer(p: &Path) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-fn open_like_explorer(_p: &Path) -> Result<(), String> {
-    Err("could not start it: it needs administrator rights".into())
+fn open_like_explorer(p: &Path) -> Result<(), String> {
+    Command::new("open").arg(p).spawn().map(|_| ()).map_err(|e| format!("could not open it: {}", e))
 }
 
 /// Open a web page in the normal browser. Only a few known sites are allowed, so a page cannot make this open anything else.
@@ -714,7 +830,7 @@ async fn open_url(window: WebviewWindow, url: String) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        Err("opening web pages is only supported on Windows".into())
+        Command::new("open").arg(u.as_str()).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
 }
 
@@ -911,6 +1027,14 @@ async fn cred_forget(window: WebviewWindow) -> Result<(), String> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            if cfg!(not(windows)) {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.set_title("FDD for Mac");
+                }
+            }
+            Ok(())
+        })
         .on_window_event(|window, event| {
             // Closing the main window asks first: the server vacates the position 3 minutes after the display goes quiet
             if window.label() == "main" {
@@ -919,7 +1043,7 @@ fn main() {
                     let w = window.clone();
                     window.app_handle().dialog()
                         .message("Are you sure you want to quit?\n\nYour position will be vacated within 3 minutes if you do not reopen FDD and sign back in. After 3 minutes you are signed out of FDD and CPDLC, unless another controller has taken over or the position was handed off.")
-                        .title("Quit FDD for Windows?")
+                        .title(if cfg!(windows) { "Quit FDD for Windows?" } else { "Quit FDD for Mac?" })
                         .buttons(MessageDialogButtons::OkCancelCustom("Quit".to_string(), "Stay".to_string()))
                         .show(move |quit| { if quit { let _ = w.destroy(); } });
                 }
