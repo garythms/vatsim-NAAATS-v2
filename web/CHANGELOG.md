@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## Unreleased
+- Routes (flight strips, the flight plan window, the track list and the position report window) are now always written left to right in the order they are flown, eastbound or westbound, instead of westbound flights being turned round. The flight plan window shows an EASTBOUND or WESTBOUND badge next to the callsign.
+
 ## 2.19.5 - 2026-12-27
 - Fixed the Last RX list: pressing Call back threw an error that stopped every later screen update, so the display looked frozen (and stayed that way, as the flag is remembered). Fixed.
 - Auto RCL: no reminder for a flight between 53W and 15W below 43N (OTA620 on its way to New York was sent one).
