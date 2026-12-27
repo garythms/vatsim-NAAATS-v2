@@ -760,3 +760,5 @@ class ThroughOceanicTests(unittest.TestCase):
         self.assertEqual(r.oca_state((45.0, -70.0), True), "before")      # eastbound, still over Canada
         self.assertEqual(r.oca_state((50.0, 5.0), False), "before")       # westbound, still over Europe
         self.assertEqual(r.oca_state((50.0, -30.0), True), "inside")
+        self.assertEqual(r.oca_state((43.0, -40.0), False), "inside")      # OTA620: dipped to 43N040W on its way to New York, not waiting to enter
+        self.assertEqual(r.oca_state((41.5, -45.0), False), "inside")

@@ -118,9 +118,9 @@ def oca_state(pos, eastbound):
         return "past"
     if eastbound is False and lon < OCA_WEST_LON:
         return "past"
-    if lat < OCA_MIN_LAT or lat > OCA_MAX_LAT:
-        return "before"
     if OCA_WEST_LON <= lon <= OCA_EAST_LON:
+        # Between 53W and 15W the flight is over the ocean whatever its latitude: a flight that has dipped below 43N on its way to New York
+        # (OTA620 at 43N040W, heading for 41N050W) or one over the Azores is not waiting to enter, and was being sent a reminder
         return "inside"
     return "before"
 

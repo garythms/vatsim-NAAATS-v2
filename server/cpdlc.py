@@ -17,6 +17,7 @@ RA = reply wanted: WU wilco/unable, AN affirm/negative, R roger, NE none, Y/N fo
 Poll answer:   ok {FROM type {packet}} {FROM type {packet}} ...      (or just "ok", or "error {reason}")
 """
 import logging
+from datetime import datetime, timezone
 import math
 import os
 import random
@@ -122,15 +123,32 @@ def too_far_text(station):
             % ((station or "").upper() or "THE OCEANIC STATION"))
 
 
-def contact_me_telex_text(name, freq=""):
-    """Sent quietly with Contact Me to a pilot who is on telex (not CPDLC), so they know to call on voice."""
+SIGNON_NEW_MINUTES = 5          # a controller who signed on less than this long ago may be busy with everyone calling at once: pilots are asked to wait
+
+
+def just_signed_on(logon, now=None):
+    """True when the VATSIM logon time (2026-12-27T04:30:12.123Z) is less than SIGNON_NEW_MINUTES ago. False when it is missing or unreadable."""
+    try:
+        t = datetime.fromisoformat(str(logon).strip().replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return False
+    secs = (now if now is not None else time.time()) - t.timestamp()
+    return 0 <= secs < SIGNON_NEW_MINUTES * 60
+
+
+def contact_me_telex_text(name, freq="", new_signon=False):
+    """Sent quietly with Contact Me to a pilot who is on telex (not CPDLC), so they know to call on voice.
+    new_signon: the controller signed on a few minutes ago, so the pilot is asked to wait 1-2 minutes before calling."""
     try:
         f = "%.3f" % float(freq)
     except (TypeError, ValueError):
         f = ""
     if f == "199.998" or not f:
         f = ""
-    return "PLEASE CONTACT %s ON VOICE%s ** CALLSIGN ONLY **" % ((name or "THE CONTROLLER").upper(), " " + f if f else "")
+    text = "PLEASE CONTACT %s ON VOICE%s ** CALLSIGN ONLY **" % ((name or "THE CONTROLLER").upper(), " " + f if f else "")
+    return text + " - PLEASE WAIT 1-2 MINUTES BEFORE CALLING" if new_signon else text
 MSG_SQUAWK = "SQUAWK 2000 WITHIN 10 MINS AFTER THE OCEANIC ENTRY POINT"      # sent to every pilot who is accepted onto CPDLC (the plugin no longer sets the code itself)
 SQUAWK_MSG = os.environ.get("VNAAATS_CPDLC_SQUAWK_MSG", "off").lower() == "on"      # off: the squawk instruction now comes with the "fly current flight plan" message after the request is processed
 MSG_UNICOM = "THERE IS NO FURTHER ATC AVAILABLE. SERVICE TERMINATED. MONITOR ADVISORY ON 122.800"
