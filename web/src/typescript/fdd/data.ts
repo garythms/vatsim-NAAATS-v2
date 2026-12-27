@@ -205,9 +205,6 @@ export async function parseNatTracks(): Promise<void> {
           Use: objArr[i].use ?? "",
         };
 
-        if (!track.Direction && !track.Supersonic && !track.Tango)
-          track.Route = track.Route.reverse();
-
         console.log(track.Identifier)
         currentNatTracks.set(track.Identifier, track);
       }
@@ -420,11 +417,6 @@ export async function populateAllAircraft() : Promise<void> {
 
           if (ac.Relevant) {
             relevantAircraftCount++;
-          }
-          // Reverse route if needed
-          if (!ac.Direction && !currentNatTracks.get(ac.Track)?.Tango) {      // Tango routes keep the order flown
-            ac.Route = ac.Route.reverse();
-            ac.RouteEtas = ac.RouteEtas.reverse();
           }
         }
         computeConflicts();
