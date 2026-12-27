@@ -5,7 +5,7 @@ Version shown in the header (`src/config.json`). Bump it whenever the display ch
 ## 2.19.5 - 2026-12-27
 - Fixed the Last RX list: pressing Call back threw an error that stopped every later screen update, so the display looked frozen (and stayed that way, as the flag is remembered). Fixed.
 - Auto RCL: no reminder for a flight between 53W and 15W below 43N (OTA620 on its way to New York was sent one).
-- Auto RCL: every reminder that is due is now handed to EuroScope together and typed in one quick run (plugin 2.9.21), like Contact Me, so the RCL alert is no longer slow.
+- Plugin: Auto RCL: every reminder that is due is now handed to EuroScope together and typed in one quick run (plugin 2.9.21), like Contact Me, so the RCL alert is no longer slow.
 - Auto contact me: a controller who signed on less than 5 minutes ago asks the pilot to wait 1-2 minutes (the EuroScope message and the telex).
 - Auto contact me: aircraft that only skim a corner of the airspace and leave within about a minute on their heading are no longer sent a message.
 
