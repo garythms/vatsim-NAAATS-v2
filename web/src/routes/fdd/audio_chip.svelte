@@ -75,7 +75,7 @@
             {#if h.mine}<b>You</b>{:else if t.isAtc(h.who)}<b>{h.who}</b>{:else}<button class="font-bold underline" title="Show the flight plan" on:click={() => select(h.who)}>{h.who}</button>{/if}
             {#if h.freq}<span class="text-xs opacity-70">{h.freq}</span>{/if}
             {#if !h.mine && !t.isAtc(h.who)}
-              <button class="px-1.5 text-xs border {callbackNumber($callbacks, h.who) > 0 ? 'bg-red-600 text-white border-white font-bold' : 'border-blue-6 hover:bg-blue-4'}" title={callbackNumber($callbacks, h.who) > 0 ? "Call back number " + callbackNumber($callbacks, h.who) + ". Click when handled." : "Remember to call this aircraft back"} on:click={() => toggleCallback(h.who)}>{callbackNumber($callbacks, h.who) > 0 ? n + " \u2713" : "Call back"}</button>
+              <button class="px-1.5 text-xs border {callbackNumber($callbacks, h.who) > 0 ? 'bg-red-600 text-white border-white font-bold' : 'border-blue-6 hover:bg-blue-4'}" title={callbackNumber($callbacks, h.who) > 0 ? "Call back number " + callbackNumber($callbacks, h.who) + ". Click when handled." : "Remember to call this aircraft back"} on:click={() => toggleCallback(h.who)}>{callbackNumber($callbacks, h.who) > 0 ? callbackNumber($callbacks, h.who) + " \u2713" : "Call back"}</button>
             {/if}
           </span>
           <span class="text-xs opacity-80">{t.hhmmss(h.ts)} - {h.secs}s</span>
