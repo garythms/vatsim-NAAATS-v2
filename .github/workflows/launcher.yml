@@ -100,16 +100,18 @@ jobs:
           name: mac
           path: dist-mac/*
           if-no-files-found: error
-  publish:
-    # One release with both: the updater reads one latest.json that lists Windows and Mac. Never marked "latest" (the server looks at the latest release for the plugin DLL).
+  publish-windows:
+    # The Windows release goes out as soon as the Windows build passes: a Mac runner that is slow to start must not hold it back.
+    # Never marked "latest" (the server looks at the latest release for the plugin DLL).
     if: github.event_name == 'push' && (github.ref_name == 'server-and-squawk' || startsWith(github.ref_name, 'feature/launcher'))
-    needs: [build, build-mac]
+    needs: [build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          path: dist
-      - name: Publish FDD for Windows and Mac
+          name: windows
+          path: dist/windows
+      - name: Publish FDD for Windows
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -121,12 +123,45 @@ jobs:
           v = sys.argv[1]
           base = "https://github.com/garythms/vatsim-NAAATS-v2/releases/download/fdd-windows/"
           win = open("dist/windows/FDD-for-Windows-Setup.exe.sig").read().strip()
-          mac = open("dist/mac/FDD-for-Mac.app.tar.gz.sig").read().strip()
-          macp = {"signature": mac, "url": base + "FDD-for-Mac.app.tar.gz"}
           d = {"version": v, "notes": "FDD " + v, "pub_date": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
-               "platforms": {"windows-x86_64": {"signature": win, "url": base + "FDD-for-Windows-Setup.exe"}, "darwin-aarch64": macp, "darwin-x86_64": macp}}
+               "platforms": {"windows-x86_64": {"signature": win, "url": base + "FDD-for-Windows-Setup.exe"}}}
           json.dump(d, open("latest.json", "w"), indent=2)
           PY
           gh release delete fdd-windows --yes --cleanup-tag 2>/dev/null || true
           gh release delete launcher-test --yes --cleanup-tag 2>/dev/null || true
-          gh release create fdd-windows dist/windows/FDD-for-Windows-Setup.exe dist/mac/FDD-for-Mac.dmg dist/mac/FDD-for-Mac.app.tar.gz latest.json --latest=false --target ${{ github.sha }} --title "FDD for Windows and Mac" --notes "FDD for Windows and FDD for Mac: the vNAAATS Flight Data Display in its own window, with a one-time setup for the plugin, your key, EuroScope, VACS and your audio client. Install guide: https://vnaaats.com/guide (build ${{ github.sha }})."
+          gh release create fdd-windows dist/windows/FDD-for-Windows-Setup.exe latest.json --latest=false --target ${{ github.sha }} --title "FDD for Windows and Mac" --notes "FDD for Windows and FDD for Mac: the vNAAATS Flight Data Display in its own window, with a one-time setup for the plugin, your key, EuroScope, VACS and your audio client. Install guide: https://vnaaats.com/guide (build ${{ github.sha }}). The Mac files are added by the Mac build when it finishes."
+  publish-mac:
+    # Adds the Mac files and the Mac entries of latest.json to the release of the same build, whenever the Mac build finishes.
+    # If a newer build has replaced the release meanwhile, it does nothing (old Mac files must not land on a newer release).
+    if: github.event_name == 'push' && (github.ref_name == 'server-and-squawk' || startsWith(github.ref_name, 'feature/launcher')) && needs.build-mac.result == 'success' && needs.publish-windows.result == 'success'
+    needs: [build-mac, publish-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac
+          path: dist/mac
+      - name: Add FDD for Mac to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          V="0.2.${{ github.run_number }}"
+          gh release download fdd-windows -p latest.json -D cur --clobber
+          python3 - "$V" <<'PY'
+          import json, sys
+          v = sys.argv[1]
+          d = json.load(open("cur/latest.json"))
+          if d.get("version") != v:
+              print("A newer build has replaced the release (" + str(d.get("version")) + "): not adding the Mac files of " + v)
+              open("skip", "w").write("1")
+              sys.exit(0)
+          base = "https://github.com/garythms/vatsim-NAAATS-v2/releases/download/fdd-windows/"
+          mac = open("dist/mac/FDD-for-Mac.app.tar.gz.sig").read().strip()
+          p = {"signature": mac, "url": base + "FDD-for-Mac.app.tar.gz"}
+          d["platforms"]["darwin-aarch64"] = p
+          d["platforms"]["darwin-x86_64"] = p
+          json.dump(d, open("latest.json", "w"), indent=2)
+          PY
+          if [ -f skip ]; then exit 0; fi
+          gh release upload fdd-windows dist/mac/FDD-for-Mac.dmg dist/mac/FDD-for-Mac.app.tar.gz latest.json --clobber
