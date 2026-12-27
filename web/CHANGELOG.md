@@ -2,6 +2,10 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## Unreleased
+- Auto Contact Me now goes out only in the first round of a session (to the aircraft already in your airspace, after your Yes on the start-up box). It no longer repeats every 10 minutes for aircraft that arrive later.
+- New in Settings > Auto RCL: "Contact Me at the entry point", off by default. When switched on, each aircraft that enters your airspace and is not tracked yet gets one Contact Me as it reaches the entry point. It works while Auto RCL is on, and Stop cancels any still waiting.
+
 ## 2.19.9 - 2026-12-27
 - FDD for Windows: the new installer is published as soon as the Windows build passes, instead of waiting for the Mac build. FDD for Mac is added to the same download when its build finishes.
 
