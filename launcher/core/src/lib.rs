@@ -697,6 +697,30 @@ pub fn is_exe(path: &Path) -> bool {
     path.is_file() && path.extension().map(|e| e.to_string_lossy().eq_ignore_ascii_case("exe")).unwrap_or(false)
 }
 
+/// A program the app may start. On Windows that is an .exe. On a Mac a Windows program (EuroScope, VACS ... run through Wine or CrossOver) is
+/// still a .exe, but a Mac program (.app) or a start script (.command, .sh) can be chosen too, since that is how Wine and CrossOver users start things.
+pub fn is_program(path: &Path) -> bool {
+    if is_exe(path) {
+        return true;
+    }
+    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    (ext == "app" && path.is_dir()) || ((ext == "command" || ext == "sh") && path.is_file())
+}
+
+/// Does the output of `ps -axo command=` show a process whose command line contains `exe_name` (case-insensitive)? On a Mac a Windows program run
+/// by Wine or CrossOver shows up as "... wine64-preloader ... Z:\\path\\EuroScope.exe", so the file name is looked for anywhere in the line.
+/// The `ps` command itself and lines of this app are not counted.
+pub fn ps_has(output: &str, exe_name: &str) -> bool {
+    let want = exe_name.trim().to_ascii_lowercase();
+    if want.is_empty() {
+        return false;
+    }
+    output.lines().any(|l| {
+        let l = l.to_ascii_lowercase();
+        l.contains(&want) && !l.contains("ps -ax") && !l.contains("vnaaats-app") && !l.contains("pgrep")
+    })
+}
+
 /// Options the plugin no longer has. A refresh drops these lines instead of keeping them at the end of the file.
 const RETIRED_OPTIONS: &[&str] = &["squawk"];
 
@@ -1209,6 +1233,32 @@ mod tests {
         assert_eq!(ensure_cfg_defaults(d.path(), &[("autotype", "1")]), Ok(false));      // the controller's own choice stays
         assert!(fs::read_to_string(d.path().join(CFG_NAME)).unwrap().contains("autotype=0"));
         assert_eq!(ensure_cfg_defaults(&d.path().join("nothing"), &[("autotype", "1")]), Ok(false));
+    }
+
+    #[test]
+    fn programs_the_mac_app_may_start() {
+        let d = tempfile::tempdir().unwrap();
+        let exe = d.path().join("EuroScope.exe");
+        let cmd = d.path().join("start-euroscope.command");
+        let sh = d.path().join("run.sh");
+        let txt = d.path().join("notes.txt");
+        for f in [&exe, &cmd, &sh, &txt] { fs::write(f, b"x").unwrap(); }
+        let app = d.path().join("TrackAudio.app");
+        fs::create_dir_all(&app).unwrap();
+        assert!(is_program(&exe) && is_program(&cmd) && is_program(&sh) && is_program(&app));
+        assert!(!is_program(&txt));
+        assert!(!is_program(&d.path().join("missing.exe")));
+        assert!(!is_exe(&app));          // the Windows rule stays as it was
+    }
+
+    #[test]
+    fn ps_output_shows_a_wine_program() {
+        let out = "/sbin/launchd\n/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineloader C:\\EXCXO\\EuroScope.exe\n/bin/ps -axo command=\n";
+        assert!(ps_has(out, "EuroScope.exe"));
+        assert!(ps_has(out, "euroscope.EXE"));
+        assert!(!ps_has(out, "TrackAudio.exe"));
+        assert!(!ps_has("/bin/ps -axo command= EuroScope.exe\n", "EuroScope.exe"));
+        assert!(!ps_has(out, ""));
     }
 
     #[test]

@@ -128,7 +128,8 @@ fn plugin_copies_of(root: &str, saved: &Saved, running: bool) -> Vec<PathBuf> {
 }
 
 fn euroscope_running(saved: &Saved) -> bool {
-    let name = saved.euroscope.as_deref().and_then(|p| Path::new(p).file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_else(|| "EuroScope.exe".to_string());
+    // On a Mac EuroScope is often started through a script or an app of the Wine/CrossOver setup: the process to look for is still EuroScope.exe
+    let name = saved.euroscope.as_deref().and_then(|p| Path::new(p).file_name().map(|n| n.to_string_lossy().to_string())).filter(|n| n.to_ascii_lowercase().ends_with(".exe")).unwrap_or_else(|| "EuroScope.exe".to_string());
     is_running(&name)
 }
 
@@ -554,7 +555,7 @@ async fn oceanic_status(window: WebviewWindow, app: tauri::AppHandle) -> Result<
     check_origin(&window)?;
     let saved = load(&app);
     let latest = vnaaats_core::Bg::start(oceanic_manifest).get(10).and_then(|r| r.0.ok());
-    let ta_running = vnaaats_core::Bg::start(|| is_running("trackaudio.exe")).get(5).map(|r| r.0).unwrap_or(false);
+    let ta_running = vnaaats_core::Bg::start(|| trackaudio_running()).get(5).map(|r| r.0).unwrap_or(false);
     Ok(OceanicStatus {
         installed: saved.oceanic_built.is_some(),
         update_available: latest.as_ref().map(|m| saved.oceanic_built.as_deref() != Some(m.built.as_str())),
@@ -567,6 +568,11 @@ async fn oceanic_status(window: WebviewWindow, app: tauri::AppHandle) -> Result<
 /// Where the installer puts TrackAudio: per user (the default) or for all users.
 fn trackaudio_candidates() -> Vec<PathBuf> {
     let mut v = Vec::new();
+    #[cfg(not(windows))]
+    {
+        v.push(PathBuf::from("/Applications/TrackAudio.app"));
+        if let Ok(h) = std::env::var("HOME") { v.push(PathBuf::from(h).join("Applications").join("TrackAudio.app")); }
+    }
     for var in ["LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"] {
         if let Ok(base) = std::env::var(var) {
             let base = PathBuf::from(base);
@@ -581,8 +587,11 @@ fn trackaudio_candidates() -> Vec<PathBuf> {
 #[tauri::command]
 async fn oceanic_install(window: WebviewWindow, app: tauri::AppHandle) -> Result<String, String> {
     check_origin(&window)?;
-    if is_running("trackaudio.exe") {
+    if trackaudio_running() {
         return Err("close TrackAudio first, then install again".into());
+    }
+    if cfg!(not(windows)) {
+        return Err("TrackAudio for Oceanic is a Windows installer: on a Mac install it by hand (see the install guide at vnaaats.com/guide)".into());
     }
     let m = oceanic_manifest()?;
     let tmp_dir = std::env::temp_dir().join("vnaaats-trackaudio");
@@ -617,7 +626,7 @@ async fn oceanic_install(window: WebviewWindow, app: tauri::AppHandle) -> Result
         }
         let mut saved = load(&app);
         saved.oceanic_built = Some(m.built.clone());
-        if let Some(found) = trackaudio_candidates().into_iter().find(|p| vnaaats_core::is_exe(p)) {
+        if let Some(found) = trackaudio_candidates().into_iter().find(|p| is_prog(p)) {
             saved.trackaudio = Some(found.to_string_lossy().into_owned());
         }
         store(&app, &saved)?;
@@ -649,6 +658,11 @@ async fn profile_save(window: WebviewWindow, app: tauri::AppHandle, name: String
 
 fn dir_of(dll: &Path) -> Result<&Path, String> { dll.parent().ok_or_else(|| "bad folder".to_string()) }
 
+/// Something the app may start: on Windows an .exe; on a Mac also an .app or a start script (.command, .sh), as Wine and CrossOver users start things that way.
+fn is_prog(p: &Path) -> bool {
+    if cfg!(windows) { vnaaats_core::is_exe(p) } else { vnaaats_core::is_program(p) }
+}
+
 fn kind_ok(kind: &str) -> Result<(), String> {
     if ["euroscope", "vacs", "afv", "trackaudio"].contains(&kind) { Ok(()) } else { Err("unknown program".into()) }
 }
@@ -663,10 +677,10 @@ async fn pick_exe(window: WebviewWindow, app: tauri::AppHandle, kind: String) ->
         "trackaudio" => "Choose the TrackAudio program",
         _ => "Choose the VACS program",
     };
-    let Some(p) = app.dialog().file().set_parent(&window).set_title(title).add_filter("Program", &["exe"]).blocking_pick_file() else { return Ok(None) };
+    let Some(p) = app.dialog().file().set_parent(&window).set_title(title).add_filter("Program", if cfg!(windows) { &["exe"][..] } else { &["exe", "app", "command", "sh"][..] }).blocking_pick_file() else { return Ok(None) };
     let path = p.into_path().map_err(|e| e.to_string())?;
-    if !vnaaats_core::is_exe(&path) {
-        return Err("that is not a program (.exe)".into());
+    if !is_prog(&path) {
+        return Err(if cfg!(windows) { "that is not a program (.exe)" } else { "that is not a program (.exe, .app, .command or .sh)" }.into());
     }
     let mut s = load(&app);
     let text = path.to_string_lossy().into_owned();
@@ -693,15 +707,20 @@ async fn launch(window: WebviewWindow, app: tauri::AppHandle, kind: String) -> R
     }
     .ok_or("choose the program first")?;
     let p = PathBuf::from(&path);
-    if !vnaaats_core::is_exe(&p) {
+    if !is_prog(&p) {
         return Err("that program is no longer there - choose it again".into());
     }
-    if let Some(name) = p.file_name().map(|n| n.to_string_lossy().to_string()) {
+    if let Some(name) = p.file_name().map(|n| n.to_string_lossy().to_string()).filter(|n| n.to_ascii_lowercase().ends_with(".exe")) {
         if is_running(&name) {
             return Ok(());                  // already open: a second copy would only get in the way
         }
     }
-    let mut cmd = Command::new(&p);
+    start_program(&p)
+}
+
+#[cfg(windows)]
+fn start_program(p: &Path) -> Result<(), String> {
+    let mut cmd = Command::new(p);
     if let Some(dir) = p.parent() {
         cmd.current_dir(dir);
     }
@@ -709,8 +728,47 @@ async fn launch(window: WebviewWindow, app: tauri::AppHandle, kind: String) -> R
         Ok(_) => Ok(()),
         // Some programs (Audio for VATSIM can) ask Windows for administrator rights; starting them directly then fails with error 740.
         // Opening the file the way Explorer does shows the normal Windows permission prompt instead.
-        Err(e) if e.raw_os_error() == Some(740) => open_like_explorer(&p),
+        Err(e) if e.raw_os_error() == Some(740) => open_like_explorer(p),
         Err(e) => Err(format!("could not start it: {}", e)),
+    }
+}
+
+/// On a Mac: an .app or .command is opened the Mac way, a .sh is run, and a Windows .exe is started through the Wine the program's own folder belongs to.
+#[cfg(not(windows))]
+fn start_program(p: &Path) -> Result<(), String> {
+    use std::process::Stdio;
+    let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let dir = p.parent().map(|d| d.to_path_buf());
+    let go = |mut cmd: Command| -> Result<(), String> {
+        if let Some(d) = &dir { cmd.current_dir(d); }
+        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(|e| format!("could not start it: {}", e))
+    };
+    match ext.as_str() {
+        "app" | "command" => { let mut c = Command::new("open"); c.arg(p); go(c) }
+        "sh" => { let mut c = Command::new("/bin/sh"); c.arg(p); go(c) }
+        _ => {
+            let prefix = p.ancestors().find(|a| a.join("drive_c").is_dir()).map(|a| a.to_path_buf());
+            let home = std::env::var("HOME").unwrap_or_default();
+            let ptxt = prefix.as_ref().map(|a| a.to_string_lossy().to_string()).unwrap_or_default();
+            let first = |list: Vec<String>| list.into_iter().map(PathBuf::from).find(|c| c.is_file());
+            let mut c;
+            if ptxt.contains("CrossOver/Bottles") {
+                let wine = first(vec!["/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine".into(), format!("{}/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine", home)])
+                    .ok_or("CrossOver was not found in Applications - choose a .command or .app that starts it instead")?;
+                let bottle = prefix.as_ref().and_then(|a| a.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                c = Command::new(wine);
+                c.args(["--bottle", &bottle]).arg(p);
+            } else {
+                let wine = first(vec![
+                    format!("{}/Library/Application Support/com.isaacmarovitz.Whisky/Libraries/Wine/bin/wine64", home),
+                    "/opt/homebrew/bin/wine64".into(), "/opt/homebrew/bin/wine".into(), "/usr/local/bin/wine64".into(), "/usr/local/bin/wine".into(),
+                ]).ok_or("Wine was not found - choose a .command or .app that starts the program instead")?;
+                c = Command::new(wine);
+                if let Some(pre) = &prefix { c.env("WINEPREFIX", pre); }
+                c.arg(p);
+            }
+            go(c)
+        }
     }
 }
 
@@ -729,8 +787,19 @@ fn is_running(exe_name: &str) -> bool {
 }
 
 #[cfg(not(windows))]
-fn is_running(_exe_name: &str) -> bool {
-    false
+fn is_running(exe_name: &str) -> bool {
+    match Command::new("ps").args(["-axo", "command="]).output() {
+        Ok(o) => vnaaats_core::ps_has(&String::from_utf8_lossy(&o.stdout), exe_name),
+        Err(_) => false,
+    }
+}
+
+/// Is TrackAudio running? On a Mac it is the native app, not trackaudio.exe.
+fn trackaudio_running() -> bool {
+    if cfg!(windows) {
+        return is_running("trackaudio.exe");
+    }
+    is_running("TrackAudio.app/Contents/MacOS") || is_running("trackaudio.exe")
 }
 
 #[cfg(windows)]
@@ -739,8 +808,8 @@ fn open_like_explorer(p: &Path) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-fn open_like_explorer(_p: &Path) -> Result<(), String> {
-    Err("could not start it: it needs administrator rights".into())
+fn open_like_explorer(p: &Path) -> Result<(), String> {
+    Command::new("open").arg(p).spawn().map(|_| ()).map_err(|e| format!("could not open it: {}", e))
 }
 
 /// Open a web page in the normal browser. Only a few known sites are allowed, so a page cannot make this open anything else.
@@ -759,7 +828,7 @@ async fn open_url(window: WebviewWindow, url: String) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        Err("opening web pages is only supported on Windows".into())
+        Command::new("open").arg(u.as_str()).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
 }
 
@@ -956,6 +1025,14 @@ async fn cred_forget(window: WebviewWindow) -> Result<(), String> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            if cfg!(not(windows)) {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.set_title("FDD for Mac");
+                }
+            }
+            Ok(())
+        })
         .on_window_event(|window, event| {
             // Closing the main window asks first: the server vacates the position 3 minutes after the display goes quiet
             if window.label() == "main" {
@@ -964,7 +1041,7 @@ fn main() {
                     let w = window.clone();
                     window.app_handle().dialog()
                         .message("Are you sure you want to quit?\n\nYour position will be vacated within 3 minutes if you do not reopen FDD and sign back in. After 3 minutes you are signed out of FDD and CPDLC, unless another controller has taken over or the position was handed off.")
-                        .title("Quit FDD for Windows?")
+                        .title(if cfg!(windows) { "Quit FDD for Windows?" } else { "Quit FDD for Mac?" })
                         .buttons(MessageDialogButtons::OkCancelCustom("Quit".to_string(), "Stay".to_string()))
                         .show(move |quit| { if quit { let _ = w.destroy(); } });
                 }

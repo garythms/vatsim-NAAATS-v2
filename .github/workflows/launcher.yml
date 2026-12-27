@@ -42,19 +42,91 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: tauri build
-      - name: Publish FDD for Windows
-        if: github.event_name == 'push' && (github.ref_name == 'server-and-squawk' || startsWith(github.ref_name, 'feature/launcher'))
+      - name: Collect this build's installer and its signature
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           # The cached target folder keeps the installers of earlier builds: take exactly this build's, never "the first one" (that was an old one)
           $exe = Get-Item ("launcher/target/release/bundle/nsis/vNAAATS_" + $env:APP_VERSION + "_x64-setup.exe")
-          Copy-Item $exe.FullName FDD-for-Windows-Setup.exe
-          $sig = (Get-Content ($exe.FullName + ".sig") -Raw).Trim()
-          $json = [ordered]@{ version = $env:APP_VERSION; notes = "FDD for Windows $env:APP_VERSION"; pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ");
-            platforms = [ordered]@{ "windows-x86_64" = [ordered]@{ signature = $sig; url = "https://github.com/garythms/vatsim-NAAATS-v2/releases/download/fdd-windows/FDD-for-Windows-Setup.exe" } } }
-          $json | ConvertTo-Json -Depth 5 | Set-Content latest.json
-          gh release delete fdd-windows --yes --cleanup-tag 2>$null
-          gh release delete launcher-test --yes --cleanup-tag 2>$null
-          gh release create fdd-windows FDD-for-Windows-Setup.exe latest.json --latest=false --target ${{ github.sha }} --title "FDD for Windows" --notes "FDD for Windows: the vNAAATS Flight Data Display in its own window, with a one-time setup for the plugin, your key, EuroScope, VACS and your audio client. Install guide: https://vnaaats.com/guide (build ${{ github.sha }})."
+          New-Item -ItemType Directory -Path dist-windows | Out-Null
+          Copy-Item $exe.FullName dist-windows/FDD-for-Windows-Setup.exe
+          Copy-Item ($exe.FullName + ".sig") dist-windows/FDD-for-Windows-Setup.exe.sig
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist-windows/*
+          if-no-files-found: error
+  build-mac:
+    # FDD for Mac: the same app, native on macOS (Apple silicon and Intel in one), outside the App Store. It is not signed with an Apple Developer ID,
+    # so the first start needs a right click, then Open. It manages EuroScope and the plugin inside the person's Wine / CrossOver setup.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            launcher/target
+          key: launcher-mac-${{ hashFiles('launcher/**/Cargo.toml') }}
+      - name: Rust for both kinds of Mac
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Test the file handling
+        working-directory: launcher
+        run: cargo test -p vnaaats-core
+      - name: Install the Tauri tool
+        run: npm install -g @tauri-apps/cli@2
+      - name: Number this build (the same number as the Windows build of this run)
+        run: |
+          v="0.2.${{ github.run_number }}"
+          sed -i '' "s/\"version\": \"0\.1\.0\"/\"version\": \"$v\"/" launcher/app/src-tauri/tauri.conf.json
+          sed -i '' "s/^version = \"0\.1\.0\"/version = \"$v\"/" launcher/app/src-tauri/Cargo.toml
+          echo "APP_VERSION=$v" >> "$GITHUB_ENV"
+      - name: Build the app
+        working-directory: launcher/app/src-tauri
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          APPLE_SIGNING_IDENTITY: "-"        # ad-hoc signature: Apple silicon will not start a program with none; this is not an Apple Developer ID
+        run: tauri build --target universal-apple-darwin --bundles app,dmg
+      - name: Collect this build's disk image, update file and signature
+        run: |
+          B=launcher/target/universal-apple-darwin/release/bundle
+          ls -R "$B" | head -40
+          mkdir dist-mac
+          cp "$B"/dmg/*.dmg dist-mac/FDD-for-Mac.dmg
+          cp "$B"/macos/vNAAATS.app.tar.gz dist-mac/FDD-for-Mac.app.tar.gz
+          cp "$B"/macos/vNAAATS.app.tar.gz.sig dist-mac/FDD-for-Mac.app.tar.gz.sig
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: dist-mac/*
+          if-no-files-found: error
+  publish:
+    # One release with both: the updater reads one latest.json that lists Windows and Mac. Never marked "latest" (the server looks at the latest release for the plugin DLL).
+    if: github.event_name == 'push' && (github.ref_name == 'server-and-squawk' || startsWith(github.ref_name, 'feature/launcher'))
+    needs: [build, build-mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Publish FDD for Windows and Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -R dist
+          V="0.2.${{ github.run_number }}"
+          python3 - "$V" <<'PY'
+          import json, sys, datetime
+          v = sys.argv[1]
+          base = "https://github.com/garythms/vatsim-NAAATS-v2/releases/download/fdd-windows/"
+          win = open("dist/windows/FDD-for-Windows-Setup.exe.sig").read().strip()
+          mac = open("dist/mac/FDD-for-Mac.app.tar.gz.sig").read().strip()
+          macp = {"signature": mac, "url": base + "FDD-for-Mac.app.tar.gz"}
+          d = {"version": v, "notes": "FDD " + v, "pub_date": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+               "platforms": {"windows-x86_64": {"signature": win, "url": base + "FDD-for-Windows-Setup.exe"}, "darwin-aarch64": macp, "darwin-x86_64": macp}}
+          json.dump(d, open("latest.json", "w"), indent=2)
+          PY
+          gh release delete fdd-windows --yes --cleanup-tag 2>/dev/null || true
+          gh release delete launcher-test --yes --cleanup-tag 2>/dev/null || true
+          gh release create fdd-windows dist/windows/FDD-for-Windows-Setup.exe dist/mac/FDD-for-Mac.dmg dist/mac/FDD-for-Mac.app.tar.gz latest.json --latest=false --target ${{ github.sha }} --title "FDD for Windows and Mac" --notes "FDD for Windows and FDD for Mac: the vNAAATS Flight Data Display in its own window, with a one-time setup for the plugin, your key, EuroScope, VACS and your audio client. Install guide: https://vnaaats.com/guide (build ${{ github.sha }})."
