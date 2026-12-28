@@ -95,7 +95,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.19.8"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.19.9"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -2097,6 +2097,10 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
         if rl and str(rec.get("assignedLevel") or "").strip() in (str(rl), "FL%d" % rl):    # already cleared to that level
             rl = 0
         rec["reqLevel"] = rl
+        rm = cpdlc.speed_request(rec.get("callsign", "")) if cpdlc else 0                  # an unanswered CPDLC Mach request: shown (flashing) beside the speed on the radar tag
+        if rm and to_int(rec.get("assignedMach"), 0) == rm:                                 # already assigned that Mach
+            rm = 0
+        rec["reqMach"] = rm
         sent = rec.pop("ntSent", None)
         rec["ntSentInfo"] = sent
         rec["ntSent"] = bool(sent) and not nt_stops_reminder(rec, natrak)

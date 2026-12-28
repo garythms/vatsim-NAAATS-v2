@@ -1066,6 +1066,25 @@ class LevelRequestTests(unittest.TestCase):
             st.poll_once()
             self.assertEqual(st.level_request("BAW123"), 0, text)
 
+    def test_a_mach_request_is_found_until_it_is_answered(self):
+        hop, st = make()
+        self.logon(hop, st)
+        self.assertEqual(st.speed_request("BAW123"), 0)
+        for n, (text, want) in enumerate((("REQUEST MACH 0.84", 84), ("REQUEST M.82", 82), ("REQUEST @M.85@", 85), ("REQUEST MACH .80", 80))):
+            hop.queue = [("BAW123", "/data2/%d//Y/%s" % (10 + n, text))]
+            st.poll_once()
+            self.assertEqual(st.speed_request("BAW123"), want, text)
+            st.send("BAW123", "CHANGE SPEED TO M.%d" % want, ra="WU", mrn=10 + n)      # answered
+            self.assertEqual(st.speed_request("BAW123"), 0, text)
+
+    def test_other_requests_are_not_mach_requests(self):
+        hop, st = make()
+        self.logon(hop, st)
+        for n, text in enumerate(("REQUEST CLIMB TO FL370", "REQUEST DIRECT TO MALOT", "REQUEST OCEANIC CLEARANCE FL350 M84", "REQUEST WEATHER DEVIATION UP TO 20NM M84")):
+            hop.queue = [("BAW123", "/data2/%d//Y/%s" % (30 + n, text))]
+            st.poll_once()
+            self.assertEqual(st.speed_request("BAW123"), 0, text)
+
     def test_a_level_request_needs_the_pilot_to_be_connected(self):
         hop, st = make()
         hop.queue = [("BAW9", "/data2/6//Y/REQUEST FL390")]

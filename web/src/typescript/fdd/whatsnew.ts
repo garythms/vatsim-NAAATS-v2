@@ -8,6 +8,15 @@ export type Note = { id: string; date: string; items: { title: string; text: str
 
 export const NOTES: Note[] = [
   {
+    id: "2.19.11",
+    date: "28 December 2026",
+    items: [
+      { title: "CPDLC", text: "CPDLC: a pilot's plain level request (\"REQUEST CLIMB TO FL360\", \"REQUEST DESCENT TO FL340\") now has an Approve button that sends CLIMB TO AND MAINTAIN / DESCEND TO AND MAINTAIN that level in reply, with WILCO or UNABLE expected, in one click. Requests with a condition (AT a fix, WHEN ...) keep the usual buttons." },
+      { title: "CPDLC", text: "CPDLC: a Mach request from a pilot (\"REQUEST M.84\", \"REQUEST MACH .82\") is now recognised too and sent to the plugin as the requested Mach, until someone answers it or that Mach is assigned." },
+      { title: "EuroScope", text: "EuroScope plugin 2.9.22: a CPDLC level or Mach request nobody has answered now flashes slowly on the radar tag (yellow and white): ?370 after the level, ?M85 after the speed. It stops when the request is answered. Update the plugin to see it." },
+    ],
+  },
+  {
     id: "2.19.0",
     date: "24 December 2026",
     items: [

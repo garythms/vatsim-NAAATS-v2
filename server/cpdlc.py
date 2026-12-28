@@ -911,6 +911,28 @@ class CpdlcStation:
                 return int(m.group(1))
         return 0
 
+    SPEED_REQ_EXCLUDE = re.compile(r"OCEANIC|CLEARANCE|LOGON|LOGOFF|HEADING|DIRECT|ROUTE|WEATHER|DEVIAT|OFFSET|CLIMB|DESCEN|\bFL ?\d")
+    SPEED_REQ_MACH = re.compile(r"(?:\bMACH\s*|\bM\s*)0?\s*\.?\s*(\d{2})\b")
+
+    def speed_request(self, callsign):
+        """The Mach (hundredths, e.g. 84 for M.84) the pilot asked for ("REQUEST M.84", "REQUEST MACH .84") and nobody has answered yet, or 0."""
+        cs = (callsign or "").upper()
+        with self.lock:
+            conn = self.connected.get(cs)
+            if not conn:
+                return 0
+            floor = max(self.now() - self.LEVEL_REQ_SECONDS, conn["since"] - 120)
+            rows = self.db.execute("SELECT text FROM cpdlc_messages WHERE station=? AND callsign=? AND dir='DOWN' AND state='OPEN' AND ts>=? ORDER BY id DESC LIMIT 8",
+                                   (self.client.station, cs, floor)).fetchall()
+        for (text,) in rows:
+            t = readable(text).upper()
+            if not t.startswith("REQUEST") or self.SPEED_REQ_EXCLUDE.search(t):
+                continue
+            m = self.SPEED_REQ_MACH.search(t)
+            if m and 50 <= int(m.group(1)) <= 99:
+                return int(m.group(1))
+        return 0
+
     def asked_rcl(self, callsign):
         """True if this aircraft has an open oceanic clearance request here (by CPDLC or telex)."""
         cs = str(callsign).upper()
@@ -1189,6 +1211,10 @@ class CpdlcHub:
     def level_request(self, callsign):
         st = self.station_with((callsign or "").upper())
         return st.level_request(callsign) if st else 0
+
+    def speed_request(self, callsign):
+        st = self.station_with((callsign or "").upper())
+        return st.speed_request(callsign) if st else 0
 
     def released(self, callsign):
         with self.lock:
