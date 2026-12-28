@@ -29,9 +29,11 @@
   import HandoffPanel from "./handoff_panel.svelte";
   import ConflictAlarm from "./conflict_alarm.svelte";
   import ModernView from "./modern_view.svelte";
+  import DevModal from "./dev_modal.svelte";
+  import { devOpen, devLock } from "../../typescript/fdd/session";
   import config from "../../config.json";
   import { openTalker } from "../../typescript/fdd/talker";
-  import { layout, chooseLayout, layoutOffered, NEW_LAYOUT_NAME, mapFirst, serverVersion } from "../../typescript/fdd/layout";
+  import { layout, chooseLayout, layoutOffered, syncDev, NEW_LAYOUT_NAME, mapFirst, serverVersion } from "../../typescript/fdd/layout";
 
   const { session } = sess;
   const { cpdlcStatus, cpdlcOpen, cpdlcAttention } = cp;
@@ -108,6 +110,7 @@
   let fTrk: string = "ALL";         // ALL | MINE (tracked by me) | TRACKED (by anyone) | OTHERS (tracked by someone else) | UNTRACKED
   let fDir: string = "ALL";         // ALL | EB | WB
   let fRte: string = "ALL";         // ALL | TRACKS (not random or Tango) | RR | TANGO
+  $: syncDev(!!$session.dev);
   let filtersOpen: boolean = false;
   $: filtersActive = (fTrk !== "ALL" ? 1 : 0) + (fDir !== "ALL" ? 1 : 0) + (fRte !== "ALL" ? 1 : 0);
   function typeMatch(ac: any, track: string, trk: string, dir: string, rte: string): boolean {
@@ -389,6 +392,7 @@
 <!-- The main flight data panel with flight strips -->
 <svelte:window on:keydown={shortcutKey} />
 <div class="flex flex-col w-full border-b-2 border-r-2 border-blue-10">
+<DevModal />
 <div class="hdr flex flex-col w-full" class:hdr-compact={$mapFirst}>
   <div class="hdr-main flex flex-row flex-wrap gap-y-2 justify-around items-center w-full min-h-[3.5rem] border-blue-10 border-b-2 text-white py-3 font-regular font-light">
     <span class="hdr-v" title="Display version">{config.version}</span>
@@ -466,7 +470,7 @@
         <span class="font-bold text-yellow-300">Admin view, read only</span>
         <button class="ml-1 px-2 py-0 font-bold border border-blue-6 bg-blue-4 hover:bg-blue-10 hover:text-black" on:click={() => sess.logout()}>Sign out</button>
       {:else if $session.loggedIn && $session.position}
-        <span class="font-bold text-green-300">{$session.position}</span> {$session.name}
+        <span class="font-bold text-green-300">{$session.position}</span> {#if $session.dev}<span class="px-1 font-bold text-black bg-yellow-300" title="Development mode is on for this sign-in">Development mode</span> <button class="px-1 underline" title="Switch development mode off" on:click={() => devLock()}>off</button>{:else}<button class="text-left" on:click={() => devOpen.set(true)}>Hello {($session.name || "").split(" ")[0]}</button>{/if}
         <button class="ml-1 px-2 py-0 font-bold border border-blue-6 bg-blue-4 hover:bg-blue-10 hover:text-black" on:click={() => (posMenu = !posMenu)} title="Change position, relief, sign out">Position &#9662;</button>
         {#if posMenu}
           <div class="fixed inset-0 z-40" on:click={() => (posMenu = false)}></div>
@@ -548,7 +552,7 @@
         <option value="ALL">all flights</option>
       </select>
     </label>
-    {#if layoutOffered}
+    {#if layoutOffered || $session.dev}
       <label title="Change how this screen is laid out">Layout
         <select class="text-black" value={$layout === "NEW" ? "NEW" : "CLASSIC"} on:change={(e) => chooseLayout(e.currentTarget.value)}>
           <option value="CLASSIC">Traditional</option>

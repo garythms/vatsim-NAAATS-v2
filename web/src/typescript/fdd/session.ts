@@ -17,6 +17,7 @@ export type Session = {
   position: string;
   positions: string[];
   keyExpires?: number;   // when the API key used to sign in runs out (unix seconds; 0 = not signed in with a key)
+  dev?: boolean;         // development mode is on for this sign-in (unlocked with the admin password)
   preview?: boolean;     // this controller may use the new map screen while it is a preview (the server's list)
   connectPending?: boolean;   // signed in with VATSIM on this browser and waiting for a live VATSIM connection on a position
 };
@@ -97,6 +98,18 @@ export async function provisionAccess(): Promise<string> {
 export async function connectForget(): Promise<void> {
   const r = await post("/auth/connect-forget", {});
   if (r.ok) session.set(r.data); else session.update((s) => ({ ...s, connectPending: false }));
+}
+
+// Development mode: opens the preview screens for this sign-in. Needs the admin password. Returns an error message or "".
+export const devOpen = writable<boolean>(false);
+export async function devUnlock(password: string): Promise<string> {
+  const r = await post("/dev/unlock", { password });
+  if (r.ok) { session.set(r.data); return ""; }
+  return r.data.error ?? "could not switch it on";
+}
+export async function devLock(): Promise<void> {
+  const r = await post("/dev/lock", {});
+  if (r.ok) session.set(r.data);
 }
 
 export async function choosePosition(position: string): Promise<string> {
