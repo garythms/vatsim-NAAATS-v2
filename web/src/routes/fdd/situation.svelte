@@ -12,8 +12,8 @@
 
   const apiBase: string = dataHandler.apiBase;
 
-  type Fl = { cs: string; lat: number; lon: number; hdg: number; gs: number; alt: number; type: string; dep: string; arr: string; t0: number };
-  type Sym = { f: Fl; x: number; y: number; lat: number; lon: number; tone: string; mine: boolean; oceanic: boolean; alert: boolean; fl: number; track: string };
+  type Fl = { cs: string; lat: number; lon: number; hdg: number; gs: number; alt: number; type: string; dep: string; arr: string; t0: number; mach?: number };
+  type Sym = { f: Fl; x: number; y: number; lat: number; lon: number; tone: string; mine: boolean; oceanic: boolean; alert: boolean; fl: number; track: string; mach: number };
 
   // ---- the two looks ----
   const LOOKS: Record<string, any> = {
@@ -26,7 +26,9 @@
   // ---- settings (kept in this browser) ----
   function load(k: string, d: string): string { try { return localStorage.getItem("vnaaats.sit." + k) || d; } catch (e) { return d; } }
   function keep(k: string, v: string): void { try { localStorage.setItem("vnaaats.sit." + k, v); } catch (e) { /* not saved */ } }
-  let density: string = load("density", "min");          // min | std | full
+  let tagMach: boolean = load("tagMach", "0") === "1";       // extra items on every tag (the tag always has the callsign and level)
+  let tagType: boolean = load("tagType", "0") === "1";
+  let tagDest: boolean = load("tagDest", "0") === "1";
   let scope: string = load("scope", "oceanic");          // oceanic | all
   let source: string = "live";                           // live | demo12 | demo60
   let showFir: boolean = load("fir", "1") === "1";
@@ -37,7 +39,7 @@
   let lvlLo: number = 0;
   let lvlHi: number = 999;
   look = load("look", "classic");
-  $: keep("density", density); $: keep("scope", scope); $: keep("look", look);
+  $: keep("tagMach", tagMach ? "1" : "0"); $: keep("tagType", tagType ? "1" : "0"); $: keep("tagDest", tagDest ? "1" : "0"); $: keep("scope", scope); $: keep("look", look);
   $: keep("fir", showFir ? "1" : "0"); $: keep("fixes", showFixes ? "1" : "0"); $: keep("tracks", showTracks ? "1" : "0"); $: keep("trails", showTrails ? "1" : "0");
 
   // ---- map data ----
@@ -70,6 +72,7 @@
     let seed = 12345;
     const rnd = (): number => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
     const codes = ["BAW", "AAL", "DAL", "UAL", "ACA", "DLH", "AFR", "KLM", "VIR", "EIN", "IBE", "SWR", "WJA", "TSC", "ICE", "UAE", "JBU", "NJA", "CFG", "TAP"];
+    const ports = ["KJFK", "CYYZ", "KBOS", "KORD", "CYUL", "KEWR", "EGLL", "LFPG", "EIDW", "EHAM", "EDDF", "LEMD"];
     const types = ["B789", "A359", "A333", "B77W", "A388", "B38M", "A321", "B772", "A332", "GLF6"];
     const out: Fl[] = [];
     const lanes: number[] = [];
@@ -78,7 +81,7 @@
       const lat = lanes[Math.floor(rnd() * lanes.length)] + (rnd() < 0.15 ? 0.5 : 0);
       const east = lat < 56 ? rnd() < 0.85 : rnd() < 0.4;
       out.push({ cs: codes[Math.floor(rnd() * codes.length)] + (100 + Math.floor(rnd() * 899)), lat, lon: -50 + rnd() * 40, hdg: east ? 80 + Math.floor(rnd() * 12) : 260 + Math.floor(rnd() * 12),
-        gs: 430 + Math.floor(rnd() * 70), alt: (330 + Math.floor(rnd() * 9) * 10) * 100, type: types[Math.floor(rnd() * types.length)], dep: "", arr: "", t0: Date.now() });
+        gs: 430 + Math.floor(rnd() * 70), mach: 78 + Math.floor(rnd() * 8), alt: (330 + Math.floor(rnd() * 9) * 10) * 100, type: types[Math.floor(rnd() * types.length)], dep: east ? ports[Math.floor(rnd() * 6)] : ports[6 + Math.floor(rnd() * 6)], arr: east ? ports[6 + Math.floor(rnd() * 6)] : ports[Math.floor(rnd() * 6)], t0: Date.now() });
     }
     return out;
   }
@@ -134,7 +137,7 @@
       const ds = source !== "live" ? demoState(f.cs) : null;
       const tone: string = ds ? ds.tone : it ? it.tone : "idle";
       const p = px(lat, lon);
-      out.push({ f, x: p[0], y: p[1], lat, lon, tone, mine: ds ? ds.mine : !!(it && it.mine), oceanic, alert: tone === "alert" || tone === "wait" || tone === "hand", fl, track: it ? String(it.lane || "") : "" });
+      out.push({ f, x: p[0], y: p[1], lat, lon, tone, mine: ds ? ds.mine : !!(it && it.mine), oceanic, alert: tone === "alert" || tone === "wait" || tone === "hand", fl, track: it ? String(it.lane || "") : "", mach: it && it.ac && it.ac.AssignedMach > 0 ? it.ac.AssignedMach : f.mach || 0 });
     }
     syms = out;
     shown = out.length;
@@ -229,17 +232,24 @@
       if (s.alert) { ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(s.x, s.y, 9, 0, 6.3); ctx.stroke(); }
       if (s.f.cs === selCs) { ctx.strokeStyle = C.sel; ctx.lineWidth = 2; ctx.strokeRect(s.x - 12, s.y - 12, 24, 24); }
     }
-    // tags: always for the selected, mine, alerts and the one under the mouse; for the rest only as the density allows and only where there is room
+    // tags: every flight has callsign and level (where there is room; the selected one, yours, those needing action and the one under the mouse always get one)
     ctx.font = "11px 'DejaVu Sans Mono', Courier, monospace";
-    const wantTag = (s: Sym): number => (s.f.cs === selCs ? 4 : s.f.cs === hover ? 3 : s.alert || s.mine ? 2 : density === "min" ? 0 : s.oceanic || scope === "all" ? 1 : 0);
+    const wantTag = (s: Sym): number => (s.f.cs === selCs ? 4 : s.f.cs === hover ? 3 : s.alert || s.mine ? 2 : s.oceanic || scope === "all" ? 1 : 0);
     const cand = syms.filter((s) => wantTag(s) > 0 && s.x > 0 && s.x < W && s.y > 0 && s.y < H).sort((a, b) => wantTag(b) - wantTag(a));
     const offs = [[8, -8], [8, 18], [-8, -8], [-8, 18], [8, -22], [8, 32]];
     for (const s of cand) {
-      const lines: string[] = [s.f.cs];
       const want = wantTag(s);
-      if (want >= 3 || density === "std" || density === "full") lines[0] = s.f.cs + " " + s.fl;
-      if (want >= 3 || density === "full") lines.push((s.f.type || "") + " " + Math.round(s.f.gs) + "kt");
-      if ((want >= 3 || density === "full") && (s.f.dep || s.f.arr)) lines.push((s.f.dep || "") + ">" + (s.f.arr || ""));
+      const lines: string[] = [s.f.cs + " " + s.fl];
+      if (want >= 3) {                                          // the selected flight (and the one under the mouse) shows everything
+        lines.push((s.mach > 0 ? "M" + s.mach + " " : "") + (s.f.type || "") + " " + Math.round(s.f.gs) + "kt");
+        if (s.f.dep || s.f.arr) lines.push((s.f.dep || "") + ">" + (s.f.arr || ""));
+      } else {
+        const extra: string[] = [];
+        if (tagMach && s.mach > 0) extra.push("M" + s.mach);
+        if (tagType && s.f.type) extra.push(s.f.type);
+        if (tagDest && s.f.arr) extra.push(s.f.arr);
+        if (extra.length) lines.push(extra.join(" "));
+      }
       const w = Math.max.apply(null, lines.map((t) => ctx.measureText(t).width)) + 6, h = lines.length * 12 + 2;
       let placed = false;
       for (const o of offs) {
@@ -262,7 +272,7 @@
   }
 
   $: selTrack = (() => { const it = items.find((i) => String(i.cs) === selCs); return it ? String(it.lane || "") : ""; })();
-  $: if (canvas) { selCs, items, tickN, density, scope, source, showFir, showFixes, showTracks, showTrails, onlyMine, lvlLo, lvlHi, look, flights, map, draw(); }
+  $: if (canvas) { selCs, items, tickN, tagMach, tagType, tagDest, scope, source, showFir, showFixes, showTracks, showTrails, onlyMine, lvlLo, lvlHi, look, flights, map, draw(); }
 
   // ---- mouse: pan, zoom, pick ----
   let dragging = false, moved = false, lastX = 0, lastY = 0;
@@ -316,10 +326,10 @@
 
 <div class="sit">
   <div class="sit-bar" style="background:{C.panel};border-color:{C.border};color:{C.text}">
-    <span class="sit-grp">Tags
-      <button class:on={density === "min"} on:click={() => (density = "min")} title="Symbols only. A tag shows for the flight you select, your own, anything needing action, and the one under the mouse.">Minimal</button>
-      <button class:on={density === "std"} on:click={() => (density = "std")} title="Callsign and level for each flight where there is room.">Standard</button>
-      <button class:on={density === "full"} on:click={() => (density = "full")} title="Callsign, level, type and speed where there is room.">Full</button></span>
+    <span class="sit-grp">Tag shows callsign and level, plus
+      <label title="Add the Mach number the flight was cleared at (when known)"><input type="checkbox" bind:checked={tagMach}> Mach</label>
+      <label title="Add the aircraft type"><input type="checkbox" bind:checked={tagType}> Aircraft type</label>
+      <label title="Add the destination"><input type="checkbox" bind:checked={tagDest}> Destination</label></span>
     <span class="sit-grp">Show
       <button class:on={scope === "oceanic"} on:click={() => (scope = "oceanic")} title="Only the flights on the FDD list">Oceanic flights</button>
       <button class:on={scope === "all"} on:click={() => (scope = "all")} title="Every aircraft in the North Atlantic box, the others dimmed">All traffic</button>
@@ -355,6 +365,8 @@
   .sit-grp { display: inline-flex; align-items: center; gap: 3px; }
   .sit-bar button { border: 1px solid rgba(128, 160, 200, .45); background: transparent; color: inherit; border-radius: 4px; padding: 1px 7px; cursor: pointer; font-size: 12px; }
   .sit-bar button.on { background: #b4e5ff; color: #000; font-weight: 600; border-color: #b4e5ff; }
+  .sit-bar label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+  .sit-bar input[type=checkbox] { width: auto; }
   .sit-bar input { width: 44px; background: transparent; border: 1px solid rgba(128, 160, 200, .45); color: inherit; border-radius: 4px; padding: 0 3px; font-size: 12px; }
   .sit-count { margin-left: auto; opacity: .85; }
   .sit-map { position: relative; flex: 1; min-height: 240px; overflow: hidden; }
