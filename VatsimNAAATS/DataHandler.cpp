@@ -729,6 +729,7 @@ void CDataHandler::QueueNetworkItem(const json& j) {
 	netFP.CpdlcRelease = j.value("cpdlcRelease", false);
 	netFP.NtSent = j.value("ntSent", false);
 	netFP.ReqLevel = j.value("reqLevel", 0); // older servers do not send it
+	netFP.ReqMach = j.value("reqMach", 0); // older servers do not send it
 	netFP.ContactMeAt = j.value("cmAt", 0.0); // older servers do not send it
 	netFP.VoiceMode = j.value("voiceMode", string("")); // older servers do not send it
 	netFP.VoiceReports = j.value("voiceReports", false);
@@ -1006,6 +1007,7 @@ void CDataHandler::ApplyPendingNetwork(CRadarScreen* screen) {
 				fp->CpdlcConnected = netFP.Cpdlc;
 				fp->NtSent = netFP.NtSent;
 				fp->ReqLevel = netFP.ReqLevel;
+				fp->ReqMach = netFP.ReqMach;
 				fp->ContactMeAt = netFP.ContactMeAt;
 				fp->VoiceMode = netFP.VoiceMode;
 				fp->VoiceReports = netFP.VoiceReports;

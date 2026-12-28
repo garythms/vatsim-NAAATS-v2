@@ -2,6 +2,12 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.19.11 - 2026-12-28
+- CPDLC: a pilot's plain level request ("REQUEST CLIMB TO FL360", "REQUEST DESCENT TO FL340") now has an Approve button that sends CLIMB TO AND MAINTAIN / DESCEND TO AND MAINTAIN that level in reply, with WILCO or UNABLE expected, in one click. Requests with a condition (AT a fix, WHEN ...) keep the usual buttons.
+- CPDLC: a Mach request from a pilot ("REQUEST M.84", "REQUEST MACH .82") is now recognised too and sent to the plugin as the requested Mach, until someone answers it or that Mach is assigned.
+- Plugin: a CPDLC level or Mach request nobody has answered now flashes slowly on the radar tag (yellow and white, on the same slow cycle as the other flashing tags): "?370" after the level as before, and a new "?M85" after the speed. It stops when the request is answered. Needs plugin 2.9.22 (the update check offers it); older plugins ignore the new field.
+
+
 ## 2.19.10 - 2026-12-28
 - Auto Contact Me now goes out only in the first round of a session (to the aircraft already in your airspace, after your Yes on the start-up box). It no longer repeats every 10 minutes for aircraft that arrive later.
 - New in Settings > Auto RCL: "Contact Me at the entry point", off by default. When switched on, each aircraft that enters your airspace and is not tracked yet gets one Contact Me as it reaches the entry point. It works while Auto RCL is on, and Stop cancels any still waiting.

@@ -567,10 +567,12 @@ POINT CAcTargets::RenderTag(Graphics* g, CDC* dc, CRadarScreen* screen, CRadarTa
 			text += string(clearedFl > actualFl ? "^" : "v") + to_string(clearedFl);
 		dc->TextOutA(tagRect.left, tagRect.top + offsetY, text.c_str());
 		int levelWidth = (int)dc->GetTextExtent(text.c_str()).cx;
-		// A level the pilot asked for by CPDLC and nobody has answered yet: shown in yellow after the level, e.g. "350 ?370"
+		// A level the pilot asked for by CPDLC and nobody has answered yet: shown after the level, e.g. "350 ?370", flashing slowly yellow/white
+		// (the same slow 2.2 s cycle as the other flashing tags) so it is noticed
+		COLORREF requestColour = twoSecT >= 1.1 ? RGB(255, 255, 255) : RGB(255, 255, 0);
 		if (fp.ReqLevel >= 10 && fp.ReqLevel != actualFl && fp.ReqLevel != clearedFl) {
 			string req = "?" + to_string(fp.ReqLevel);
-			COLORREF oldColour = dc->SetTextColor(RGB(255, 255, 0));
+			COLORREF oldColour = dc->SetTextColor(requestColour);
 			dc->TextOutA(tagRect.left + levelWidth + 4, tagRect.top + offsetY, req.c_str());
 			dc->SetTextColor(oldColour);
 			levelWidth += 4 + (int)dc->GetTextExtent(req.c_str()).cx;
@@ -587,6 +589,14 @@ POINT CAcTargets::RenderTag(Graphics* g, CDC* dc, CRadarScreen* screen, CRadarTa
 		}
 
 		dc->TextOutA(tagRect.left + offsetX, tagRect.top + offsetY, text.c_str());
+		// A Mach number the pilot asked for by CPDLC and nobody has answered yet: "?M85" after the speed, flashing like the level request
+		if (fp.ReqMach >= 50 && fp.ReqMach <= 99 && fp.ReqMach != atoi(fp.Mach.c_str())) {
+			int speedWidth = (int)dc->GetTextExtent(text.c_str()).cx;
+			string reqM = "?M" + to_string(fp.ReqMach);
+			COLORREF oldColour = dc->SetTextColor(requestColour);
+			dc->TextOutA(tagRect.left + offsetX + speedWidth + 4, tagRect.top + offsetY, reqM.c_str());
+			dc->SetTextColor(oldColour);
+		}
 		offsetX = 2;
 
 		// Handoff initiated
