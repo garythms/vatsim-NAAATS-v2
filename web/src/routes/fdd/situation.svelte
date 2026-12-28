@@ -9,6 +9,8 @@
   export let selCs: string = "";
   export let onPick: (cs: string) => void = () => {};
   export let tickN: number = 0;
+  export let compact: boolean = false;     // the map-first screen: one slim toolbar row, the rest under "Options"
+  let optionsOpen: boolean = false;
 
   const apiBase: string = dataHandler.apiBase;
 
@@ -326,10 +328,12 @@
 
 <div class="sit">
   <div class="sit-bar" style="background:{C.panel};border-color:{C.border};color:{C.text}">
-    <span class="sit-grp">Tag shows callsign and level, plus
+    <span class="sit-grp">{compact ? "Tags: callsign, level +" : "Tag shows callsign and level, plus"}
       <label title="Add the Mach number the flight was cleared at (when known)"><input type="checkbox" bind:checked={tagMach}> Mach</label>
       <label title="Add the aircraft type"><input type="checkbox" bind:checked={tagType}> Aircraft type</label>
       <label title="Add the destination"><input type="checkbox" bind:checked={tagDest}> Destination</label></span>
+    {#if compact}<button class:on={optionsOpen} on:click={() => (optionsOpen = !optionsOpen)} title="Show, layers, levels, data source and look">Options {optionsOpen ? "\u25B4" : "\u25BE"}</button>{/if}
+    <div class="sit-more" class:pop={compact} class:open={optionsOpen} style="background:{C.panel};border-color:{C.border}">
     <span class="sit-grp">Show
       <button class:on={scope === "oceanic"} on:click={() => (scope = "oceanic")} title="Only the flights on the FDD list">Oceanic flights</button>
       <button class:on={scope === "all"} on:click={() => (scope = "all")} title="Every aircraft in the North Atlantic box, the others dimmed">All traffic</button>
@@ -348,6 +352,7 @@
     <span class="sit-grp">Look
       <button class:on={look === "classic"} on:click={() => (look = "classic")}>Classic</button>
       <button class:on={look === "modern"} on:click={() => (look = "modern")}>Modern</button></span>
+    </div>
     <button on:click={fit}>Fit</button>
     <span class="sit-count">{shown} of {total} flights {ageText ? "· " + ageText : ""}</span>
   </div>
@@ -361,13 +366,16 @@
 
 <style>
   .sit { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
-  .sit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 5px 8px; border-bottom: 1px solid; font-size: 12px; }
+  .sit-bar { position: relative; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 5px 8px; border-bottom: 1px solid; font-size: 12px; }
   .sit-grp { display: inline-flex; align-items: center; gap: 3px; }
   .sit-bar button { border: 1px solid rgba(128, 160, 200, .45); background: transparent; color: inherit; border-radius: 4px; padding: 1px 7px; cursor: pointer; font-size: 12px; }
   .sit-bar button.on { background: #b4e5ff; color: #000; font-weight: 600; border-color: #b4e5ff; }
   .sit-bar label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
   .sit-bar input[type=checkbox] { width: auto; }
   .sit-bar input { width: 44px; background: transparent; border: 1px solid rgba(128, 160, 200, .45); color: inherit; border-radius: 4px; padding: 0 3px; font-size: 12px; }
+  .sit-more { display: contents; }
+  .sit-more.pop { display: none; position: absolute; left: 0; top: 100%; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 10px; border: 1px solid; border-top: 0; max-width: 100%; box-shadow: 0 6px 14px rgba(0, 0, 0, .45); }
+  .sit-more.pop.open { display: flex; }
   .sit-count { margin-left: auto; opacity: .85; }
   .sit-map { position: relative; flex: 1; min-height: 240px; overflow: hidden; }
   canvas { display: block; position: absolute; left: 0; top: 0; }

@@ -33,3 +33,6 @@ export function chooseLayout(v: string): void {
   layout.set(v);
   try { localStorage.setItem("vnaaats.layout", v); } catch (e) { /* storage blocked: it lasts until the page is reloaded */ }
 }
+
+// True while the map-first screen is showing (admin view only for now): the header above the list is squeezed into a slim bar so the map gets the room.
+export const mapFirst = writable<boolean>(false);
