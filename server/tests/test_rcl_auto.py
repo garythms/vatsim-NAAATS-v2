@@ -41,6 +41,29 @@ class Base(unittest.TestCase):
 
 
 class RclTests(Base):
+    def test_typing_state_shows_on_the_fdd_and_expires(self):
+        self.assertIsNone(self.rcl.status()["typing"])
+        self.assertFalse(self.rcl.typing_update("CZQO_CTR", 1, 0, 5))
+        st = self.rcl.status()["typing"]
+        self.assertEqual((st["state"], st["done"], st["total"]), (1, 0, 5))
+        self.t[0] += 7
+        self.rcl.typing_update("CZQO_CTR", 1, 0, 5)
+        self.assertEqual(self.rcl.status()["typing"]["seconds"], 7)       # still waiting: the timer keeps counting
+        self.rcl.typing_update("CZQO_CTR", 2, 2, 5)
+        st = self.rcl.status()["typing"]
+        self.assertEqual((st["state"], st["done"], st["seconds"]), (2, 2, 0))
+        self.t[0] += r.RclAuto.TYPING_FRESH_SECONDS + 1                    # the plugin went quiet (crashed): the notice goes by itself
+        self.assertIsNone(self.rcl.status()["typing"])
+        self.rcl.typing_update("CZQO_CTR", 2, 1, 5)
+        self.rcl.typing_update("CZQO_CTR", 0)                              # finished
+        self.assertIsNone(self.rcl.status()["typing"])
+
+    def test_typing_run_is_told_to_hold_while_someone_is_talking(self):
+        self.rcl.busy_at["CZQO_CTR"] = self.t[0]
+        self.assertTrue(self.rcl.typing_update("CZQO_CTR", 2, 1, 5))
+        self.t[0] += r.VOICE_HOLD_SECONDS + 1
+        self.assertFalse(self.rcl.typing_update("CZQO_CTR", 2, 1, 5))
+
     def test_entry_minutes(self):
         self.assertEqual(r.entry_minutes_from_now("1230 1300", 12 * 60), 30)
         self.assertEqual(r.entry_minutes_from_now("0010 0100", 23 * 60 + 50), 20)    # across midnight

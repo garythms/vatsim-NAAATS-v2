@@ -158,6 +158,7 @@ class RclAuto:
         self.enabled = True
         self.contact_at_entry = False     # Settings option, off unless a controller switches it on: Contact Me goes out as each aircraft reaches the oceanic entry point
         self.last_error = ""
+        self.typing = None                # what the plugin says about its typing run: {"me", "state", "done", "total", "ts", "since"}
         self.sender_since = None   # when an oceanic controller first came online in this session
         self.sender_last = 0.0     # last time one was seen online
         self.baselined = False
@@ -461,6 +462,29 @@ class RclAuto:
         with self.lock:
             self.busy_at[pos] = now if busy else now - VOICE_HOLD_SECONDS + VOICE_QUIET_SECONDS     # quiet again: hold on for VOICE_QUIET_SECONDS more
 
+    TYPING_FRESH_SECONDS = 20
+
+    def typing_update(self, me, state, done=0, total=0):
+        """The plugin's typing run reports in: state 0 = finished, 1 = waiting for the controller to stop using the mouse and keyboard,
+        2 = typing. Returns True when it should hold on (someone is talking on the sender's frequency), so it pauses at the next message."""
+        me = (me or "").upper()
+        t = self.now()
+        with self.lock:
+            old = self.typing
+            if state <= 0:
+                self.typing = None
+            else:
+                since = old["since"] if old and old["me"] == me and old["state"] == state else t
+                self.typing = {"me": me, "state": int(state), "done": int(done), "total": int(total), "ts": t, "since": since}
+        return bool(me) and t < self.radio_busy_until(me)
+
+    def typing_status(self):
+        with self.lock:
+            ty = self.typing
+        if not ty or self.now() - ty["ts"] > self.TYPING_FRESH_SECONDS:
+            return None
+        return {"state": ty["state"], "done": ty["done"], "total": ty["total"], "seconds": int(self.now() - ty["since"]), "me": ty["me"]}
+
     def radio_busy_until(self, position):
         ts = self.busy_at.get((position or "").upper())
         return ts + VOICE_HOLD_SECONDS if ts else 0.0
@@ -528,7 +552,7 @@ class RclAuto:
                 "sending": sending, "batch": batch, "nextCheckSeconds": max(0, int(self.next_scan - self.now())) if self.enabled and sender else None,
                 "startingInSeconds": (max(0, int(self.next_scan - self.now())) if (self.enabled and sender and self.preview > 0 and self.next_scan - self.now() <= WARN_SECONDS and not sending) else None),
                 "startingCount": self.preview, "startingSeconds": int(round(self.preview_seconds)), "contactLeft": contact_left,
-                "voice": list(self.voice), "history": self.history()}
+                "voice": list(self.voice), "typing": self.typing_status(), "history": self.history()}
 
     # --- the decision
     def already_sent(self, cs):

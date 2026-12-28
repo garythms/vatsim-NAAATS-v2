@@ -95,7 +95,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.19.9"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.19.11"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -1429,6 +1429,27 @@ class NetworkTraffic:
     def lookup_pilot(self, callsign):
         with self.lock:
             return self.pilots.get((callsign or "").upper())
+
+    def situation(self, lat0=40.0, lat1=75.0, lon0=-75.0, lon1=5.0, limit=900):
+        """Every airborne pilot inside a box, for the situation display: {"updated": feed time, "flights": [{cs, lat, lon, hdg, gs, alt, type, dep, arr}]}."""
+        with self.lock:
+            pilots, updated = self.pilots, self.updated
+        out = []
+        for cs, p in pilots.items():
+            if len(out) >= limit:
+                break
+            try:
+                lat, lon = float(p["latitude"]), float(p["longitude"])
+                gs = int(p.get("groundspeed") or 0)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not (lat0 <= lat <= lat1 and lon0 <= lon <= lon1) or gs < 60:
+                continue                                          # outside the box, or on the ground
+            fp = p.get("flight_plan") or {}
+            out.append({"cs": cs, "lat": round(lat, 4), "lon": round(lon, 4), "hdg": int(p.get("heading") or 0), "gs": gs,
+                        "alt": int(p.get("altitude") or 0), "type": str(fp.get("aircraft_short") or "")[:6],
+                        "dep": str(fp.get("departure") or "")[:4], "arr": str(fp.get("arrival") or "")[:4]})
+        return {"updated": updated, "flights": out}
 
     def comm_for(self, callsign):
         """Who the pilot is talking to: {"kind": "oceanic"|"domestic"|"unicom", "by": callsign or "", "freq": "133.500"} or None.
@@ -3405,6 +3426,12 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     if rcl:
                         rcl.note_poll(q.get("me", ""))
                     return self._send(200, queue.pending_for(q.get("me", "")))
+                if p == "/PluginTypingState":                              # the plugin's typing run: waiting for the controller to stop, typing, or finished
+                    bad = key_problem(q.get("code", ""))
+                    if bad:
+                        return self._send(401, {"error": "bad key", "reason": bad})
+                    hold = bool(rcl and rcl.typing_update(q.get("me", ""), to_int(q.get("state"), 0), to_int(q.get("done"), 0), to_int(q.get("total"), 0)))
+                    return self._send(200, {"hold": hold})
                 if p == "/PluginCommandDone":
                     bad = key_problem(q.get("code", ""))
                     if bad:
@@ -3665,7 +3692,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                                 q["routeEtas"] = " ".join(["--"] * len(new))
                     rec = store.upsert(q)
                     return self._send(200, rec) if rec else self._send(400, {"error": "callsign required"})
-                if p in ("/GetAllFlightData", "/GetNetworkTraffic", "/GetNatTrakData") and not self._read_ok(q):
+                if p in ("/GetAllFlightData", "/GetNetworkTraffic", "/GetNatTrakData", "/GetSituation") and not self._read_ok(q):
                     return self._send(401, {"error": "log in first and choose a position"})
                 if p == "/GetAllFlightData":
                     hidden = store.dismissed_set()
@@ -3675,6 +3702,11 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     hidden = store.dismissed_set()
                     return self._send(200, [with_cpdlc(f) for f in network.all()
                                             if f.get("callsign") not in hidden and not has_left_oca(f, network.position(f.get("callsign", "")))] if network else [])
+                if p == "/GetSituation":                                   # positions of every flight in the North Atlantic box, for the map
+                    _sa = self._session()                                  # admin view only for now: controllers and the plugin key get nothing
+                    if not (_sa and _sa.get("via") == "admin"):
+                        return self._send(403, {"error": "the situation display is not open to controllers yet"})
+                    return self._send(200, network.situation() if network else {"updated": None, "flights": []})
                 if p == "/GetNatTrakData":
                     return self._send(200, natrak.all() if natrak else [])
                 if p == "/PostNamedFix":
