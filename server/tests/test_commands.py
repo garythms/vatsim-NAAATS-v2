@@ -204,6 +204,14 @@ class DistanceTests(unittest.TestCase):
         d = s.route_distance_nm("52/50 52/40", (52.0, -45.0), fixes)
         self.assertTrue(150 < d < 200, d)                      # ~5 degrees of longitude at 52N, nearest fix 52/40 or 52/50
         self.assertIsNone(s.route_distance_nm("52/50", None, fixes))
+
+    def test_route_enters_nat(self):
+        fixes = {"KJFK": (40.6, -73.8), "TJSJ": (18.4, -66.0), "BERMU": (32.3, -64.7), "ALLEX": (46.1, -52.1)}
+        self.assertTrue(s.route_enters_nat("KJFK ALLEX 52/40 52/30", fixes))        # a fix inside the Gander area
+        self.assertTrue(s.route_enters_nat("52/30 52/20", fixes))                   # coordinates alone are enough
+        self.assertFalse(s.route_enters_nat("KJFK BERMU TJSJ", fixes))             # a New York / Caribbean flight: never in the NAT
+        self.assertFalse(s.route_enters_nat("KJFK 38/40 38/30", fixes))            # an Azores-bound flight stays south of the NAT
+        self.assertIsNone(s.route_enters_nat("DCT J174 DCT", fixes))               # no fix can be placed: cannot tell
         self.assertIsNone(s.route_distance_nm("ZZZZZ", (52.0, -45.0), fixes))
 
 
