@@ -67,7 +67,7 @@ interface JsonAcObj {
  */
 // Link constants
 // API base: empty = same server that serves this page. Override at build time with VITE_API_BASE=https://host
-const apiBase: string = (import.meta as any).env?.VITE_API_BASE ?? "";
+export const apiBase: string = (import.meta as any).env?.VITE_API_BASE ?? "";
 const natTracksApi: string = apiBase + "/GetAllNatTracks?fdd=1"; // fdd=1: also the Concorde tracks
 const allAircraftGet: string = apiBase + "/GetAllFlightData";
 const allNatTrakGet: string = apiBase + "/GetNatTrakData";

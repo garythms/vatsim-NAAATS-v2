@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.19.13 - 2026-12-28
+- Behind the scenes: groundwork for a future display feature, and the admin view no longer shows the app's update-required screens. Nothing changes for controllers yet.
+
 ## 2.19.12 - 2026-12-28
 - Auto RCL and Contact Me typing now stay out of your way: before it starts typing into EuroScope it waits until the mouse and keyboard have been still for about 2.5 seconds. If you touch either (or someone starts talking on the frequency) part-way through, it stops before sending that message, waits until you are still again, and types that message again from the start, so nothing is sent twice or garbled. It gives up on a message after 90 seconds of you still using the mouse or keyboard, and the usual retry follows.
 - The FDD header shows what it is doing: "Paused: waiting for you to stop using the mouse and keyboard (12 s)" or "Sending to EuroScope 3 of 8 (12 s): please leave the mouse and keyboard".

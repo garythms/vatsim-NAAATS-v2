@@ -1,0 +1,364 @@
+<script lang="ts">
+  // Situation display (read-only): the North Atlantic on a map with every flight, for the new layout. Nothing here sends anything.
+  // Select a flight on the map and the strip is selected (same as clicking a strip); select a strip and the map highlights it.
+  // Built to stay readable when the NAT is busy: the default shows a small symbol for each flight and a tag only for the ones that matter.
+  import { onMount, onDestroy } from "svelte";
+  import * as dataHandler from "../../typescript/fdd/data";
+
+  export let items: any[] = [];            // the FDD's flights as derived by the new layout: { cs, tone, mine, tracked, lane, ac }
+  export let selCs: string = "";
+  export let onPick: (cs: string) => void = () => {};
+  export let tickN: number = 0;
+
+  const apiBase: string = dataHandler.apiBase;
+
+  type Fl = { cs: string; lat: number; lon: number; hdg: number; gs: number; alt: number; type: string; dep: string; arr: string; t0: number };
+  type Sym = { f: Fl; x: number; y: number; lat: number; lon: number; tone: string; mine: boolean; oceanic: boolean; alert: boolean; fl: number; track: string };
+
+  // ---- the two looks ----
+  const LOOKS: Record<string, any> = {
+    classic: { bg: "#0C1827", water: "#08111d", grid: "#12263d", coast: "#4a79ad", fir: "#93B5DE", label: "#78A2D5", track: ["#7fd1ff", "#9be58a", "#ffd37a", "#ff9ad5", "#c9a6ff"], other: "#5d7fa8", ok: "#5da9ff", mine: "#6dff8f", wait: "#ffd24d", alert: "#ff4d4d", hand: "#ffffff", idle: "#5da9ff", sel: "#ffff66", text: "#b4e5ff", panel: "#1D395D", border: "#b4e5ff" },
+    modern: { bg: "#0E1318", water: "#0B1015", grid: "#16202a", coast: "#3a4d5e", fir: "#6f8294", label: "#7f93a5", track: ["#3FD0C0", "#6AA5FF", "#F2B24C", "#D68CFF", "#8BD36B"], other: "#5b6b79", ok: "#3FD0C0", mine: "#8BE87B", wait: "#F2B24C", alert: "#FF6B5E", hand: "#6AA5FF", idle: "#93A4B3", sel: "#ffffff", text: "#E6EDF3", panel: "#151C23", border: "#243039" },
+  };
+  let look: string = "classic";
+  $: C = LOOKS[look];
+
+  // ---- settings (kept in this browser) ----
+  function load(k: string, d: string): string { try { return localStorage.getItem("vnaaats.sit." + k) || d; } catch (e) { return d; } }
+  function keep(k: string, v: string): void { try { localStorage.setItem("vnaaats.sit." + k, v); } catch (e) { /* not saved */ } }
+  let density: string = load("density", "min");          // min | std | full
+  let scope: string = load("scope", "oceanic");          // oceanic | all
+  let source: string = "live";                           // live | demo12 | demo60
+  let showFir: boolean = load("fir", "1") === "1";
+  let showFixes: boolean = load("fixes", "0") === "1";
+  let showTracks: boolean = load("tracks", "1") === "1";
+  let showTrails: boolean = load("trails", "0") === "1";
+  let onlyMine: boolean = false;
+  let lvlLo: number = 0;
+  let lvlHi: number = 999;
+  look = load("look", "classic");
+  $: keep("density", density); $: keep("scope", scope); $: keep("look", look);
+  $: keep("fir", showFir ? "1" : "0"); $: keep("fixes", showFixes ? "1" : "0"); $: keep("tracks", showTracks ? "1" : "0"); $: keep("trails", showTrails ? "1" : "0");
+
+  // ---- map data ----
+  let map: { coast: number[][][]; fir: number[][][]; fixes: Record<string, number[]> } | null = null;
+  let mapError: string = "";
+  let flights: Fl[] = [];
+  let feedTime: number = 0;
+  let liveError: string = "";
+  const trails: Map<string, number[][]> = new Map();   // callsign -> recent [lat, lon]
+
+  async function loadMap(): Promise<void> {
+    try { const r = await fetch(apiBase + "/sit-map.json"); map = await r.json(); } catch (e) { mapError = "The map data could not be loaded."; }
+  }
+  async function loadLive(): Promise<void> {
+    if (source !== "live") return;
+    try {
+      const r = await fetch(apiBase + "/GetSituation", { credentials: "same-origin" });
+      if (r.status === 401) { liveError = "Sign in with a position to see traffic."; flights = []; return; }
+      const d: any = await r.json();
+      const now = Date.now();
+      flights = (d.flights || []).map((f: any) => ({ cs: f.cs, lat: f.lat, lon: f.lon, hdg: f.hdg, gs: f.gs, alt: f.alt, type: f.type, dep: f.dep, arr: f.arr, t0: now }));
+      feedTime = d.updated ? d.updated * 1000 : now;
+      liveError = flights.length === 0 ? "No traffic in the North Atlantic box right now." : "";
+      for (const f of flights) { const t = trails.get(f.cs) || []; t.push([f.lat, f.lon]); if (t.length > 12) t.shift(); trails.set(f.cs, t); }
+    } catch (e) { liveError = "The server could not be reached."; }
+  }
+
+  // Invented traffic for testing how it looks when busy (not real flights)
+  function demoFlights(n: number): Fl[] {
+    let seed = 12345;
+    const rnd = (): number => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+    const codes = ["BAW", "AAL", "DAL", "UAL", "ACA", "DLH", "AFR", "KLM", "VIR", "EIN", "IBE", "SWR", "WJA", "TSC", "ICE", "UAE", "JBU", "NJA", "CFG", "TAP"];
+    const types = ["B789", "A359", "A333", "B77W", "A388", "B38M", "A321", "B772", "A332", "GLF6"];
+    const out: Fl[] = [];
+    const lanes: number[] = [];
+    for (let l = 50; l <= 62; l += 1) lanes.push(l);
+    for (let i = 0; i < n; i++) {
+      const lat = lanes[Math.floor(rnd() * lanes.length)] + (rnd() < 0.15 ? 0.5 : 0);
+      const east = lat < 56 ? rnd() < 0.85 : rnd() < 0.4;
+      out.push({ cs: codes[Math.floor(rnd() * codes.length)] + (100 + Math.floor(rnd() * 899)), lat, lon: -50 + rnd() * 40, hdg: east ? 80 + Math.floor(rnd() * 12) : 260 + Math.floor(rnd() * 12),
+        gs: 430 + Math.floor(rnd() * 70), alt: (330 + Math.floor(rnd() * 9) * 10) * 100, type: types[Math.floor(rnd() * types.length)], dep: "", arr: "", t0: Date.now() });
+    }
+    return out;
+  }
+  $: if (source !== "live") { flights = demoFlights(source === "demo12" ? 12 : 60); liveError = ""; feedTime = Date.now(); }
+
+  // ---- view ----
+  let canvas: HTMLCanvasElement;
+  let wrap: HTMLDivElement;
+  let W = 900, H = 600;
+  let cLat = 54, cLon = -30, ppd = 30;          // centre of the view and pixels per degree of latitude
+  let fitted = false;
+  const COS: number = Math.cos((54 * Math.PI) / 180);
+  function px(lat: number, lon: number): number[] { return [W / 2 + (lon - cLon) * COS * ppd, H / 2 - (lat - cLat) * ppd]; }
+  function fit(): void {
+    cLat = 53.5; cLon = -31;
+    ppd = Math.min(H / 21, W / (52 * COS));
+    draw();
+  }
+
+  // ---- what to draw ----
+  let syms: Sym[] = [];
+  let hover: string = "";
+  let shown = 0, total = 0;
+  const NOW_S = (): number => Date.now();
+
+  function flOf(f: Fl): number { return Math.round(f.alt / 100); }
+  // Demo flights get a mix of states so every colour can be seen: a few of yours, a few needing action
+  function demoState(cs: string): { tone: string; mine: boolean } {
+    let h = 7; for (let i = 0; i < cs.length; i++) h = (h * 31 + cs.charCodeAt(i)) % 1009;
+    const k = h % 20;
+    return k === 0 ? { tone: "alert", mine: false } : k === 1 ? { tone: "wait", mine: false } : k === 2 ? { tone: "hand", mine: false } : k < 6 ? { tone: "ok", mine: true } : { tone: "idle", mine: false };
+  }
+
+  function build(): void {
+    const byCs: Map<string, any> = new Map();
+    for (const i of items) byCs.set(String(i.cs), i);
+    const out: Sym[] = [];
+    const t = NOW_S();
+    total = flights.length;
+    for (const f of flights) {
+      const dt = Math.min(120, (t - f.t0) / 1000);                    // move it along its heading between feed updates
+      const nm = (f.gs * dt) / 3600;
+      const h = (f.hdg * Math.PI) / 180;
+      const lat = f.lat + (nm * Math.cos(h)) / 60;
+      const lon = f.lon + (nm * Math.sin(h)) / (60 * Math.cos((f.lat * Math.PI) / 180));
+      const it = byCs.get(f.cs);
+      const ds0 = source !== "live" ? demoState(f.cs) : null;
+      const oceanic = !!it || source !== "live";
+      if (scope === "oceanic" && !oceanic) continue;
+      const fl = it && it.ac && it.ac.AssignedLevel > 0 ? it.ac.AssignedLevel : flOf(f);
+      if (fl < lvlLo || fl > lvlHi) continue;
+      if (onlyMine && !(ds0 ? ds0.mine : it && it.mine)) continue;
+      const ds = source !== "live" ? demoState(f.cs) : null;
+      const tone: string = ds ? ds.tone : it ? it.tone : "idle";
+      const p = px(lat, lon);
+      out.push({ f, x: p[0], y: p[1], lat, lon, tone, mine: ds ? ds.mine : !!(it && it.mine), oceanic, alert: tone === "alert" || tone === "wait" || tone === "hand", fl, track: it ? String(it.lane || "") : "" });
+    }
+    syms = out;
+    shown = out.length;
+  }
+
+  function colourOf(s: Sym): string {
+    if (s.tone === "alert") return C.alert;
+    if (s.tone === "hand") return C.hand;
+    if (s.tone === "wait") return C.wait;
+    if (s.mine) return C.mine;
+    if (!s.oceanic) return C.other;
+    return C.ok;
+  }
+
+  function draw(): void {
+    if (!canvas || !C) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = C.water; ctx.fillRect(0, 0, W, H);
+    build();
+    // graticule
+    ctx.lineWidth = 1; ctx.strokeStyle = C.grid; ctx.fillStyle = C.label; ctx.font = "10px sans-serif";
+    for (let lo = -70; lo <= 0; lo += 10) { const x = px(cLat, lo)[0]; if (x < 0 || x > W) continue; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); ctx.fillText(Math.abs(lo) + "W", x + 3, H - 4); }
+    for (let la = 40; la <= 72; la += 2) { const y = px(la, cLon)[1]; if (y < 0 || y > H) continue; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.fillText(la + "N", 4, y - 3); }
+    if (map) {
+      const line = (pts: number[][]): void => { ctx.beginPath(); for (let i = 0; i < pts.length; i++) { const p = px(pts[i][0], pts[i][1]); if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); } ctx.stroke(); };
+      ctx.strokeStyle = C.coast; ctx.lineWidth = 1;
+      for (const l of map.coast) line(l);
+      if (showFir) { ctx.strokeStyle = C.fir; ctx.lineWidth = 1.2; ctx.setLineDash([7, 4]); for (const l of map.fir) line(l); ctx.setLineDash([]); }
+    }
+    // NAT tracks
+    if (showTracks) {
+      let ci = 0;
+      dataHandler.currentNatTracks.forEach((tr: any, id: string) => {
+        const col = C.track[ci++ % C.track.length];
+        const r: any[] = tr.Route || [];
+        if (r.length < 2) return;
+        ctx.strokeStyle = col; ctx.lineWidth = id === selTrack ? 2.6 : 1.4; ctx.globalAlpha = id === selTrack ? 1 : 0.75;
+        ctx.beginPath();
+        for (let i = 0; i < r.length; i++) { const p = px(r[i].latitude, r[i].longitude); if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); }
+        ctx.stroke(); ctx.globalAlpha = 1;
+        const p0 = px(r[0].latitude, r[0].longitude);
+        ctx.fillStyle = col; ctx.fillRect(p0[0] - 16, p0[1] - 8, 14, 14); ctx.fillStyle = "#000"; ctx.font = "bold 11px sans-serif"; ctx.fillText(id, p0[0] - 13, p0[1] + 3);
+        if (ppd > 22) for (const w of r) { const p = px(w.latitude, w.longitude); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p[0], p[1] - 4); ctx.lineTo(p[0] + 3.5, p[1] + 3); ctx.lineTo(p[0] - 3.5, p[1] + 3); ctx.closePath(); ctx.stroke(); if (ppd > 34) { ctx.fillStyle = col; ctx.font = "9px sans-serif"; ctx.fillText(w.name, p[0] + 6, p[1] + 12); } }
+      });
+    }
+    // fixes (only when zoomed in: they are for orientation, not for reading)
+    if (showFixes && map && ppd > 55) {
+      ctx.fillStyle = C.label; ctx.strokeStyle = C.label; ctx.font = "9px sans-serif"; ctx.lineWidth = 1;
+      for (const n in map.fixes) { const f = map.fixes[n]; const p = px(f[0], f[1]); if (p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) continue; ctx.strokeRect(p[0] - 2, p[1] - 2, 4, 4); if (ppd > 90) ctx.fillText(n, p[0] + 5, p[1] + 3); }
+    }
+    // trails
+    if (showTrails || selCs) {
+      ctx.lineWidth = 1;
+      for (const s of syms) {
+        if (!showTrails && s.f.cs !== selCs) continue;
+        const t = trails.get(s.f.cs); if (!t || t.length < 2) continue;
+        ctx.strokeStyle = colourOf(s); ctx.globalAlpha = 0.55; ctx.beginPath();
+        for (let i = 0; i < t.length; i++) { const p = px(t[i][0], t[i][1]); if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); }
+        ctx.lineTo(s.x, s.y); ctx.stroke(); ctx.globalAlpha = 1;
+      }
+    }
+    // selected: its track's remaining line, and +10/+20/+30 minute dots along its heading
+    const sel = syms.find((s) => s.f.cs === selCs);
+    if (sel) {
+      const h = (sel.f.hdg * Math.PI) / 180;
+      ctx.fillStyle = C.sel; ctx.strokeStyle = C.sel; ctx.font = "10px sans-serif";
+      ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(sel.x, sel.y);
+      const end = px(sel.lat + (sel.f.gs * 0.75 * Math.cos(h)) / 60, sel.lon + (sel.f.gs * 0.75 * Math.sin(h)) / (60 * Math.cos((sel.lat * Math.PI) / 180)));
+      ctx.lineTo(end[0], end[1]); ctx.stroke(); ctx.setLineDash([]);
+      for (const m of [10, 20, 30]) {
+        const nm = (sel.f.gs * m) / 60;
+        const p = px(sel.lat + (nm * Math.cos(h)) / 60, sel.lon + (nm * Math.sin(h)) / (60 * Math.cos((sel.lat * Math.PI) / 180)));
+        ctx.beginPath(); ctx.arc(p[0], p[1], 3, 0, 6.3); ctx.fill(); ctx.fillText("+" + m, p[0] - 8, p[1] - 7);
+      }
+    }
+    // symbols
+    const boxes: number[][] = [];
+    const vec = 14;
+    const order = syms.slice().sort((a, b) => (a.alert ? 1 : 0) - (b.alert ? 1 : 0) || (a.f.cs === selCs ? 1 : 0) - (b.f.cs === selCs ? 1 : 0));
+    for (const s of order) {
+      if (s.x < -20 || s.x > W + 20 || s.y < -20 || s.y > H + 20) continue;
+      const col = colourOf(s);
+      const h = (s.f.hdg * Math.PI) / 180;
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + Math.sin(h) * vec, s.y - Math.cos(h) * vec); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(s.x, s.y - 5); ctx.lineTo(s.x + 4.5, s.y); ctx.lineTo(s.x, s.y + 5); ctx.lineTo(s.x - 4.5, s.y); ctx.closePath();
+      if (s.oceanic) ctx.fill(); else ctx.stroke();
+      if (s.alert) { ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(s.x, s.y, 9, 0, 6.3); ctx.stroke(); }
+      if (s.f.cs === selCs) { ctx.strokeStyle = C.sel; ctx.lineWidth = 2; ctx.strokeRect(s.x - 12, s.y - 12, 24, 24); }
+    }
+    // tags: always for the selected, mine, alerts and the one under the mouse; for the rest only as the density allows and only where there is room
+    ctx.font = "11px 'DejaVu Sans Mono', Courier, monospace";
+    const wantTag = (s: Sym): number => (s.f.cs === selCs ? 4 : s.f.cs === hover ? 3 : s.alert || s.mine ? 2 : density === "min" ? 0 : s.oceanic || scope === "all" ? 1 : 0);
+    const cand = syms.filter((s) => wantTag(s) > 0 && s.x > 0 && s.x < W && s.y > 0 && s.y < H).sort((a, b) => wantTag(b) - wantTag(a));
+    const offs = [[8, -8], [8, 18], [-8, -8], [-8, 18], [8, -22], [8, 32]];
+    for (const s of cand) {
+      const lines: string[] = [s.f.cs];
+      const want = wantTag(s);
+      if (want >= 3 || density === "std" || density === "full") lines[0] = s.f.cs + " " + s.fl;
+      if (want >= 3 || density === "full") lines.push((s.f.type || "") + " " + Math.round(s.f.gs) + "kt");
+      if ((want >= 3 || density === "full") && (s.f.dep || s.f.arr)) lines.push((s.f.dep || "") + ">" + (s.f.arr || ""));
+      const w = Math.max.apply(null, lines.map((t) => ctx.measureText(t).width)) + 6, h = lines.length * 12 + 2;
+      let placed = false;
+      for (const o of offs) {
+        const bx = o[0] < 0 ? s.x + o[0] - w : s.x + o[0], by = s.y + o[1] - 10;
+        if (bx < 2 || by < 2 || bx + w > W - 2 || by + h > H - 2) continue;
+        if (boxes.some((b) => bx < b[2] && bx + w > b[0] && by < b[3] && by + h > b[1])) continue;
+        boxes.push([bx, by, bx + w, by + h]); placed = true;
+        const col = colourOf(s);
+        if (want >= 3) { ctx.fillStyle = look === "classic" ? "rgba(12,24,39,0.85)" : "rgba(14,19,24,0.88)"; ctx.fillRect(bx - 2, by - 1, w + 2, h); }
+        ctx.fillStyle = col;
+        lines.forEach((t, k) => ctx.fillText(t, bx + 1, by + 10 + k * 12));
+        break;
+      }
+      if (!placed && want >= 3) { ctx.fillStyle = colourOf(s); ctx.fillText(lines[0], Math.min(W - 80, s.x + 8), Math.max(12, s.y - 8)); }
+    }
+    // scale bar
+    const nm100 = (100 / 60) * ppd;
+    ctx.strokeStyle = C.text; ctx.fillStyle = C.text; ctx.lineWidth = 2; ctx.font = "11px sans-serif";
+    ctx.beginPath(); ctx.moveTo(14, H - 18); ctx.lineTo(14 + nm100, H - 18); ctx.stroke(); ctx.fillText("100 nm", 14, H - 24);
+  }
+
+  $: selTrack = (() => { const it = items.find((i) => String(i.cs) === selCs); return it ? String(it.lane || "") : ""; })();
+  $: if (canvas) { selCs, items, tickN, density, scope, source, showFir, showFixes, showTracks, showTrails, onlyMine, lvlLo, lvlHi, look, flights, map, draw(); }
+
+  // ---- mouse: pan, zoom, pick ----
+  let dragging = false, moved = false, lastX = 0, lastY = 0;
+  function down(e: MouseEvent): void { dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY; }
+  function move(e: MouseEvent): void {
+    const r = canvas.getBoundingClientRect();
+    if (dragging) {
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+      cLon -= dx / (COS * ppd); cLat += dy / ppd; lastX = e.clientX; lastY = e.clientY; draw(); return;
+    }
+    const near = nearest(e.clientX - r.left, e.clientY - r.top, 10);
+    const h = near ? near.f.cs : "";
+    if (h !== hover) { hover = h; draw(); }
+  }
+  function up(e: MouseEvent): void {
+    if (dragging && !moved) {
+      const r = canvas.getBoundingClientRect();
+      const s = nearest(e.clientX - r.left, e.clientY - r.top, 14);
+      if (s) onPick(s.f.cs);
+    }
+    dragging = false;
+  }
+  function nearest(x: number, y: number, maxD: number): Sym | null {
+    let best: Sym | null = null, bd = maxD * maxD;
+    for (const s of syms) { const d = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y); if (d <= bd) { bd = d; best = s; } }
+    return best;
+  }
+  function wheel(e: WheelEvent): void {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    const mx = e.clientX - r.left, my = e.clientY - r.top;
+    const lonAt = cLon + (mx - W / 2) / (COS * ppd), latAt = cLat - (my - H / 2) / ppd;
+    ppd = Math.max(8, Math.min(220, ppd * (e.deltaY < 0 ? 1.18 : 1 / 1.18)));
+    cLon = lonAt - (mx - W / 2) / (COS * ppd); cLat = latAt + (my - H / 2) / ppd;
+    draw();
+  }
+
+  let timer: any = null, liveTimer: any = null, ro: any = null;
+  onMount(() => {
+    loadMap();
+    loadLive();
+    liveTimer = setInterval(loadLive, 15000);
+    timer = setInterval(draw, 1000);
+    ro = new ResizeObserver(() => { if (!wrap) return; W = Math.max(300, wrap.clientWidth); H = Math.max(240, wrap.clientHeight); if (!fitted) { fitted = true; fit(); } else draw(); });
+    ro.observe(wrap);
+  });
+  onDestroy(() => { clearInterval(timer); clearInterval(liveTimer); if (ro) ro.disconnect(); });
+  $: ageText = feedTime && source === "live" ? Math.max(0, Math.round((Date.now() - feedTime) / 1000)) + " s old" : source === "live" ? "" : "invented flights";
+</script>
+
+<div class="sit">
+  <div class="sit-bar" style="background:{C.panel};border-color:{C.border};color:{C.text}">
+    <span class="sit-grp">Tags
+      <button class:on={density === "min"} on:click={() => (density = "min")} title="Symbols only. A tag shows for the flight you select, your own, anything needing action, and the one under the mouse.">Minimal</button>
+      <button class:on={density === "std"} on:click={() => (density = "std")} title="Callsign and level for each flight where there is room.">Standard</button>
+      <button class:on={density === "full"} on:click={() => (density = "full")} title="Callsign, level, type and speed where there is room.">Full</button></span>
+    <span class="sit-grp">Show
+      <button class:on={scope === "oceanic"} on:click={() => (scope = "oceanic")} title="Only the flights on the FDD list">Oceanic flights</button>
+      <button class:on={scope === "all"} on:click={() => (scope = "all")} title="Every aircraft in the North Atlantic box, the others dimmed">All traffic</button>
+      <button class:on={onlyMine} on:click={() => (onlyMine = !onlyMine)}>Mine only</button></span>
+    <span class="sit-grp">Layers
+      <button class:on={showFir} on:click={() => (showFir = !showFir)}>Boundaries</button>
+      <button class:on={showTracks} on:click={() => (showTracks = !showTracks)}>Tracks</button>
+      <button class:on={showFixes} on:click={() => (showFixes = !showFixes)}>Fixes</button>
+      <button class:on={showTrails} on:click={() => (showTrails = !showTrails)}>Trails</button></span>
+    <span class="sit-grp">Levels FL
+      <input type="number" min="0" max="999" bind:value={lvlLo} title="Lowest level shown"> to <input type="number" min="0" max="999" bind:value={lvlHi} title="Highest level shown"></span>
+    <span class="sit-grp">Data
+      <button class:on={source === "live"} on:click={() => { source = "live"; loadLive(); }}>Live</button>
+      <button class:on={source === "demo12"} on:click={() => (source = "demo12")} title="12 invented flights">Demo 12</button>
+      <button class:on={source === "demo60"} on:click={() => (source = "demo60")} title="60 invented flights, to see how it looks when the NAT is busy">Demo 60</button></span>
+    <span class="sit-grp">Look
+      <button class:on={look === "classic"} on:click={() => (look = "classic")}>Classic</button>
+      <button class:on={look === "modern"} on:click={() => (look = "modern")}>Modern</button></span>
+    <button on:click={fit}>Fit</button>
+    <span class="sit-count">{shown} of {total} flights {ageText ? "· " + ageText : ""}</span>
+  </div>
+  <div class="sit-map" bind:this={wrap}>
+    <canvas bind:this={canvas} style="width:{W}px;height:{H}px;cursor:{dragging ? 'grabbing' : hover ? 'pointer' : 'grab'}"
+      on:mousedown={down} on:mousemove={move} on:mouseup={up} on:mouseleave={() => { dragging = false; if (hover) { hover = ""; draw(); } }} on:wheel={wheel}></canvas>
+    {#if mapError}<div class="sit-msg">{mapError}</div>{:else if liveError && source === "live"}<div class="sit-msg">{liveError}</div>{/if}
+    <div class="sit-hint" style="color:{C.label}">Read only · drag to pan · wheel to zoom · click a flight to select it</div>
+  </div>
+</div>
+
+<style>
+  .sit { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+  .sit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 5px 8px; border-bottom: 1px solid; font-size: 12px; }
+  .sit-grp { display: inline-flex; align-items: center; gap: 3px; }
+  .sit-bar button { border: 1px solid rgba(128, 160, 200, .45); background: transparent; color: inherit; border-radius: 4px; padding: 1px 7px; cursor: pointer; font-size: 12px; }
+  .sit-bar button.on { background: #b4e5ff; color: #000; font-weight: 600; border-color: #b4e5ff; }
+  .sit-bar input { width: 44px; background: transparent; border: 1px solid rgba(128, 160, 200, .45); color: inherit; border-radius: 4px; padding: 0 3px; font-size: 12px; }
+  .sit-count { margin-left: auto; opacity: .85; }
+  .sit-map { position: relative; flex: 1; min-height: 240px; overflow: hidden; }
+  canvas { display: block; position: absolute; left: 0; top: 0; }
+  .sit-msg { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); background: rgba(0, 0, 0, .7); color: #fff; padding: 8px 14px; border-radius: 6px; font-size: 13px; }
+  .sit-hint { position: absolute; right: 8px; bottom: 4px; font-size: 11px; pointer-events: none; }
+</style>
