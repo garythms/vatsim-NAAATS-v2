@@ -34,6 +34,13 @@ export function chooseLayout(v: string): void {
   try { localStorage.setItem("vnaaats.layout", v); } catch (e) { /* storage blocked: it lasts until the page is reloaded */ }
 }
 
+/** Development mode (unlocked with the admin password) offers the new layout without the ?modern=1 address, for this sign-in only. */
+export function syncDev(on: boolean): void {
+  if (layoutOffered) return;                                   // the preview address is already on: nothing to do
+  if (!on) { layout.set("CLASSIC"); return; }
+  try { const v = localStorage.getItem("vnaaats.layout"); layout.set(v === "NEW" || v === "CLASSIC" ? v : ""); } catch (e) { layout.set(""); }
+}
+
 // True while the map-first screen is showing (admin view only for now): the header above the list is squeezed into a slim bar so the map gets the room.
 export const mapFirst = writable<boolean>(false);
 export const serverVersion = writable<string>("");   // filled in by the page layout from /health, shown in the slim header
