@@ -227,6 +227,25 @@ class OfflineTests(unittest.TestCase):
         self.assertIsNone(n.is_offline("GONE9"))
 
 
+class SituationTests(unittest.TestCase):
+    def test_only_airborne_flights_inside_the_box(self):
+        import vnaaats_server as s
+        n = s.NetworkTraffic(None, "off", None)
+        n.updated = 1234.0
+        n.pilots = {
+            "BAW1": {"latitude": 53.0, "longitude": -30.0, "groundspeed": 480, "heading": 86, "altitude": 37000, "flight_plan": {"aircraft_short": "B789", "departure": "CYYZ", "arrival": "EGLL"}},
+            "GND1": {"latitude": 53.0, "longitude": -30.0, "groundspeed": 5, "heading": 0, "altitude": 0},        # on the ground
+            "FAR1": {"latitude": 10.0, "longitude": -30.0, "groundspeed": 450, "heading": 90, "altitude": 36000},  # far south
+            "BAD1": {"latitude": "x", "longitude": -30.0},
+        }
+        r = n.situation()
+        self.assertEqual(r["updated"], 1234.0)
+        self.assertEqual([f["cs"] for f in r["flights"]], ["BAW1"])
+        f = r["flights"][0]
+        self.assertEqual((f["hdg"], f["gs"], f["alt"], f["type"], f["dep"], f["arr"]), (86, 480, 37000, "B789", "CYYZ", "EGLL"))
+        self.assertEqual(len(n.situation(limit=0)["flights"]), 0)
+
+
 class AtcOnlineTests(unittest.TestCase):
     def test_atc_online(self):
         import vnaaats_server as s, time

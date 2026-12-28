@@ -8,6 +8,7 @@
   import { circleInEs } from "../../typescript/fdd/acmenu";
   import FlightPlan from "./flight_plan.svelte";
   import NatTrakData from "./nattrak_data.svelte";
+  import Situation from "./situation.svelte";
 
   export let groups: any[] = [];
   export let tickN: number = 0;
@@ -23,6 +24,12 @@
   const TONE: Record<string, string> = { ok: "#3FD0C0", wait: "#F2B24C", alert: "#FF6B5E", hand: "#6AA5FF", idle: "#93A4B3" };
 
   let clicked: string = "";
+  // The map is for the admin view only for now: nobody else gets the tab, and a saved "map" choice is ignored for them.
+  $: isAdmin = position.toUpperCase() === "ADMIN";
+  let view: string = "lanes";           // "lanes" (tracks on a time axis) or "map" (situation display)
+  try { view = localStorage.getItem("vnaaats.mv.view") === "map" ? "map" : "lanes"; } catch (e) { /* storage blocked */ }
+  $: if (!isAdmin && view === "map") view = "lanes";
+  function setView(v: string): void { view = v; try { localStorage.setItem("vnaaats.mv.view", v); } catch (e) { /* not saved */ } }
   let axisW: number = 600;
 
   function pick(cs: string): void {
@@ -117,6 +124,17 @@
   </aside>
 
   <div class="mv-mid">
+  {#if isAdmin}
+  <div class="mv-views" role="tablist" aria-label="View">
+    <button class="mv-vb {view === 'lanes' ? 'on' : ''}" role="tab" aria-selected={view === "lanes"} on:click={() => setView("lanes")}>Tracks and time</button>
+    <button class="mv-vb {view === 'map' ? 'on' : ''}" role="tab" aria-selected={view === "map"} on:click={() => setView("map")}>Map</button>
+  </div>
+  {/if}
+  {#if isAdmin && view === "map"}
+  <section class="mv-map" aria-label="Situation display">
+    <Situation {items} {selCs} {tickN} onPick={pick} />
+  </section>
+  {:else}
   <section class="mv-lanes" aria-label="Tracks">
     <div class="mv-cap">Tracks · time to oceanic entry <span class="mv-sub">{items.length} flights</span></div>
     <div class="mv-ticks"><div class="mv-nm"></div><div class="mv-axis" bind:clientWidth={axisW}>
@@ -139,6 +157,7 @@
       </div>
     {/each}
   </section>
+  {/if}
 
   <section class="mv-strips" aria-label="Tracked">
     <div class="mv-cap">{position !== "" ? "Tracked by " + position : "Tracked"} <span class="mv-sub">{strips.length} flights</span></div>
@@ -180,6 +199,10 @@
   .mv-row { display: flex; justify-content: space-between; align-items: baseline; }
   .mv-card .mv-why { white-space: normal; flex: none; }
   .mv-card .mv-x { align-self: flex-start; }
+  .mv-views { display: flex; gap: 6px; }
+  .mv-vb { border: 1px solid #243039; background: #151C23; color: #B7C4CF; border-radius: 6px; padding: 2px 12px; cursor: pointer; font-size: 12px; }
+  .mv-vb.on { background: #E6EDF3; color: #0E1318; font-weight: 600; }
+  .mv-map { flex: 1 1 60%; min-height: 280px; display: flex; border: 1px solid #243039; border-radius: 8px; overflow: hidden; }
   .mv-lanes { flex: 0 1 auto; min-height: 90px; max-height: 62%; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
   .mv-strips { flex: 1 1 0; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
   .mv-strip { display: flex; align-items: center; gap: 10px; border: 1px solid #243039; background: #151C23; border-radius: 8px; padding: 5px 10px; cursor: pointer; white-space: nowrap; overflow: hidden; }

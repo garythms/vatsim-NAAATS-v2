@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
   import * as app from "../../typescript/fdd/app";
+  import { session } from "../../typescript/fdd/session";
   // FDD for Windows: the latest FDD for Windows, the latest sector pack, the latest plugin and TrackAudio for Oceanic are required. Until all three are up to date this
   // screen covers the display and nothing else can be used. Anything that cannot be checked (offline, an older copy of the app that does not know
   // the question) does not block: only a known out-of-date version does.
@@ -12,6 +13,9 @@
   let doing = "";
   let err = "";
   let timer: any = null;
+  // The admin view (opened with the admin token, view only, no VATSIM connection) never needs the update blocks: nothing is sent from it, and it is used to look at the display
+  $: admin = String($session.position ?? "").toUpperCase() === "ADMIN";
+  $: if (admin && (needs.length > 0 || later.length > 0)) { needs = []; later = []; }
 
   async function check(): Promise<void> {
     const n: Need[] = [];
