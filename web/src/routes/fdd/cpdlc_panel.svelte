@@ -194,6 +194,23 @@
     if (sendOnClick) send();
   }
   function answer(m: cp.CpdlcMessage, t: { text: string; ra: string }): void { replyTo = m; text = t.text; ra = t.ra; }
+  // One-click approval of a plain level request: "REQUEST CLIMB TO FL360" / "REQUEST DESCENT TO FL340" becomes CLIMB TO AND MAINTAIN FL360 / DESCEND TO AND MAINTAIN FL340.
+  // Anything with a condition or an extra (AT a fix, WHEN, DUE TO ...), or no climb/descent word, gets no quick button: the controller words that one.
+  function approval(m: cp.CpdlcMessage): { label: string; text: string } | null {
+    const t = String(m.readable ?? "").toUpperCase().replace(/\s+/g, " ").trim();
+    const r = /^REQUEST (CLIMB|DESCENT|DESCEND) TO (?:FL ?|F)?(\d{2,3})$/.exec(t);
+    if (!r) return null;
+    const fl = parseInt(r[2], 10);
+    if (fl < 10 || fl > 600) return null;
+    const up = r[1] === "CLIMB";
+    return { label: (up ? "CLIMB TO FL" : "DESCEND TO FL") + fl, text: (up ? "CLIMB TO AND MAINTAIN @FL" : "DESCEND TO AND MAINTAIN @FL") + fl + "@" };
+  }
+  function approve(m: cp.CpdlcMessage): void {
+    const a = approval(m);
+    if (!a || busy) return;
+    answer(m, { text: a.text, ra: "WU" });
+    void send();
+  }
   // An uplink that wants a reply (ROGER/WILCO/AFFIRM) and has had none for 3 minutes
   function noReply(m: { dir: string; ra: string; state: string; ts: number }): boolean {
     return m.dir === "UP" && m.state === "SENT" && (m.ra === "WU" || m.ra === "R" || m.ra === "AN") && Date.now() / 1000 - m.ts >= 180;
@@ -505,6 +522,7 @@
                   <div class="font-bold break-words">{m.readable}</div>
                   {#if m.dir === "DOWN" && m.state === "OPEN"}
                     <div class="flex flex-row flex-wrap gap-2 mt-1.5 text-sm">
+                      {#if approval(m)}<button class="px-3 py-1 font-bold bg-green-500 text-black border border-green-200 hover:bg-green-400" title="Sends {approval(m)?.text.replace(/@/g, '')} as the reply" disabled={busy} on:click={() => approve(m)}>Approve: {approval(m)?.label}</button>{/if}
                       <button class="px-3 py-1 font-bold bg-red-700 border border-red-300 hover:bg-red-600" on:click={() => answer(m, { text: "UNABLE", ra: "NE" })}>Unable</button>
                       <button class="px-3 py-1 font-bold bg-yellow-300 text-black hover:bg-yellow-200" on:click={() => answer(m, { text: "STANDBY", ra: "NE" })}>Standby</button>
                       <button class="px-3 py-1 font-bold bg-green-700 border border-green-300 hover:bg-green-600" on:click={() => answer(m, { text: "ROGER", ra: "NE" })}>Roger</button>

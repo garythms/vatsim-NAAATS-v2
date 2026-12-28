@@ -49,6 +49,8 @@ EuroScope command for you to paste into the command line.
 NEW IN 1.5b3: a red * beside the callsign on the radar tag means a natTrak reminder was sent to that pilot from the FDD (aircraft menu > NatTrak).
 It disappears when the pilot requests clearance or an oceanic controller tracks the aircraft.
 
+NEW IN 2.9.22: a CPDLC level or Mach request nobody has answered now flashes slowly (yellow and white) on the radar tag: ?370 after the level, ?M85 after the speed. It stops when the request is answered. Replace only VatsimNAAATS.dll and keep your vnaaats.cfg.
+
 NEW IN 2.9.21: (1) Auto RCL reminders are typed in one quick run, like Contact Me (131.900 is selected once, each message pasted whole), instead of one every few seconds. (2) the Contact Me message adds "Please wait 1-2 minutes before calling" when you signed on less than 5 minutes ago. Replace only VatsimNAAATS.dll and keep your vnaaats.cfg.
 
 NEW IN 2.9.20: (1) fixed EuroScope slowly using up Windows handles (about one per web request, 60 a minute while connected). The plugin now keeps one internet session and closes every request itself. The log line now shows how many web requests were made next to the handle count. Replace only VatsimNAAATS.dll and keep your vnaaats.cfg.

@@ -297,6 +297,7 @@ struct CNetworkFlightPlan {
 	bool Cpdlc = false; // connected to the CPDLC station on the server
 	bool NtSent = false; // natTrak reminder sent to the pilot (red star)
 	int ReqLevel = 0; // flight level (hundreds of feet) the pilot asked for by CPDLC and nobody has answered: shown in yellow on the tag
+	int ReqMach = 0; // Mach (hundredths, 84 = M.84) the pilot asked for by CPDLC and nobody has answered: shown beside the speed
 	double ContactMeAt = 0; // when a Contact Me was sent from the FDD (seconds since 1970, 0 = never)
 	bool CpdlcRelease = false; // server asks to release the tag (pilot sent to UNICOM)
 	string VoiceMode = ""; // "text" (/T/) or "receive" (/R/): how the pilot communicates, "" = voice
@@ -386,6 +387,7 @@ struct CAircraftFlightPlan {
 	bool VpRpt = false; double VpRptLat = 0, VpRptLon = 0, VpNextLat = 0, VpNextLon = 0; bool VpHasNext = false; string VpRptText;
 	bool NtSent = false; // natTrak reminder sent: red * beside the callsign
 	int ReqLevel = 0; // CPDLC level request not yet answered (yellow on the tag)
+	int ReqMach = 0; // CPDLC Mach request not yet answered (yellow on the tag)
 	double ContactMeAt = 0; // Contact Me sent from the FDD (seconds since 1970, 0 = never): yellow tag outline, red after 20 minutes
 	bool ReleaseRequested = false; // release the tag on the next draw (set after UNICOM)
 	bool ReleaseHandled = false;   // the current server release request has been acted on
