@@ -216,6 +216,7 @@ export type RclAuto = {
   paused?: boolean;                       // postponed by the controller
   pausedSeconds?: number | null;          // until it starts again (null = until Run now is pressed)
   radioBusy?: boolean;                    // the sender's TrackAudio shows someone talking: typing waits
+  typing?: { state: number; done: number; total: number; seconds: number; me: string } | null;   // the plugin's typing run: state 1 = waiting for the controller to stop using the mouse and keyboard, 2 = typing
   history?: { ts: number; callsign: string; kind: string; detail: string }[];   // newest first
 };
 export const rclAuto = writable<RclAuto>({ on: false, sender: "", inflight: 0, error: "", sending: 0, batch: { total: 0, done: 0, failed: [] }, history: [], voice: [] });

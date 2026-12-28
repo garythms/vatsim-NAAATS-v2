@@ -95,7 +95,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.19.9"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.19.10"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -3405,6 +3405,12 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     if rcl:
                         rcl.note_poll(q.get("me", ""))
                     return self._send(200, queue.pending_for(q.get("me", "")))
+                if p == "/PluginTypingState":                              # the plugin's typing run: waiting for the controller to stop, typing, or finished
+                    bad = key_problem(q.get("code", ""))
+                    if bad:
+                        return self._send(401, {"error": "bad key", "reason": bad})
+                    hold = bool(rcl and rcl.typing_update(q.get("me", ""), to_int(q.get("state"), 0), to_int(q.get("done"), 0), to_int(q.get("total"), 0)))
+                    return self._send(200, {"hold": hold})
                 if p == "/PluginCommandDone":
                     bad = key_problem(q.get("code", ""))
                     if bad:

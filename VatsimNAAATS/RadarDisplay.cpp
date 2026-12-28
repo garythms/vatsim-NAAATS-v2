@@ -140,6 +140,33 @@ static BOOL CALLBACK FindEsWindow(HWND hwnd, LPARAM lParam) {
 
 // Bring EuroScope to the front. Windows often refuses this for a background program, so it is tried up to four times, each time a little
 // harder: an Alt tap, then joining the input queue of the window that is in front (which lets SetForegroundWindow through).
+// ---- Stay out of the controller's way while the plugin types ----
+// The plugin's own key presses and clicks also count as "input" to Windows, so after each of them the time of the last input is noted (SyncOwnInput).
+// If it has changed by the next check, the controller (or something else, such as a push-to-talk program) used the mouse or keyboard: UserTouched().
+static DWORD g_ownInputMark = 0;
+static DWORD LastInputTick() { LASTINPUTINFO li = {}; li.cbSize = sizeof(li); return GetLastInputInfo(&li) ? li.dwTime : 0; }
+static void SyncOwnInput() { g_ownInputMark = LastInputTick(); }
+static bool UserTouched() { return LastInputTick() != g_ownInputMark; }
+static DWORD IdleMs() { LASTINPUTINFO li = {}; li.cbSize = sizeof(li); return GetLastInputInfo(&li) ? (DWORD)(GetTickCount() - li.dwTime) : 100000; }
+static const DWORD QUIET_MS = 2500;       // typing starts (or carries on) once the mouse and keyboard have been still this long
+// Wait until the mouse and keyboard have been still for QUIET_MS and the server says nobody is talking on the frequency. The server is told
+// "waiting" (1) meanwhile, so the FDD can say so. Gives up after maxMs (false).
+static bool WaitForQuiet(int maxMs, int done, int total) {
+	DWORD t0 = GetTickCount(), nextCheck = 0;
+	bool holding = false;
+	for (;;) {
+		DWORD now = GetTickCount();
+		bool quiet = IdleMs() >= QUIET_MS;
+		if (now >= nextCheck) {
+			holding = CDataHandler::TypingCheckin((quiet && !holding) ? 2 : 1, done, total);
+			nextCheck = now + (quiet ? 1000 : 3000);
+		}
+		if (quiet && !holding) return true;
+		if ((int)(now - t0) > maxMs) return false;
+		Sleep(100);
+	}
+}
+
 static bool BringEsToFront(HWND es) {
 	for (int attempt = 0; attempt < 4; attempt++) {
 		DWORD pid = 0;
@@ -151,6 +178,7 @@ static bool BringEsToFront(HWND es) {
 		bool attached = fgThread && fgThread != me && AttachThreadInput(me, fgThread, TRUE) != FALSE;
 		keybd_event(VK_MENU, 0, 0, 0);
 		keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
+		SyncOwnInput();
 		BringWindowToTop(es);
 		SetForegroundWindow(es);
 		if (attached) AttachThreadInput(me, fgThread, FALSE);
@@ -206,6 +234,8 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 	HWND es = NULL;
 	EnumWindows(FindEsWindow, (LPARAM)&es);
 	if (!es) return false;
+	// Automatic messages wait until the controller has stopped using the mouse and keyboard
+	if ((clickFreq || quickMode) && !WaitForQuiet(60000, 0, 1)) { why = "the mouse or keyboard was in use for a whole minute, so nothing was typed"; return false; }
 	if (!BringEsToFront(es)) { why = "Windows would not let the plugin bring EuroScope to the front - click on EuroScope and try again, or use Copy and paste"; return false; }
 	// Auto RCL: select 131.900 in the channel list at the bottom left first, so the message goes out on that channel
 	if (clickFreq && CDataHandler::RclFreqClick) {
@@ -225,7 +255,7 @@ static bool TypeIntoEuroScope(const string& text, string& why, bool clickFreq = 
 	// This runs on its own thread with short pauses, so EuroScope's own thread can finish each step (move focus to the
 	// command line, clear it, take the text, run the line) before the next keys arrive. Sending everything in one burst
 	// left old text in the box and glued commands together.
-	auto send = [&](vector<INPUT>& in) { if (!in.empty()) SendInput((UINT)in.size(), in.data(), sizeof(INPUT)); in.clear(); };
+	auto send = [&](vector<INPUT>& in) { if (!in.empty()) { SendInput((UINT)in.size(), in.data(), sizeof(INPUT)); SyncOwnInput(); } in.clear(); };
 	vector<INPUT> in;
 	auto key = [&](WORD vk) {
 		INPUT d = {}; d.type = INPUT_KEYBOARD; d.ki.wVk = vk; in.push_back(d);
@@ -380,6 +410,7 @@ static bool ClickRadarPoint(POINT clientPt, string& why) {
 	mouse_event(up, 0, 0, 0, 0);
 	Sleep(250);
 	SetCursorPos(back.x, back.y);
+	SyncOwnInput();
 	return true;
 }
 
@@ -404,6 +435,7 @@ static bool ClickEsFreq(HWND es, string& why) {
 	mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
 	Sleep(60);
 	SetCursorPos(back.x, back.y);
+	SyncOwnInput();
 	CLogger::Log(CLogType::NORM, "Clicked 131.900 at screen " + to_string(sp.x) + "," + to_string(sp.y) + " before typing", "ClickEsFreq");
 	return true;
 }
@@ -436,7 +468,7 @@ static bool ContactByHomeKey(const CTypeJob* job, string& why) {
 	auto key = [&](WORD vk) { INPUT d = {}; d.type = INPUT_KEYBOARD; d.ki.wVk = vk; in.push_back(d); INPUT u = d; u.ki.dwFlags = KEYEVENTF_KEYUP; in.push_back(u); };
 	key(VK_END);                                   // empty the command line first: with text in it, Home only moves the cursor
 	for (int n = 0; n < 300; n++) key(VK_BACK);
-	SendInput((UINT)in.size(), in.data(), sizeof(INPUT)); in.clear();
+	SendInput((UINT)in.size(), in.data(), sizeof(INPUT)); in.clear(); SyncOwnInput();
 	Sleep(300);
 	POINT back; GetCursorPos(&back);
 	SetCursorPos(sp.x - 2, sp.y - 2);
@@ -444,7 +476,7 @@ static bool ContactByHomeKey(const CTypeJob* job, string& why) {
 	SetCursorPos(sp.x, sp.y);
 	Sleep(700);                                    // EuroScope opens the detailed tag when the mouse rests on it
 	if (!esInFront()) { SetCursorPos(back.x, back.y); why = interrupted; return false; }
-	key((WORD)CDataHandler::ContactKey); SendInput((UINT)in.size(), in.data(), sizeof(INPUT)); in.clear();   // Home unless the controller remapped it in EuroScope
+	key((WORD)CDataHandler::ContactKey); SendInput((UINT)in.size(), in.data(), sizeof(INPUT)); in.clear(); SyncOwnInput();   // Home unless the controller remapped it in EuroScope
 	Sleep(500);
 	SetCursorPos(back.x, back.y);
 	CLogger::Log(CLogType::NORM, "Contact Me with key code " + to_string(CDataHandler::ContactKey) + " on " + job->Callsign + " (mouse rested at screen " + to_string(sp.x) + "," + to_string(sp.y) + ")", "ContactByHomeKey");
@@ -566,6 +598,7 @@ static void BurstThread(void* arg) {
 		HWND es = NULL;
 		EnumWindows(FindEsWindow, (LPARAM)&es);
 		if (!es) failWhy = "EuroScope's window was not found";
+		else if (!WaitForQuiet(90000, 0, (int)job->Items.size())) failWhy = "the mouse or keyboard was in use for 90 seconds, so nothing was typed (it is tried again shortly)";
 		else if (!BringEsToFront(es)) failWhy = "Windows would not let the plugin bring EuroScope to the front - click on EuroScope and try again";
 		if (failWhy.empty() && job->ClickFreq && CDataHandler::RclFreqClick) {
 			string clickWhy;
@@ -580,24 +613,30 @@ static void BurstThread(void* arg) {
 				if (f) GetWindowThreadProcessId(f, &p2);
 				return p2 == GetCurrentProcessId();
 			};
-			const string interrupted = "interrupted - you switched away from EuroScope, so this message was NOT sent";
 			vector<INPUT> in;
-			auto send = [&]() { if (!in.empty()) SendInput((UINT)in.size(), in.data(), sizeof(INPUT)); in.clear(); };
+			auto send = [&]() { if (!in.empty()) { SendInput((UINT)in.size(), in.data(), sizeof(INPUT)); SyncOwnInput(); } in.clear(); };
 			auto key = [&](WORD vk) { INPUT d = {}; d.type = INPUT_KEYBOARD; d.ki.wVk = vk; in.push_back(d); INPUT u = d; u.ki.dwFlags = KEYEVENTF_KEYUP; in.push_back(u); };
 			string saved; const bool hadText = GetClipboardTextUtf8(saved);
 			bool ownClip = false; DWORD ourSeq = 0;
 			const int gap = CDataHandler::BurstGapMs;
-			for (; done < job->Items.size(); done++) {
-				const int id = job->Items[done].first;
-				const string& cs = job->Items[done].second;
-				if (CDataHandler::IsCancelled(id)) continue;                  // Stop was pressed: not typed, and the server has already marked it cancelled
-				if (!esInFront()) { failWhy = interrupted; break; }
+			const int total = (int)job->Items.size();
+			// Safe to carry on: EuroScope is still in front and nobody has touched the mouse or keyboard since the plugin's own last key press
+			auto clear = [&]() -> bool { return esInFront() && !UserTouched(); };
+			// One message. 0 = sent, 1 = the controller used the mouse or keyboard, or left EuroScope, or someone is talking on the frequency: nothing was sent, try again
+			// when it is quiet (every message starts by emptying the command line, so starting it again is safe), 2 = failed (failWhy says why)
+			auto typeOne = [&](size_t idx) -> int {
+				static DWORD lastCheckin = 0;
+				if (GetTickCount() - lastCheckin > 1500) {                        // tells the FDD how far the run is, and whether to hold on for someone talking
+					lastCheckin = GetTickCount();
+					if (CDataHandler::TypingCheckin(2, (int)idx, total)) return 1;
+				}
+				if (!clear()) return 1;
 				key(VK_END);                                                    // empty the command line
 				for (int n = 0; n < 160; n++) key(VK_BACK);
 				send();
 				Sleep(50);
-				if (!esInFront()) { failWhy = interrupted; break; }
-				if (!PutClipboardText(job->Lines.empty() ? ".msg " + cs + " " + job->ChatMsg : job->Lines[done])) { failWhy = "Windows would not let the plugin use the clipboard"; break; }
+				if (!clear()) return 1;
+				if (!PutClipboardText(job->Lines.empty() ? ".msg " + job->Items[idx].second + " " + job->ChatMsg : job->Lines[idx])) { failWhy = "Windows would not let the plugin use the clipboard"; return 2; }
 				ownClip = true; ourSeq = GetClipboardSequenceNumber();
 				{
 					INPUT c = {}; c.type = INPUT_KEYBOARD; c.ki.wVk = VK_CONTROL; in.push_back(c);
@@ -607,8 +646,26 @@ static void BurstThread(void* arg) {
 					send();
 				}
 				Sleep(150);                                                     // EuroScope takes the paste before the clipboard changes again
-				if (!esInFront()) { failWhy = interrupted; break; }
+				if (!clear()) return 1;                                         // (the pasted text stays in the command line: the next try empties it first)
 				key(VK_RETURN); send();
+				return 0;
+			};
+			SyncOwnInput();
+			for (; done < job->Items.size(); done++) {
+				const int id = job->Items[done].first;
+				const string& cs = job->Items[done].second;
+				if (CDataHandler::IsCancelled(id)) continue;                  // Stop was pressed: not typed, and the server has already marked it cancelled
+				int r = 0, pauses = 0;
+				while ((r = typeOne(done)) == 1) {
+					if (++pauses > 8) { failWhy = "the mouse or keyboard kept being used, so this message was NOT sent"; r = 2; break; }
+					CLogger::Log(CLogType::NORM, "Typing paused: mouse/keyboard used, EuroScope left, or someone is talking on the frequency (message " + to_string(done + 1) + " of " + to_string(total) + ")", "BurstThread");
+					if (!WaitForQuiet(90000, (int)done, total)) { failWhy = "the mouse or keyboard was in use for 90 seconds, so this message was NOT sent"; r = 2; break; }
+					HWND es2 = NULL;
+					EnumWindows(FindEsWindow, (LPARAM)&es2);
+					if (!es2 || !BringEsToFront(es2)) { failWhy = "Windows would not let the plugin bring EuroScope to the front - click on EuroScope and try again"; r = 2; break; }
+					SyncOwnInput();
+				}
+				if (r == 2) break;
 				CDataHandler::ReportRemoteResult(id, true, job->Lines.empty() ? "Contact Me chat message sent to " + cs + " (EuroScope gives no confirmation)" : "RCL message sent to " + cs + " (EuroScope gives no confirmation)");
 				Sleep(gap);
 			}
@@ -627,6 +684,7 @@ static void BurstThread(void* arg) {
 		CDataHandler::ReportRemoteResult(job->Items[i].first, false, failWhy.empty() ? string("message not sent") : failWhy);
 	}
 	if (!failWhy.empty()) CLogger::Log(CLogType::WARN, string(job->Lines.empty() ? "Contact Me" : "RCL") + " burst stopped: " + failWhy, "BurstThread");
+	CDataHandler::TypingCheckin(0, 0, 0);          // the run is over: the FDD notice goes
 	InterlockedExchange(&TypingBusy, 0);
 	delete job;
 }

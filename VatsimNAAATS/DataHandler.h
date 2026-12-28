@@ -132,6 +132,7 @@ class CDataHandler
 	static void ReportRemoteCommand(void* args); // async: tells the server how a command went
 	static vector<CRemoteCommand> TakeRemoteCommands(); // commands collected so far (called from the EuroScope thread)
 	static void ReportRemoteResult(int id, bool ok, const string& msg);
+	static bool TypingCheckin(int state, int done, int total); // tells the server how a typing run is going (0 finished, 1 waiting for you to stop using the mouse/keyboard, 2 typing); true = hold on (someone is talking on the frequency)
 	static std::atomic<bool> RemotePollBusy;
 	static clock_t RemoteLastPoll;
 	static clock_t RemoteLastResult;   // when the plugin last finished a command from the FDD: polling is quicker for a few seconds after, so a batch of reminders runs without gaps
@@ -161,6 +162,7 @@ class CDataHandler
 		static string TrackChangeUrl;
 		static string CommandsUrl;
 		static string CommandDoneUrl;
+		static string TypingStateUrl;
 		static std::mutex remoteLock;
 		struct CPendingNet { CNetworkFlightPlan net; string scratch; bool routeOnly = false; string routeText; string routeTrack; }; // routeOnly: the aircraft has no saved record, only the filed route from the server
 		static std::mutex deleteLock;
