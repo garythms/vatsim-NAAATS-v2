@@ -9,6 +9,9 @@
   import FlightPlan from "./flight_plan.svelte";
   import NatTrakData from "./nattrak_data.svelte";
   import Situation from "./situation.svelte";
+  import MapFlight from "./map_flight.svelte";
+  import { onDestroy } from "svelte";
+  import { mapFirst } from "../../typescript/fdd/layout";
 
   export let groups: any[] = [];
   export let tickN: number = 0;
@@ -28,12 +31,19 @@
   $: isAdmin = position.toUpperCase() === "ADMIN";
   let view: string = "lanes";           // "lanes" (tracks on a time axis) or "map" (situation display)
   try { view = localStorage.getItem("vnaaats.mv.view") === "map" ? "map" : "lanes"; } catch (e) { /* storage blocked */ }
-  $: if (!isAdmin && view === "map") view = "lanes";
   function setView(v: string): void { view = v; try { localStorage.setItem("vnaaats.mv.view", v); } catch (e) { /* not saved */ } }
   let axisW: number = 600;
 
+  // Map-first screen (admin view, Map tab): strips for tracked flights on the left, the map in the middle, a flight card on top of the map
+  // when you click a flight, and a bar with the natTrak requests still outstanding. No Controller actions, Flight Plan or natTrak boxes.
+  $: mf = isAdmin && view === "map";
+  $: mapFirst.set(mf);
+  onDestroy(() => mapFirst.set(false));
+  let cardCs: string = "";
+
   function pick(cs: string): void {
     clicked = cs;
+    cardCs = cs;
     if (dataHandler.isNatTrakAlert(cs)) dataHandler.openNatTrakFor(cs);   // same as clicking a flashing classic strip
     dataHandler.ackNatTrak(cs);
     dataHandler.setAsel(cs);
@@ -73,6 +83,27 @@
   $: queue = items.filter((i) => i.q >= 0).sort((a, b) => a.q - b.q || a.m - b.m);
   $: strips = items.filter((i) => (position !== "" ? i.mine : i.tracked)).sort((a, b) => a.m - b.m);
 
+  // Map-first: tracked flights (in the admin view, tracked by anyone) in NAT track order, random routings last
+  function laneRank(a: string, b: string): number { return a === "RR" ? (b === "RR" ? 0 : 1) : b === "RR" ? -1 : a.localeCompare(b); }
+  $: mfList = items.filter((i) => (isAdmin ? i.tracked : i.mine)).sort((a, b) => laneRank(a.lane, b.lane) || a.m - b.m);
+  $: mfGroups = (() => {
+    const out: { id: string; name: string; route: string; list: Item[] }[] = [];
+    for (const i of mfList) {
+      let g = out.find((x) => x.id === i.lane);
+      if (!g) { g = { id: i.lane, ...laneName(i.lane), list: [] }; out.push(g); }
+      g.list.push(i);
+    }
+    return out;
+  })();
+  $: outstanding = items.filter((i) => dataHandler.isNatTrakPending(i.cs)).sort((a, b) => a.m - b.m);
+  let ntNext: number = 0;
+  function nextOutstanding(): void {
+    if (outstanding.length === 0) return;
+    pick(outstanding[ntNext % outstanding.length].cs);
+    ntNext++;
+  }
+  function hhmm(min: number): string { return min == null || min < 0 ? "--" : String(Math.floor(min / 60) % 24).padStart(2, "0") + String(Math.round(min) % 60).padStart(2, "0") + "z"; }
+
   function laneName(id: string): { name: string; route: string } {
     if (id === "RR") return { name: "Random routes", route: "Own routing" };
     const t: any = dataHandler.currentNatTracks.get(id);
@@ -108,6 +139,43 @@
   const ticks: number[] = [-15, 0, 15, 30, 45, 60, 75];
 </script>
 
+{#if mf}
+<div class="mf">
+  <aside class="mf-left" aria-label="Tracked flights">
+    <div class="mv-cap">Tracked <span class="mv-sub">{mfList.length} flights</span></div>
+    {#if mfList.length === 0}
+      <div class="mv-empty">Nothing is tracked right now.</div>
+    {/if}
+    {#each mfGroups as g (g.id)}
+      <div class="mf-gh"><b>{g.name}</b><small>{g.route}</small></div>
+      {#each g.list as i (i.cs)}
+        <div class="mf-strip {selCs === i.cs ? 'sel' : ''}" role="button" tabindex="0" title="{i.label}: {i.why}" on:click={() => pick(i.cs)} on:keydown={(e) => { if (e.key === "Enter") pick(i.cs); }}>
+          <i class="mv-band" style="background:{TONE[i.tone]}"></i>
+          <div class="mf-s1"><b class="mv-cs">{i.cs}</b><span>{i.ac.Type}</span><span class="mv-mono">{i.ac.AssignedLevel > 0 ? "FL" + i.ac.AssignedLevel : "-"}{i.ac.AssignedMach > 0 ? " M." + i.ac.AssignedMach : ""}</span></div>
+          <div class="mf-s2"><span>{i.ac.Entry ?? ""} {hhmm(i.ac.EntryEta)}</span><span style="color:{TONE[i.tone]}">{i.label}</span></div>
+        </div>
+      {/each}
+    {/each}
+  </aside>
+  <div class="mf-main">
+    <div class="mf-bar">
+      <div class="mv-views" role="tablist" aria-label="View">
+        <button class="mv-vb {view === 'lanes' ? 'on' : ''}" role="tab" aria-selected={view === "lanes"} on:click={() => setView("lanes")}>Tracks and time</button>
+        <button class="mv-vb {view === 'map' ? 'on' : ''}" role="tab" aria-selected={view === "map"} on:click={() => setView("map")}>Map</button>
+      </div>
+      <button class="mf-nt {outstanding.length > 0 ? 'has' : ''}" title="natTrak clearance requests waiting for you. Click to open the next one." on:click={nextOutstanding}>
+        natTrak: <b>{outstanding.length}</b> outstanding
+      </button>
+    </div>
+    <section class="mf-map" aria-label="Situation display">
+      <Situation {items} {selCs} {tickN} onPick={pick} compact={true} />
+      {#if cardCs !== ""}
+        <div class="mf-card"><MapFlight callsign={cardCs} {tickN} on:close={() => (cardCs = "")} /></div>
+      {/if}
+    </section>
+  </div>
+</div>
+{:else}
 <div class="mv">
   <aside class="mv-left" aria-label="Controller actions">
     <div class="mv-cap">Controller actions <span class="mv-badge">{queue.length}</span></div>
@@ -184,6 +252,7 @@
     <NatTrakData />
   </aside>
 </div>
+{/if}
 
 <style>
   .mv { display: flex; flex-direction: row; gap: 0; flex: 1; min-height: 0; padding: 0; background: #0E1318; color: #E6EDF3; font-family: Inter, system-ui, sans-serif; font-size: 13px; overflow: hidden; }
@@ -231,4 +300,26 @@
   .mv-pill.sel { background: #26343E; border-color: #E6EDF3; }
   .mv-pill span { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; }
   .mv-pill em { font-style: normal; color: #93A4B3; }
+  .mf { display: flex; flex-direction: row; flex: 1; min-height: 0; background: #0E1318; color: #E6EDF3; font-family: Inter, system-ui, sans-serif; font-size: 13px; overflow: hidden; }
+  .mf-left { flex: 0 0 236px; padding: 6px; border-right: 1px solid #243039; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+  .mf-gh { display: flex; flex-direction: column; margin-top: 6px; padding: 0 2px; border-bottom: 1px solid #243039; }
+  .mf-gh b { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #93A4B3; }
+  .mf-gh small { font-size: 10px; color: #6f8294; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mf-strip { display: flex; flex-wrap: wrap; border: 1px solid #243039; background: #151C23; border-radius: 6px; cursor: pointer; overflow: hidden; min-height: 38px; }
+  .mf-strip.sel { border-color: #E6EDF3; background: #1B262E; }
+  .mf-strip .mv-band { width: 5px; align-self: stretch; }
+  .mf-s1, .mf-s2 { display: flex; align-items: baseline; gap: 8px; padding: 1px 6px; width: calc(100% - 5px); margin-left: 5px; white-space: nowrap; overflow: hidden; }
+  .mf-strip { position: relative; display: block; padding: 2px 0; flex: none; min-height: 0; line-height: 1.3; }
+  .mf-strip .mv-band { position: absolute; left: 0; top: 0; bottom: 0; }
+  .mf-s1, .mf-s2 { display: flex; width: auto; margin-left: 5px; }
+  .mf-s1 .mv-cs { min-width: 66px; }
+  .mf-s1 span { color: #B7C4CF; }
+  .mf-s2 { justify-content: space-between; font-size: 11px; color: #93A4B3; }
+  .mf-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+  .mf-bar { display: flex; align-items: center; gap: 10px; padding: 3px 6px; border-bottom: 1px solid #243039; }
+  .mf-nt { margin-left: auto; border: 1px solid #33424D; background: #151C23; color: #B7C4CF; border-radius: 6px; padding: 2px 12px; cursor: pointer; font-size: 12px; }
+  .mf-nt.has { background: #3A2E12; border-color: #F2B24C; color: #FFD98A; }
+  .mf-nt b { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+  .mf-map { position: relative; flex: 1 1 0; min-height: 0; display: flex; }
+  .mf-card { position: absolute; top: 34px; right: 8px; width: min(580px, 62%); max-height: calc(100% - 46px); overflow-y: auto; z-index: 8; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
 </style>
