@@ -20,14 +20,16 @@
 
   type Fl = { cs: string; lat: number; lon: number; hdg: number; gs: number; alt: number; type: string; dep: string; arr: string; t0: number; mach?: number };
   type RoutePt = { name: string; lat: number; lon: number; eta: string };
-  type Sym = { f: Fl; x: number; y: number; lat: number; lon: number; tone: string; mine: boolean; oceanic: boolean; alert: boolean; fl: number; track: string; mach: number; voice: string; msg: boolean };
+  type Sym = { f: Fl; x: number; y: number; lat: number; lon: number; tone: string; mine: boolean; oceanic: boolean; alert: boolean; fl: number; track: string; mach: number; voice: string; msg: boolean; tracked: boolean };
 
   // ---- the two looks ----
   const LOOKS: Record<string, any> = {
     classic: { bg: "#0C1827", water: "#08111d", grid: "#12263d", coast: "#4a79ad", fir: "#93B5DE", label: "#78A2D5", track: ["#7fd1ff", "#9be58a", "#ffd37a", "#ff9ad5", "#c9a6ff"], other: "#5d7fa8", ok: "#5da9ff", mine: "#6dff8f", wait: "#ffd24d", alert: "#ff4d4d", hand: "#ffffff", idle: "#5da9ff", sel: "#ffff66", text: "#b4e5ff", panel: "#1D395D", border: "#b4e5ff" },
     modern: { bg: "#0E1318", water: "#0B1015", grid: "#16202a", coast: "#3a4d5e", fir: "#6f8294", label: "#7f93a5", track: ["#3FD0C0", "#6AA5FF", "#F2B24C", "#D68CFF", "#8BD36B"], other: "#5b6b79", ok: "#3FD0C0", mine: "#8BE87B", wait: "#F2B24C", alert: "#FF6B5E", hand: "#6AA5FF", idle: "#93A4B3", sel: "#ffffff", text: "#E6EDF3", panel: "#151C23", border: "#243039" },
+    // the look of the real oceanic display: near-black, white diamonds, yellow tracks, teal fix names, orange for the flight you picked
+    gander: { bg: "#08081a", water: "#08081a", grid: "#15153a", coast: "#2c8f94", fir: "#3d6bff", label: "#33d6a6", track: ["#f6c928", "#ffb000"], other: "#ffffff", ok: "#ffffff", mine: "#ffb000", wait: "#ffd23a", alert: "#ff4d4d", hand: "#4fe3ff", idle: "#ffffff", sel: "#ff9a1f", text: "#e8e8ff", panel: "#14143a", border: "#3b3b7a" },
   };
-  let look: string = "classic";
+  let look: string = "gander";
   $: C = LOOKS[look];
 
   // ---- settings (kept in this browser) ----
@@ -39,15 +41,20 @@
   let scope: string = load("scope", "oceanic");          // oceanic | all
   let source: string = "live";                           // live | demo12 | demo60
   let showFir: boolean = load("fir", "1") === "1";
-  let showFixes: boolean = load("fixes", "0") === "1";
+  let showFixes: boolean = load("fixes", "1") === "1";
+  let firAll: boolean = load("firAll", "0") === "1";        // off: only the areas we work (oceanic and delegated blocks); on: every FIR
+  let fs: number = Math.max(10, Math.min(20, parseInt(load("fs", "13"), 10) || 13));   // text size on the map
+  let probeSame: boolean = false;                        // show the other flights at the picked flight's level
+  let probeFl: number = 0;                               // or at this level (for a level change): 0 = off
   let showTracks: boolean = load("tracks", "1") === "1";
   let showTrails: boolean = load("trails", "0") === "1";
   let onlyMine: boolean = false;
   let lvlLo: number = 0;
   let lvlHi: number = 999;
-  look = load("look", "classic");
+  look = load("look", "gander");
+  if (!LOOKS[look]) look = "gander";
   $: keep("tagMach", tagMach ? "1" : "0"); $: keep("tagType", tagType ? "1" : "0"); $: keep("tagDest", tagDest ? "1" : "0"); $: keep("scope", scope); $: keep("look", look);
-  $: keep("fir", showFir ? "1" : "0"); $: keep("fixes", showFixes ? "1" : "0"); $: keep("tracks", showTracks ? "1" : "0"); $: keep("trails", showTrails ? "1" : "0");
+  $: keep("fir", showFir ? "1" : "0"); $: keep("firAll", firAll ? "1" : "0"); $: keep("fs", String(fs)); $: keep("fixes", showFixes ? "1" : "0"); $: keep("tracks", showTracks ? "1" : "0"); $: keep("trails", showTrails ? "1" : "0");
 
   // ---- map data ----
   let map: { coast: number[][][]; fir: number[][][]; firId?: string[]; fixes: Record<string, number[]> } | null = null;
@@ -166,7 +173,7 @@
       const ds = source !== "live" ? demoState(f.cs) : null;
       const tone: string = ds ? ds.tone : it ? it.tone : "idle";
       const p = px(lat, lon);
-      out.push({ f, x: p[0], y: p[1], lat, lon, tone, mine: ds ? ds.mine : !!(it && it.mine), oceanic, alert: tone === "alert" || tone === "wait" || tone === "hand", fl, track: it ? String(it.lane || "") : "", mach: it && it.ac && it.ac.AssignedMach > 0 ? it.ac.AssignedMach : f.mach || 0, voice: it && it.ac ? String(it.ac.VoiceMode || "") : "", msg: (($cpdlcStatus.unread || {})[f.cs] || 0) > 0 || $cpdlcAttention.has(f.cs) });
+      out.push({ f, x: p[0], y: p[1], lat, lon, tone, mine: ds ? ds.mine : !!(it && it.mine), oceanic, alert: tone === "alert" || tone === "wait" || tone === "hand", fl, track: it ? String(it.lane || "") : "", mach: it && it.ac && it.ac.AssignedMach > 0 ? it.ac.AssignedMach : f.mach || 0, tracked: !!(it && it.tracked) || source !== "live", voice: it && it.ac ? String(it.ac.VoiceMode || "") : "", msg: (($cpdlcStatus.unread || {})[f.cs] || 0) > 0 || $cpdlcAttention.has(f.cs) });
     }
     syms = out;
     shown = out.length;
@@ -203,7 +210,7 @@
         for (const s of $neighbours) if (s.online.length) for (const id of firsFor(s.nb.id)) on.set(id, (on.get(id) ? on.get(id) + " " : "") + s.online.map((c) => c.callsign).join(" "));
         const ids = map.firId || [];
         ctx.strokeStyle = C.fir; ctx.lineWidth = 1.2; ctx.setLineDash([7, 4]);
-        map.fir.forEach((l, i) => { if (!on.has(ids[i])) line(l); });
+        map.fir.forEach((l, i) => { if (!on.has(ids[i]) && (firAll || !(map as any).firEff || (map as any).firEff[i])) line(l); });
         ctx.setLineDash([]);
         if (on.size) {
           ctx.strokeStyle = "#3fd07f"; ctx.lineWidth = 2.4; ctx.globalAlpha = 0.9;
@@ -227,13 +234,19 @@
         ctx.stroke(); ctx.globalAlpha = 1;
         const p0 = px(r[0].latitude, r[0].longitude);
         ctx.fillStyle = col; ctx.fillRect(p0[0] - 16, p0[1] - 8, 14, 14); ctx.fillStyle = "#000"; ctx.font = "12px " + FONT; ctx.fillText(id, p0[0] - 13, p0[1] + 3);
-        if (ppd > 22) for (const w of r) { const p = px(w.latitude, w.longitude); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p[0], p[1] - 4); ctx.lineTo(p[0] + 3.5, p[1] + 3); ctx.lineTo(p[0] - 3.5, p[1] + 3); ctx.closePath(); ctx.stroke(); if (ppd > 34) { ctx.fillStyle = col; ctx.font = "11px " + FONT; ctx.fillText(w.name, p[0] + 6, p[1] + 12); } }
+        if (ppd > 22) for (const w of r) { const p = px(w.latitude, w.longitude); ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.beginPath(); if (look === "gander") { ctx.moveTo(p[0] - 4, p[1] - 4); ctx.lineTo(p[0] + 1, p[1]); ctx.lineTo(p[0] - 4, p[1] + 4); ctx.moveTo(p[0] - 1, p[1] - 4); ctx.lineTo(p[0] + 4, p[1]); ctx.lineTo(p[0] - 1, p[1] + 4); } else { ctx.moveTo(p[0], p[1] - 4); ctx.lineTo(p[0] + 3.5, p[1] + 3); ctx.lineTo(p[0] - 3.5, p[1] + 3); ctx.closePath(); } ctx.stroke(); if (ppd > (look === "gander" ? 70 : 34)) { ctx.fillStyle = col; ctx.font = "11px " + FONT; ctx.fillText(w.name, p[0] + 6, p[1] + 12); } }
       });
     }
-    // fixes (only when zoomed in: they are for orientation, not for reading)
-    if (showFixes && map && ppd > 55) {
-      ctx.fillStyle = C.label; ctx.strokeStyle = C.label; ctx.font = "11px " + FONT; ctx.lineWidth = 1;
-      for (const n in map.fixes) { const f = map.fixes[n]; const p = px(f[0], f[1]); if (p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) continue; ctx.strokeRect(p[0] - 2, p[1] - 2, 4, 4); if (ppd > 90) ctx.fillText(n, p[0] + 5, p[1] + 3); }
+    // fixes (for orientation, not for reading: names show once zoomed in a little)
+    if (showFixes && map && ppd > (look === "gander" ? 24 : 55)) {
+      ctx.fillStyle = C.label; ctx.strokeStyle = C.label; ctx.font = (fs - 1) + "px " + FONT; ctx.lineWidth = 1;
+      const names = look === "gander" ? ppd > 40 : ppd > 90;
+      for (const n in map.fixes) {
+        if (look === "gander" && /\d/.test(n)) continue;      // lat/long points are not drawn on this look
+        const f = map.fixes[n]; const p = px(f[0], f[1]); if (p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) continue;
+        if (look === "gander") { ctx.beginPath(); ctx.moveTo(p[0] - 3, p[1]); ctx.lineTo(p[0] + 3, p[1]); ctx.moveTo(p[0], p[1] - 3); ctx.lineTo(p[0], p[1] + 3); ctx.stroke(); if (names) ctx.fillText(n, p[0] + 4, p[1] + 4); }
+        else { ctx.strokeRect(p[0] - 2, p[1] - 2, 4, 4); if (names) ctx.fillText(n, p[0] + 5, p[1] + 3); }
+      }
     }
     // trails
     if (showTrails || selCs) {
@@ -280,6 +293,10 @@
       });
       ctx.globalAlpha = 1;
     }
+    // level probe: the other flights at the picked flight's level (or at the level typed in), with their tags
+    const pfl = probeFl > 0 ? probeFl : probeSame && sel ? sel.fl : 0;
+    const atLevel = (s: Sym): boolean => pfl > 0 && s.fl === pfl && s.f.cs !== selCs;
+    if (pfl > 0) { ctx.strokeStyle = "#4fe3ff"; ctx.lineWidth = 1.6; for (const s of syms) if (atLevel(s)) { ctx.beginPath(); ctx.arc(s.x, s.y, 12, 0, 6.3); ctx.stroke(); } ctx.fillStyle = "#4fe3ff"; ctx.font = "12px " + FONT; ctx.fillText("FL" + pfl + ": " + syms.filter(atLevel).length + " other flight(s) at this level", 14, H - 40); }
     // symbols
     const flashOn = Math.floor(Date.now() / 500) % 2 === 0;
     const boxes: number[][] = [];
@@ -292,7 +309,8 @@
       ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + Math.sin(h) * vec, s.y - Math.cos(h) * vec); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(s.x, s.y - 5); ctx.lineTo(s.x + 4.5, s.y); ctx.lineTo(s.x, s.y + 5); ctx.lineTo(s.x - 4.5, s.y); ctx.closePath();
-      if (s.oceanic) ctx.fill(); else ctx.stroke();
+      if (look === "gander" ? s.tracked : s.oceanic) ctx.fill(); else ctx.stroke();
+      if (look === "gander" && !s.tracked) { ctx.beginPath(); ctx.moveTo(s.x, s.y - 2); ctx.lineTo(s.x, s.y + 2); ctx.stroke(); }
       if (s.alert) { ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(s.x, s.y, 9, 0, 6.3); ctx.stroke(); }
       if (s.f.cs === selCs) { ctx.strokeStyle = C.sel; ctx.lineWidth = 2; ctx.strokeRect(s.x - 12, s.y - 12, 24, 24); }
       if (s.voice === "text" || s.voice === "receive") {                 // text-only (T) and receive-only (R) pilots: a small flag on the symbol
@@ -302,8 +320,8 @@
       if (s.msg && flashOn) { ctx.strokeStyle = "#ff4fd8"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s.x, s.y, 15, 0, 6.3); ctx.stroke(); }   // the pilot has sent a message
     }
     // tags: every flight has callsign and level (where there is room; the selected one, yours, those needing action and the one under the mouse always get one)
-    ctx.font = "13px " + FONT;
-    const wantTag = (s: Sym): number => (s.f.cs === selCs ? 4 : s.f.cs === hover ? 3 : s.alert || s.mine || s.msg ? 2 : s.oceanic || scope === "all" ? 1 : 0);
+    ctx.font = fs + "px " + FONT;
+    const wantTag = (s: Sym): number => (s.f.cs === selCs ? 4 : s.f.cs === hover ? 3 : s.alert || s.mine || s.msg || atLevel(s) ? 2 : s.oceanic || scope === "all" ? 1 : 0);
     const cand = syms.filter((s) => wantTag(s) > 0 && s.x > 0 && s.x < W && s.y > 0 && s.y < H).sort((a, b) => wantTag(b) - wantTag(a));
     const offs = [[8, -8], [8, 18], [-8, -8], [-8, 18], [8, -22], [8, 32]];
     for (const s of cand) {
@@ -319,7 +337,7 @@
         if (tagDest && s.f.arr) extra.push(s.f.arr);
         if (extra.length) lines.push(extra.join(" "));
       }
-      const w = Math.max.apply(null, lines.map((t) => ctx.measureText(t).width)) + 6, h = lines.length * 12 + 2;
+      const w = Math.max.apply(null, lines.map((t) => ctx.measureText(t).width)) + 6, h = lines.length * (fs - 1) + 2;
       let placed = false;
       for (const o of offs) {
         const bx = o[0] < 0 ? s.x + o[0] - w : s.x + o[0], by = s.y + o[1] - 10;
@@ -329,7 +347,7 @@
         const col = colourOf(s);
         if (want >= 3) { ctx.fillStyle = look === "classic" ? "rgba(12,24,39,0.85)" : "rgba(14,19,24,0.88)"; ctx.fillRect(bx - 2, by - 1, w + 2, h); }
         ctx.fillStyle = col;
-        lines.forEach((t, k) => ctx.fillText(t, bx + 1, by + 10 + k * 12));
+        lines.forEach((t, k) => ctx.fillText(t, bx + 1, by + fs - 3 + k * (fs - 1)));
         break;
       }
       if (!placed && want >= 3) { ctx.fillStyle = colourOf(s); ctx.fillText(lines[0], Math.min(W - 80, s.x + 8), Math.max(12, s.y - 8)); }
@@ -341,7 +359,7 @@
   }
 
   $: selTrack = (() => { const it = items.find((i) => String(i.cs) === selCs); return it ? String(it.lane || "") : ""; })();
-  $: if (canvas) { selCs, items, tickN, tagMach, tagType, tagDest, scope, source, showFir, showFixes, showTracks, showTrails, onlyMine, lvlLo, lvlHi, look, flights, map, routePts, $neighbours, $cpdlcStatus, $cpdlcAttention, draw(); }
+  $: if (canvas) { selCs, items, tickN, tagMach, tagType, tagDest, scope, source, showFir, showFixes, showTracks, showTrails, onlyMine, lvlLo, lvlHi, look, firAll, fs, probeSame, probeFl, flights, map, routePts, $neighbours, $cpdlcStatus, $cpdlcAttention, draw(); }
 
   // ---- mouse: pan, zoom, pick ----
   let dragging = false, moved = false, lastX = 0, lastY = 0;
@@ -409,6 +427,7 @@
       <button class:on={onlyMine} on:click={() => (onlyMine = !onlyMine)}>Mine only</button></span>
     <span class="sit-grp">Layers
       <button class:on={showFir} on:click={() => (showFir = !showFir)}>Boundaries</button>
+      <button class:on={firAll} on:click={() => (firAll = !firAll)} title="Off: only the areas we work (oceanic and delegated). On: every FIR boundary">All FIRs</button>
       <button class:on={showTracks} on:click={() => (showTracks = !showTracks)}>Tracks</button>
       <button class:on={showFixes} on:click={() => (showFixes = !showFixes)}>Fixes</button>
       <button class:on={showTrails} on:click={() => (showTrails = !showTrails)}>Trails</button></span>
@@ -420,7 +439,11 @@
       <button class:on={source === "demo60"} on:click={() => (source = "demo60")} title="60 invented flights, to see how it looks when the NAT is busy">Demo 60</button></span>
     <span class="sit-grp">Look
       <button class:on={look === "classic"} on:click={() => (look = "classic")}>Classic</button>
-      <button class:on={look === "modern"} on:click={() => (look = "modern")}>Modern</button></span>
+      <button class:on={look === "modern"} on:click={() => (look = "modern")}>Modern</button>
+      <button class:on={look === "gander"} on:click={() => (look = "gander")} title="Dark, white diamonds, yellow tracks: like the real oceanic display">Oceanic</button></span>
+    <span class="sit-grp">Text <button on:click={() => (fs = Math.max(10, fs - 1))} title="Smaller text on the map">A-</button><button on:click={() => (fs = Math.min(20, fs + 1))} title="Bigger text on the map">A+</button></span>
+    <span class="sit-grp">Level probe <label title="Circle and label every other flight at the picked flight's level"><input type="checkbox" bind:checked={probeSame} /> same as picked</label>
+      <label title="Or type a level to see who is there (for a level change): 0 = off">FL <input type="number" min="0" max="600" step="10" bind:value={probeFl} /></label></span>
     </div>
     <button on:click={fit}>Fit</button>
     <slot name="trail"></slot>
