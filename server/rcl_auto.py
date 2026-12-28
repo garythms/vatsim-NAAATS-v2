@@ -130,7 +130,7 @@ def oca_state(pos, eastbound):
 OTHER_OCEANIC = ("LPPO", "ENOB", "BIRD", "KZWY")
 
 class RclAuto:
-    def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True):
+    def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True, nat_route_fn=None):
         self.store, self.queue, self.network, self.natrak = store, queue, network, natrak
         self.contact = None               # ContactAll: Contact Me goes out before the RCL reminders, in every round
         self.tmi_hook = None              # callable() -> the NAT TMI as 3 digits (or ""), for the reminder
@@ -154,7 +154,9 @@ class RclAuto:
         self.inflight = {}         # flight callsign -> {"cid", "ts", "base", "sender"}
         self.cpdlc_rcl = None      # callsign -> True when the flight has sent an RCL request by CPDLC (set by the server)
         self.tries = {}            # flight callsign -> {"n": attempts, "next": earliest next try}
+        self.nat_route_fn = nat_route_fn   # route -> True (it goes through the Gander or Shanwick area), False (it clearly does not), None (cannot tell)
         self.enabled = True
+        self.contact_at_entry = False     # Settings option, off unless a controller switches it on: Contact Me goes out as each aircraft reaches the oceanic entry point
         self.last_error = ""
         self.sender_since = None   # when an oceanic controller first came online in this session
         self.sender_last = 0.0     # last time one was seen online
@@ -176,8 +178,11 @@ class RclAuto:
             self.store.db.execute("CREATE TABLE IF NOT EXISTS rcl_ack (callsign TEXT PRIMARY KEY, ts REAL NOT NULL, by TEXT NOT NULL DEFAULT '')")
             self.store.db.execute("CREATE TABLE IF NOT EXISTS rcl_setting (id INTEGER PRIMARY KEY CHECK (id = 1), on_ INTEGER NOT NULL)")
             row = self.store.db.execute("SELECT on_ FROM rcl_setting WHERE id=1").fetchone()
+            self.store.db.execute("CREATE TABLE IF NOT EXISTS rcl_entry_setting (id INTEGER PRIMARY KEY CHECK (id = 1), on_ INTEGER NOT NULL)")
+            erow = self.store.db.execute("SELECT on_ FROM rcl_entry_setting WHERE id=1").fetchone()
             self.store.db.commit()
         self.enabled = True if row is None else bool(row[0])
+        self.contact_at_entry = False if erow is None else bool(erow[0])
         if start:
             threading.Thread(target=self.loop, daemon=True).start()
 
@@ -386,11 +391,28 @@ class RclAuto:
         except Exception:
             return False
 
-    def contact_round(self, sender):
-        """Queue Contact Me for the aircraft in the sender's airspace that have not been called yet. Returns the callsigns."""
+    def set_contact_at_entry(self, on):
+        """The Settings option: send Contact Me as each aircraft reaches the oceanic entry point (off by default)."""
+        with self.lock:
+            self.contact_at_entry = bool(on)
+        with self.store.lock:
+            self.store.db.execute("INSERT INTO rcl_entry_setting (id, on_) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET on_=excluded.on_", (1 if on else 0,))
+            self.store.db.commit()
+        self.wake.set()
+
+    def entry_round(self, sender):
+        """The option above: Contact Me for the aircraft that have just entered the sender's airspace and have not been called yet."""
+        if not (self.contact_at_entry and self.contact):
+            return []
+        calls = [c for c in self.contact.entering(sender) if c not in self.contacted]
+        return self.contact_round(sender, calls) if calls else []
+
+    def contact_round(self, sender, calls=None):
+        """Queue Contact Me for the aircraft in the sender's airspace that have not been called yet (or for the given ones). Returns the callsigns."""
         if not self.contact:
             return []
-        calls = [c for c in self.contact.aircraft(sender) if c not in self.contacted]
+        if calls is None:
+            calls = [c for c in self.contact.aircraft(sender) if c not in self.contacted]
         text = cpdlc_mod.contact_me_text(self.network, sender)       # a controller who signed on under 5 minutes ago: "please wait 1-2 minutes"
         for cs in calls:
             self.queue.add(sender.upper(), "contactme", cs, {"text": text}, by=CONTACT_BY[:60])
@@ -502,7 +524,7 @@ class RclAuto:
         paused = bool(pu) and self.now() < pu
         return {"startup": su or {"ask": False}, "paused": paused, "pausedSeconds": (max(0, int(pu - self.now())) if paused and pu != float("inf") else None),
                 "radioBusy": bool(sender) and self.now() < self.radio_busy_until(sender),
-                "on": self.enabled, "sender": sender, "inflight": n, "error": self.last_error, "startsInSeconds": wait,
+                "on": self.enabled, "contactAtEntry": self.contact_at_entry, "sender": sender, "inflight": n, "error": self.last_error, "startsInSeconds": wait,
                 "sending": sending, "batch": batch, "nextCheckSeconds": max(0, int(self.next_scan - self.now())) if self.enabled and sender else None,
                 "startingInSeconds": (max(0, int(self.next_scan - self.now())) if (self.enabled and sender and self.preview > 0 and self.next_scan - self.now() <= WARN_SECONDS and not sending) else None),
                 "startingCount": self.preview, "startingSeconds": int(round(self.preview_seconds)), "contactLeft": contact_left,
@@ -568,6 +590,13 @@ class RclAuto:
             return False                                    # the other direction: that OCA's controller deals with it
         if str(rec.get("departure", "")).upper() in NO_RCL_DEPARTURES:
             return False                                    # departs from Keflavik or Santa Maria: already inside oceanic airspace
+        if self.nat_route_fn and not str(rec.get("track", "")).strip():
+            try:
+                goes = self.nat_route_fn(rec.get("route", ""))
+            except Exception:
+                goes = None
+            if goes is False:
+                return False                                # never enters the North Atlantic (New York, Caribbean, Bermuda, Santa Maria flights): no NAT clearance to ask for
         if self.is_tango(rec):
             if pos[0] < TANGO_SOUTH_LAT:
                 return False                                # coming up from Santa Maria: already inside oceanic airspace
@@ -691,6 +720,10 @@ class RclAuto:
                 return None                                          # postponed by the controller
             self.paused_until = 0.0
             self.next_scan = max(self.next_scan, t + WARN_SECONDS)   # a timed postponement is over: the usual 10 second pop-up, then the check
+        try:
+            self.entry_round(sender)                                 # only when the Settings option is on: Contact Me to aircraft that have just entered
+        except Exception:
+            log.exception("contact me at entry failed")
         hidden = self.store.dismissed_set()
         recs = {}
         for rec in self.candidates():
@@ -719,8 +752,9 @@ class RclAuto:
         if t >= self.next_scan:                                     # the 10-minute check: collect everything that is due now
             self.next_scan = t + SCAN_SECONDS
             self.preview = 0
+            if not self.scanned:
+                self.contact_round(sender)                           # Contact Me to everyone already inside: the first round of a session only
             self.scanned = True
-            self.contact_round(sender)
             found, voice = collect()
             with self.lock:
                 self.scan_due |= found | voice

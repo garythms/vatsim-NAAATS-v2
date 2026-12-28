@@ -202,6 +202,7 @@ export async function removeFlight(callsign: string): Promise<string> {
 
 // ---- automatic RCL REQ reminder (switch on the server, shown in the controls bar)
 export type RclAuto = {
+  contactAtEntry?: boolean;
   on: boolean; sender: string; inflight: number; error: string;
   voice?: { callsign: string; minutes: number | null }[];   // under 30 minutes from entry with no request: the warning, until a controller acknowledges it
   nextCheckSeconds?: number | null;       // until the next 10-minute check
@@ -289,6 +290,12 @@ export async function rclAck(callsign: string | null): Promise<string> {
   const r = await post("/rcl/auto", callsign ? { action: "ack", callsign } : { action: "ackall" });
   if (r.ok) { rclAuto.update((old) => ({ ...old, ...r.data })); return ""; }
   return r.data.error ?? "could not acknowledge";
+}
+
+export async function setContactAtEntry(on: boolean): Promise<string> {
+  const r = await post("/rcl/auto", { action: "contact_entry", on });
+  if (r.ok) { rclAuto.update((old) => ({ ...old, ...r.data })); return ""; }
+  return r.data.error ?? "could not change the setting";
 }
 
 export async function setRclAuto(on: boolean): Promise<string> {

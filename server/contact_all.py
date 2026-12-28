@@ -17,6 +17,7 @@ MAX_AIRCRAFT = 60              # never queue more than this in one go
 GANDER_PREFIXES = ("CZQO", "CZQX")
 SHANWICK_PREFIXES = ("EGGX",)
 MIN_TO_EXIT_NM = 60            # an aircraft this close to leaving the airspace (or closer) is left out
+ENTRY_NM = 40                  # "at the entry point": an aircraft that has come this far (or less) into the airspace by the border it entered through
 SPLIT_LON = -30.0              # east of 30W is Shanwick's side of the area, west of it Gander's
 
 
@@ -108,6 +109,10 @@ class ContactAll:
     def aircraft(self, position):
         """Callsigns of the aircraft currently inside this position's airspace, west to east."""
         return [a["callsign"] for a in self.candidates(position)]
+
+    def entering(self, position):
+        """Callsigns of the aircraft that have just entered this position's airspace (within ENTRY_NM of the border they came in by), west to east."""
+        return [a["callsign"] for a in self.candidates(position) if a.get("fromEntryNm") is not None and a["fromEntryNm"] <= ENTRY_NM]
 
     def candidates(self, position):
         """The aircraft currently inside this position's airspace that can be offered Contact Me, west to east, each with its distances:

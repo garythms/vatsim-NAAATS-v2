@@ -95,7 +95,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.19.7"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.19.8"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -429,6 +429,19 @@ def nt_stops_reminder(rec, natrak):
         return True
     by = str(rec.get("trackedBy", "")).upper()
     return bool(by) and by.startswith(OCEANIC_PREFIXES)
+
+
+def route_enters_nat(route, fixes):
+    """True if a filed route has a fix inside the Gander / Shanwick area (53W to 15W, north of 43N), False if it has fixes but none there (a
+    New York, Caribbean or Bermuda flight that never enters the NAT), None if none of its fixes can be placed."""
+    known = 0
+    for tok in str(route or "").split():
+        ll = token_to_latlon(tok, fixes)
+        if ll:
+            known += 1
+            if ll[0] >= rcl_auto_mod.OCA_MIN_LAT and rcl_auto_mod.OCA_WEST_LON <= ll[1] <= rcl_auto_mod.OCA_EAST_LON:
+                return True
+    return False if known else None
 
 
 def route_distance_nm(route, pos, fixes):
@@ -2944,6 +2957,10 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         rcl.stop()
                         log.info("Auto RCL REQ: %s stopped sending", sess["position"])
                         return self._send(200, rcl.status())
+                    if str(body.get("action", "")) == "contact_entry":   # Settings: Contact Me as each aircraft reaches the entry point (off by default)
+                        rcl.set_contact_at_entry(bool(body.get("on", False)))
+                        log.info("Contact Me at the entry point switched %s by %s", "ON" if rcl.contact_at_entry else "OFF", sess["position"])
+                        return self._send(200, rcl.status())
                     rcl.set_enabled(bool(body.get("on", True)))
                     log.info("Auto RCL REQ switched %s by %s", "ON" if rcl.enabled else "OFF", sess["position"])
                     return self._send(200, rcl.status())
@@ -3800,7 +3817,7 @@ def main():
     log.info("Personal member keys: %s", "website can issue them" if len(issuer_secret) >= 24 else "off (set VNAAATS_ISSUER_SECRET, 24+ characters)")
     rcl = None
     if os.environ.get("VNAAATS_RCL_AUTO", "on").lower() != "off" and network:
-        rcl = rcl_auto_mod.RclAuto(store, queue, network, natrak, lambda route, pos: route_distance_nm(route, pos, cache.fixes), OCEANIC_PREFIXES)
+        rcl = rcl_auto_mod.RclAuto(store, queue, network, natrak, lambda route, pos: route_distance_nm(route, pos, cache.fixes), OCEANIC_PREFIXES, nat_route_fn=lambda route: route_enters_nat(route, cache.fixes))
         log.info("Automatic RCL REQ reminders are available (%s)", "ON" if rcl.enabled else "switched off on the display")
     if rcl is not None and cpdlc is not None:
         rcl.cpdlc_rcl = cpdlc.rcl_requested               # a flight that has asked for its clearance by CPDLC gets no reminder
