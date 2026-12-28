@@ -47,6 +47,21 @@ class RclTests(Base):
         self.assertEqual(r.entry_minutes_from_now("1150 1300", 12 * 60), -10)
         self.assertIsNone(r.entry_minutes_from_now("-- --", 0))
 
+    def test_flights_that_never_enter_the_nat_are_not_reminded(self):
+        self.assertTrue(self.rcl.due(self.rec))
+        self.rcl.nat_route_fn = lambda route: False                      # a New York / Caribbean / Bermuda flight
+        self.assertFalse(self.rcl.due(self.rec))
+        self.rec["track"] = "Z"                                          # unless it is on a NAT track
+        self.assertTrue(self.rcl.due(self.rec))
+        del self.rec["track"]
+        self.rcl.nat_route_fn = lambda route: None                       # route cannot be placed: the reminder still goes
+        self.assertTrue(self.rcl.due(self.rec))
+        self.rcl.nat_route_fn = lambda route: True
+        self.assertTrue(self.rcl.due(self.rec))
+        def boom(route): raise ValueError("bad route")
+        self.rcl.nat_route_fn = boom
+        self.assertTrue(self.rcl.due(self.rec))                          # a failure in the check never blocks a reminder
+
     def test_due_rules(self):
         self.assertTrue(self.rcl.due(self.rec))                         # 30 min to entry
         self.rec["routeEtas"] = "1300 1400"

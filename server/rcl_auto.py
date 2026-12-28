@@ -130,7 +130,7 @@ def oca_state(pos, eastbound):
 OTHER_OCEANIC = ("LPPO", "ENOB", "BIRD", "KZWY")
 
 class RclAuto:
-    def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True):
+    def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True, nat_route_fn=None):
         self.store, self.queue, self.network, self.natrak = store, queue, network, natrak
         self.contact = None               # ContactAll: Contact Me goes out before the RCL reminders, in every round
         self.tmi_hook = None              # callable() -> the NAT TMI as 3 digits (or ""), for the reminder
@@ -154,6 +154,7 @@ class RclAuto:
         self.inflight = {}         # flight callsign -> {"cid", "ts", "base", "sender"}
         self.cpdlc_rcl = None      # callsign -> True when the flight has sent an RCL request by CPDLC (set by the server)
         self.tries = {}            # flight callsign -> {"n": attempts, "next": earliest next try}
+        self.nat_route_fn = nat_route_fn   # route -> True (it goes through the Gander or Shanwick area), False (it clearly does not), None (cannot tell)
         self.enabled = True
         self.last_error = ""
         self.sender_since = None   # when an oceanic controller first came online in this session
@@ -568,6 +569,13 @@ class RclAuto:
             return False                                    # the other direction: that OCA's controller deals with it
         if str(rec.get("departure", "")).upper() in NO_RCL_DEPARTURES:
             return False                                    # departs from Keflavik or Santa Maria: already inside oceanic airspace
+        if self.nat_route_fn and not str(rec.get("track", "")).strip():
+            try:
+                goes = self.nat_route_fn(rec.get("route", ""))
+            except Exception:
+                goes = None
+            if goes is False:
+                return False                                # never enters the North Atlantic (New York, Caribbean, Bermuda, Santa Maria flights): no NAT clearance to ask for
         if self.is_tango(rec):
             if pos[0] < TANGO_SOUTH_LAT:
                 return False                                # coming up from Santa Maria: already inside oceanic airspace

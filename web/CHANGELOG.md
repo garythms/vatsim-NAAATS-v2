@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## Unreleased
+- Auto RCL no longer sends a clearance reminder to flights that never enter the North Atlantic (New York, Caribbean and Bermuda flights, for example): a flight is reminded only if its route has a fix in the Gander or Shanwick area, or it is on a NAT track. A route that cannot be read at all still gets the reminder.
+
 ## 2.19.9 - 2026-12-27
 - FDD for Windows: the new installer is published as soon as the Windows build passes, instead of waiting for the Mac build. FDD for Mac is added to the same download when its build finishes.
 
