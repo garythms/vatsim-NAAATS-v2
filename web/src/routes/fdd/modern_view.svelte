@@ -10,12 +10,14 @@
   import NatTrakData from "./nattrak_data.svelte";
   import Situation from "./situation.svelte";
   import MapFlight from "./map_flight.svelte";
+  import MapNeighbours from "./map_neighbours.svelte";
   import { onDestroy } from "svelte";
   import { mapFirst } from "../../typescript/fdd/layout";
 
   export let groups: any[] = [];
   export let tickN: number = 0;
   export let position: string = "";
+  export let preview: boolean = false;     // the server lists this controller for the map screen
 
   const AX0 = -15;      // minutes before now at the left edge of the time axis
   const AX1 = 75;       // minutes ahead at the right edge
@@ -31,12 +33,15 @@
   $: isAdmin = position.toUpperCase() === "ADMIN";
   let view: string = "lanes";           // "lanes" (tracks on a time axis) or "map" (situation display)
   try { view = localStorage.getItem("vnaaats.mv.view") === "map" ? "map" : "lanes"; } catch (e) { /* storage blocked */ }
+  let stripsOpen: boolean = true;                      // the tracked-flights panel on the map screen: open or slid away so the map has the whole width
+  try { stripsOpen = localStorage.getItem("vnaaats.mv.strips") !== "0"; } catch (e) { /* storage blocked */ }
+  function toggleStrips(): void { stripsOpen = !stripsOpen; try { localStorage.setItem("vnaaats.mv.strips", stripsOpen ? "1" : "0"); } catch (e) { /* not saved */ } }
   function setView(v: string): void { view = v; try { localStorage.setItem("vnaaats.mv.view", v); } catch (e) { /* not saved */ } }
   let axisW: number = 600;
 
   // Map-first screen (admin view, Map tab): strips for tracked flights on the left, the map in the middle, a flight card on top of the map
   // when you click a flight, and a bar with the natTrak requests still outstanding. No Controller actions, Flight Plan or natTrak boxes.
-  $: mf = isAdmin && view === "map";
+  $: mf = isAdmin || preview;                                    // the admin view is the map screen only (no tracks-and-time view)
   $: mapFirst.set(mf);
   onDestroy(() => mapFirst.set(false));
   let cardCs: string = "";
@@ -141,7 +146,7 @@
 
 {#if mf}
 <div class="mf">
-  <aside class="mf-left" aria-label="Tracked flights">
+  <aside class="mf-left" class:shut={!stripsOpen} aria-label="Tracked flights" aria-hidden={!stripsOpen}>
     <div class="mv-cap">Tracked <span class="mv-sub">{mfList.length} flights</span></div>
     {#if mfList.length === 0}
       <div class="mv-empty">Nothing is tracked right now.</div>
@@ -158,17 +163,16 @@
     {/each}
   </aside>
   <div class="mf-main">
-    <div class="mf-bar">
-      <div class="mv-views" role="tablist" aria-label="View">
-        <button class="mv-vb {view === 'lanes' ? 'on' : ''}" role="tab" aria-selected={view === "lanes"} on:click={() => setView("lanes")}>Tracks and time</button>
-        <button class="mv-vb {view === 'map' ? 'on' : ''}" role="tab" aria-selected={view === "map"} on:click={() => setView("map")}>Map</button>
-      </div>
-      <button class="mf-nt {outstanding.length > 0 ? 'has' : ''}" title="natTrak clearance requests waiting for you. Click to open the next one." on:click={nextOutstanding}>
-        natTrak: <b>{outstanding.length}</b> outstanding
-      </button>
-    </div>
     <section class="mf-map" aria-label="Situation display">
-      <Situation {items} {selCs} {tickN} onPick={pick} compact={true} />
+      <button class="mf-tab" on:click={toggleStrips} title={stripsOpen ? "Slide the tracked flights away: the map takes the whole width" : "Show the tracked flights"} aria-expanded={stripsOpen}>{stripsOpen ? "\u2039" : "\u203A Tracked " + mfList.length}</button>
+      <Situation {items} {selCs} {tickN} onPick={pick} compact={true}>
+        <div slot="trail" class="mf-trail">
+          <MapNeighbours />
+          <button class="mf-nt {outstanding.length > 0 ? 'has' : ''}" title="natTrak clearance requests waiting for you. Click to open the next one." on:click={nextOutstanding}>
+            natTrak: <b>{outstanding.length}</b> outstanding
+          </button>
+        </div>
+      </Situation>
       {#if cardCs !== ""}
         <div class="mf-card"><MapFlight callsign={cardCs} {tickN} on:close={() => (cardCs = "")} /></div>
       {/if}
@@ -302,6 +306,10 @@
   .mv-pill em { font-style: normal; color: #93A4B3; }
   .mf { display: flex; flex-direction: row; flex: 1; min-height: 0; background: #0E1318; color: #E6EDF3; font-family: Inter, system-ui, sans-serif; font-size: 13px; overflow: hidden; }
   .mf-left { flex: 0 0 236px; padding: 6px; border-right: 1px solid #243039; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+  .mf-left { transition: flex-basis .15s ease, padding .15s ease; }
+  .mf-left.shut { flex-basis: 0; padding-left: 0; padding-right: 0; border-right: 0; overflow: hidden; }
+  .mf-tab { position: absolute; left: 0; top: 50%; transform: translateY(-50%); z-index: 9; border: 1px solid #33424D; border-left: 0; background: #151C23; color: #B7C4CF; border-radius: 0 6px 6px 0; padding: 14px 5px; cursor: pointer; font-size: 14px; line-height: 1; white-space: nowrap; }
+  .mf-tab:hover { background: #243039; color: #fff; }
   .mf-gh { display: flex; flex-direction: column; margin-top: 6px; padding: 0 2px; border-bottom: 1px solid #243039; }
   .mf-gh b { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #93A4B3; }
   .mf-gh small { font-size: 10px; color: #6f8294; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -317,9 +325,10 @@
   .mf-s2 { justify-content: space-between; font-size: 11px; color: #93A4B3; }
   .mf-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
   .mf-bar { display: flex; align-items: center; gap: 10px; padding: 3px 6px; border-bottom: 1px solid #243039; }
-  .mf-nt { margin-left: auto; border: 1px solid #33424D; background: #151C23; color: #B7C4CF; border-radius: 6px; padding: 2px 12px; cursor: pointer; font-size: 12px; }
+  .mf-trail { display: inline-flex; align-items: center; gap: 10px; }
+  .mf-nt { margin-left: 4px; border: 1px solid #33424D; background: #151C23; color: #B7C4CF; border-radius: 6px; padding: 2px 12px; cursor: pointer; font-size: 12px; }
   .mf-nt.has { background: #3A2E12; border-color: #F2B24C; color: #FFD98A; }
   .mf-nt b { font-family: 'JetBrains Mono', ui-monospace, monospace; }
   .mf-map { position: relative; flex: 1 1 0; min-height: 0; display: flex; }
-  .mf-card { position: absolute; top: 34px; right: 8px; width: min(580px, 62%); max-height: calc(100% - 46px); overflow-y: auto; z-index: 8; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
+  .mf-card { position: absolute; top: 36px; right: 8px; width: min(580px, 62%); max-height: calc(100% - 46px); overflow-y: auto; z-index: 8; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
 </style>

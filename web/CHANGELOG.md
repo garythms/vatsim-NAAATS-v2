@@ -2,6 +2,12 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.19.16 - 2026-12-28
+- Behind the scenes: more groundwork for the same future display feature. Nothing changes for controllers yet.
+
+## 2.19.15 - 2026-12-28
+- Behind the scenes: more groundwork for the same future display feature. Nothing changes for controllers yet.
+
 ## 2.19.14 - 2026-12-28
 - Behind the scenes: more groundwork for the same future display feature. Nothing changes for controllers yet.
 

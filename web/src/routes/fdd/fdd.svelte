@@ -29,8 +29,9 @@
   import HandoffPanel from "./handoff_panel.svelte";
   import ConflictAlarm from "./conflict_alarm.svelte";
   import ModernView from "./modern_view.svelte";
+  import config from "../../config.json";
   import { openTalker } from "../../typescript/fdd/talker";
-  import { layout, chooseLayout, layoutOffered, NEW_LAYOUT_NAME, mapFirst } from "../../typescript/fdd/layout";
+  import { layout, chooseLayout, layoutOffered, NEW_LAYOUT_NAME, mapFirst, serverVersion } from "../../typescript/fdd/layout";
 
   const { session } = sess;
   const { cpdlcStatus, cpdlcOpen, cpdlcAttention } = cp;
@@ -390,6 +391,8 @@
 <div class="flex flex-col w-full border-b-2 border-r-2 border-blue-10">
 <div class="hdr flex flex-col w-full" class:hdr-compact={$mapFirst}>
   <div class="hdr-main flex flex-row flex-wrap gap-y-2 justify-around items-center w-full min-h-[3.5rem] border-blue-10 border-b-2 text-white py-3 font-regular font-light">
+    <span class="hdr-v" title="Display version">{config.version}</span>
+    <button class="tbtn hdr-set border border-blue-6 bg-blue-3" title="Plugin options" on:click={() => settingsOpen.set(true)}>Settings</button>
     <!-- The scale classes make this group its own layer, and the rows below come later on the page, so they would draw over the open Filters panel. While it is open the group is lifted above them. -->
     <div class="flex flex-row items-center justify-start 2xl:scale-100 xl:scale-85 {filtersOpen ? 'relative z-40' : ''}">
       <div class="px-0.5 hover:cursor-default">
@@ -454,7 +457,9 @@
       </div>
     </div>
   </div>
-  <!-- row 1: who I am and what is live (VACS, CPDLC, Auto RCL, alerts) -->
+  <!-- row 1: who I am (a hover menu on the slim bar) -->
+  <div class="hm hm-end hm-acct"><span class="hm-label">{($session.position ?? "") || "Account"} &#9662;</span><div class="hm-pop">
+    <div class="hdr-ver">Display {config.version} &middot; server {$serverVersion || "?"} &middot; {tickN >= 0 ? dataHandler.relevantAircraftCount : 0} aircraft</div>
   <div class="flex flex-row flex-wrap items-center gap-x-3 gap-y-1 px-2 pt-1 w-full text-white font-regular text-sm select-none">
     <div class="relative">
       {#if $session.loggedIn && $session.position === "ADMIN"}
@@ -487,17 +492,27 @@
     {/if}
     <button class="tbtn font-bold border border-blue-6 bg-blue-3" title="Plugin options" on:click={() => settingsOpen.set(true)}>Settings</button>
   </div>
+  </div></div>
   <!-- row 1b: the tools - VACS, audio, CPDLC, Auto RCL and alerts, all the same height, alerts at the right -->
-  <div class="flex flex-row flex-wrap items-center gap-2 px-2 pt-1 w-full text-white font-regular text-sm select-none">
-    <VacsChip />
-    <AudioChip />
+  <div id="hdr-slot" class="hdr-slot"></div>
+  <div id="hdr-slot-r" class="hdr-slot-r"></div>
+  <div class="hdr-tools flex flex-row flex-wrap items-center gap-2 px-2 pt-1 w-full text-white font-regular text-sm select-none">
+    {#if $mapFirst}
+      <div class="hdr-vacs"><VacsChip /></div>
+      <div class="hdr-audio"><AudioChip /></div>
+    {:else}
+    <div class="hm"><span class="hm-label">Tools &#9662;</span><div class="hm-pop hm-pop-col">
+      <VacsChip />
+      <AudioChip />
+      {#if $layout === "NEW"}
+        <button class="tbtn border border-blue-6 bg-blue-3" title="Open natTrak" on:click={natClick}>{natApp && !natOld && !natSigned ? "natTrak LOGIN" : "natTrak"}</button>
+      {/if}
+    </div></div>
+    {/if}
     {#if $cpdlcStatus.enabled}
-      <button class="tbtn border border-blue-6 {(cpdlcUnread > 0 || $cpdlcAttention.size > 0) && visualOn && tickN >= 0 ? 'nt-flash text-black font-bold' : 'bg-blue-3'}"
+      <button class="tbtn hdr-cpdlc border border-blue-6 {(cpdlcUnread > 0 || $cpdlcAttention.size > 0) && visualOn && tickN >= 0 ? 'nt-flash text-black font-bold' : 'bg-blue-3'}"
         title="Open the CPDLC panel" on:click={() => cpdlcOpen.set(!$cpdlcOpen)}><span class="inline-block w-2 h-2 rounded-full bg-green-300" title="CPDLC is online"></span>CPDLC{$cpdlcStatus.connected.length > 0 ? " [" + $cpdlcStatus.connected.length + "]" : ""}{cpdlcUnread > 0 ? " \u2709 " + cpdlcUnread : ""}{$cpdlcAttention.size > 0 ? " new logon" : ""}
       </button>
-    {/if}
-    {#if $layout === "NEW"}
-      <button class="tbtn border border-blue-6 bg-blue-3" title="Open natTrak" on:click={natClick}>{natApp && !natOld && !natSigned ? "natTrak LOGIN" : "natTrak"}</button>
     {/if}
     <RclPanel />
     <ClosePanel />
@@ -524,7 +539,9 @@
     {/if}
   </div>
   <!-- row 2: how the list is shown (show, group, sort), counts, and search or add -->
-  <div class="flex flex-row flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1 w-full border-b-2 border-blue-10 text-white font-regular text-sm select-none">
+  <div class="hdr-row2 flex flex-row flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1 w-full border-b-2 border-blue-10 text-white font-regular text-sm select-none">
+    <div class="hm"><span class="hm-label">Display &#9662;</span><div class="hm-pop hm-pop-col">
+    <div class="hdr-ver">{shownCount} shown{#if hiddenCount > 0} &middot; {hiddenCount} hidden{/if}</div>
     <label title="Show flights within 60 minutes of oceanic entry, until 15 minutes after the exit (shown faded)">Show
       <select class="text-black" value={windowMode} on:change={(e) => setWindowMode(e.currentTarget.value)}>
         <option value="WINDOW">entry -60 / exit +15 min</option>
@@ -562,13 +579,14 @@
         {#each Object.keys($hidden) as h}<option value={h}>Unhide {h}</option>{/each}
       </select>
     {/if}
+    </div></div>
     <div class="flex-1"></div>
     <span class="opacity-80" title={hiddenWhy}><b>{shownCount}</b> shown{#if hiddenCount > 0} &middot; <b>{hiddenCount}</b> hidden{/if}</span>
     {#if addMsg}<span class="text-yellow-300">{addMsg}</span>{/if}
     <input class="px-2 py-0.5 w-64 text-black uppercase" placeholder={sess.canEdit($session) ? "Search or add: callsign / fix (F2)" : "Search callsign / fix (F2)"} bind:value={search} bind:this={searchEl} on:keydown={searchKey}
       title="F2 jumps here and selects what is in the box, so typing replaces it. Type to search the list. If the flight is not on the list, press Enter or Add to add a flight that is on VATSIM by its callsign." />
     {#if sess.canEdit($session)}
-      <button class="px-2 py-0.5 bg-blue-3 border border-blue-6" title="Add this callsign if it is on VATSIM but not on the list" on:click={searchAdd}>Add</button>
+      <button class="px-2 py-0.5 bg-blue-3 border border-blue-6" title="Add this callsign if it is on VATSIM but not on the list" on:click={searchAdd}>{$mapFirst ? "+" : "Add"}</button>
     {/if}
   </div>
     {#if addWarn}
@@ -638,7 +656,7 @@
   </div>
   {/if}
   {#if $layout === "NEW"}
-    <ModernView {groups} {tickN} position={$session.position ?? ""} />
+    <ModernView {groups} {tickN} position={$session.position ?? ""} preview={!!$session.preview} />
   {:else}
   <div
     class="flex flex-col flex-1 min-h-0 font-bitmap font-light text-lg overflow-y-scroll overflow-x-hidden"
@@ -724,12 +742,48 @@
 
 <style>
   /* Map-first screen: the four header rows share lines and the big clock boxes shrink, so the map gets the height. */
-  .hdr-compact { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 6px; }
-  .hdr-compact > div { width: auto !important; flex: 0 1 auto; min-height: 0 !important; padding-top: 1px !important; padding-bottom: 1px !important; border-bottom-width: 0 !important; }
-  .hdr-compact > div:last-child { flex: 1 1 auto; }
-  .hdr-compact .hdr-main { gap: 0; justify-content: flex-start !important; }
+  /* The slim bar (map screen): everything on one line. The old rows become plain groups (display: contents) and each item gets a place with `order`.
+     Left: Settings, Filters, time, position, Display, Options/Fit. Right: neighbours, natTrak, VACS, RX/TX, CPDLC, the alerts, search. */
+  .hdr-compact { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 4px; row-gap: 1px; position: relative; z-index: 30; padding: 1px 4px; }
+  .hdr-compact .hdr-main, .hdr-compact .hdr-tools, .hdr-compact .hdr-row2 { display: contents; }
   .hdr-compact .hdr-main :global(.h-10), .hdr-compact .hdr-main :global(button) { height: 1.5rem !important; font-size: 0.9rem !important; line-height: 1 !important; }
   .hdr-compact .hdr-main > div { transform: none !important; width: auto !important; }
+  .hdr-compact .hdr-main :global(.px-3), .hdr-compact .hdr-main :global(.px-0\.5) { padding-left: 3px !important; padding-right: 3px !important; }
+  .hdr-compact .hdr-main :global(.text-2xl) { font-size: 1rem !important; }
+  .hm, .hm-pop { display: contents; }
+  .hm-label, .hdr-ver, .hdr-v, .hdr-slot, .hdr-slot-r, .hdr-set { display: none; }
+  .hdr-compact .hdr-v { display: inline-block; font-size: 0.7rem; opacity: .75; padding: 0 4px; order: 0; }
+  .hdr-compact .hdr-set { display: inline-flex; order: 1; padding: 0 0.45rem !important; font-size: 0.85rem !important; }
+  .hdr-compact .hdr-main > :nth-child(3) { order: 2; }                     /* Filters */
+  .hdr-compact .hdr-main > :nth-child(4) { order: 3; }                     /* the time (and the TMI box, hidden) */
+  .hdr-compact .hdr-main > :nth-child(4) > :nth-child(2), .hdr-compact .hdr-main > :nth-child(5) { display: none; }
+  .hdr-compact .hm-acct { order: 4; }                                      /* who and which position */
+  .hdr-compact .hdr-row2 > .hm { order: 5; }                               /* Display */
+  .hdr-compact .hdr-slot { display: flex; align-items: center; order: 6; min-width: 0; }
+  .hdr-compact .hdr-slot-r { display: flex; align-items: center; order: 8; margin-left: auto; min-width: 0; gap: 8px; }
+  .hdr-compact .hdr-vacs { order: 9; }
+  .hdr-compact .hdr-audio { order: 10; }
+  .hdr-compact .hdr-cpdlc { order: 11; }
+  .hdr-compact .hdr-tools > :global(*) { order: 12; }
+  .hdr-compact .hdr-tools > .hdr-vacs { order: 9; }
+  .hdr-compact .hdr-tools > .hdr-audio { order: 10; }
+  .hdr-compact .hdr-tools > .hdr-cpdlc { order: 11; }
+  .hdr-compact .hdr-tools > .flex-1, .hdr-compact .hdr-row2 > .flex-1, .hdr-compact .hdr-row2 > :global(span.opacity-80) { display: none; }
+  .hdr-compact .hdr-row2 > input, .hdr-compact .hdr-row2 > button { order: 7; }
+  .hdr-compact .hdr-row2 > input { width: 5rem; min-width: 4rem; height: 1.5rem; padding: 0 6px; }
+  .hdr-compact :global(.nbm-t) { display: none; }
+  .hdr-compact .hdr-tools :global(.w-56) { width: 5rem !important; }
+  .hdr-compact .hdr-tools > :global(*), .hdr-compact .hdr-tools :global(.tbtn), .hdr-compact .hdr-tools :global(button) { font-size: 0.8rem !important; padding-left: 0.4rem; padding-right: 0.4rem; }
+  .hdr-compact .hdr-tools :global(.tbtn), .hdr-compact .hdr-row2 button { height: 1.5rem; padding: 0 0.5rem; font-size: 0.85rem; }
+  .hdr-compact .hm { display: block; position: relative; z-index: 30; flex: none; }
+  .hdr-compact .hm:hover, .hdr-compact .hm:focus-within { z-index: 60; }
+  .hdr-compact .hm-label { display: inline-flex; align-items: center; height: 1.5rem; padding: 0 10px; border: 1px solid #4a6a96; background: #1f3a5f; color: #fff; font-size: 0.85rem; cursor: default; white-space: nowrap; }
+  .hdr-compact .hm:hover .hm-label, .hdr-compact .hm:focus-within .hm-label { background: #2d4a6b; }
+  .hdr-compact .hm-pop { display: none; position: absolute; left: 0; top: 100%; min-width: max-content; padding: 8px 10px; background: #14263f; border: 2px solid #6f93c4; box-shadow: 0 8px 20px rgba(0, 0, 0, .55); flex-direction: column; gap: 6px; }
+  .hdr-compact .hm:hover .hm-pop, .hdr-compact .hm:focus-within .hm-pop { display: flex; }
+  .hdr-compact .hm-pop-col > :global(*) { margin: 0; }
+  .hdr-compact .hm-pop > div { width: auto !important; padding: 2px 0 !important; border: 0 !important; }
+  .hdr-compact .hdr-ver { display: block; font-size: 0.75rem; opacity: .8; padding-bottom: 4px; border-bottom: 1px solid #355883; }
 
   :global(.tbtn) { height: 1.75rem; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 0.75rem; line-height: 1; white-space: nowrap; }
   :global(.nt-flash) {
