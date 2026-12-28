@@ -504,6 +504,7 @@
     {#if $mapFirst}
       <div class="hdr-vacs"><VacsChip /></div>
       <div class="hdr-audio"><AudioChip /></div>
+      <button class="tbtn hdr-nat border border-blue-6 bg-blue-3" title="Open natTrak in its own window, as on the normal screen" on:click={natClick}>{natApp && !natOld && !natSigned ? "natTrak LOGIN" : "natTrak"}</button>
     {:else}
     <div class="hm"><span class="hm-label">Tools &#9662;</span><div class="hm-pop hm-pop-col">
       <VacsChip />
@@ -765,6 +766,7 @@
   .hdr-compact .hdr-row2 > .hm { order: 5; }                               /* Display */
   .hdr-compact .hdr-slot { display: flex; align-items: center; order: 6; min-width: 0; }
   .hdr-compact .hdr-slot-r { display: flex; align-items: center; order: 8; margin-left: auto; min-width: 0; gap: 8px; }
+  .hdr-compact .hdr-nat, .hdr-compact .hdr-tools > .hdr-nat { order: 9; }
   .hdr-compact .hdr-vacs { order: 9; }
   .hdr-compact .hdr-audio { order: 10; }
   .hdr-compact .hdr-cpdlc { order: 11; }
