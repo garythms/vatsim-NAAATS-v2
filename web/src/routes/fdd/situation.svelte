@@ -13,6 +13,8 @@
   let optionsOpen: boolean = false;
 
   const apiBase: string = dataHandler.apiBase;
+  const FONT: string = "ATC, 'DejaVu Sans Mono', Courier, monospace";   // the vNAAATS font the traditional strips use
+
 
   type Fl = { cs: string; lat: number; lon: number; hdg: number; gs: number; alt: number; type: string; dep: string; arr: string; t0: number; mach?: number };
   type Sym = { f: Fl; x: number; y: number; lat: number; lon: number; tone: string; mine: boolean; oceanic: boolean; alert: boolean; fl: number; track: string; mach: number };
@@ -164,7 +166,7 @@
     ctx.fillStyle = C.water; ctx.fillRect(0, 0, W, H);
     build();
     // graticule
-    ctx.lineWidth = 1; ctx.strokeStyle = C.grid; ctx.fillStyle = C.label; ctx.font = "10px sans-serif";
+    ctx.lineWidth = 1; ctx.strokeStyle = C.grid; ctx.fillStyle = C.label; ctx.font = "11px " + FONT;
     for (let lo = -70; lo <= 0; lo += 10) { const x = px(cLat, lo)[0]; if (x < 0 || x > W) continue; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); ctx.fillText(Math.abs(lo) + "W", x + 3, H - 4); }
     for (let la = 40; la <= 72; la += 2) { const y = px(la, cLon)[1]; if (y < 0 || y > H) continue; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.fillText(la + "N", 4, y - 3); }
     if (map) {
@@ -185,13 +187,13 @@
         for (let i = 0; i < r.length; i++) { const p = px(r[i].latitude, r[i].longitude); if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); }
         ctx.stroke(); ctx.globalAlpha = 1;
         const p0 = px(r[0].latitude, r[0].longitude);
-        ctx.fillStyle = col; ctx.fillRect(p0[0] - 16, p0[1] - 8, 14, 14); ctx.fillStyle = "#000"; ctx.font = "bold 11px sans-serif"; ctx.fillText(id, p0[0] - 13, p0[1] + 3);
-        if (ppd > 22) for (const w of r) { const p = px(w.latitude, w.longitude); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p[0], p[1] - 4); ctx.lineTo(p[0] + 3.5, p[1] + 3); ctx.lineTo(p[0] - 3.5, p[1] + 3); ctx.closePath(); ctx.stroke(); if (ppd > 34) { ctx.fillStyle = col; ctx.font = "9px sans-serif"; ctx.fillText(w.name, p[0] + 6, p[1] + 12); } }
+        ctx.fillStyle = col; ctx.fillRect(p0[0] - 16, p0[1] - 8, 14, 14); ctx.fillStyle = "#000"; ctx.font = "12px " + FONT; ctx.fillText(id, p0[0] - 13, p0[1] + 3);
+        if (ppd > 22) for (const w of r) { const p = px(w.latitude, w.longitude); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p[0], p[1] - 4); ctx.lineTo(p[0] + 3.5, p[1] + 3); ctx.lineTo(p[0] - 3.5, p[1] + 3); ctx.closePath(); ctx.stroke(); if (ppd > 34) { ctx.fillStyle = col; ctx.font = "11px " + FONT; ctx.fillText(w.name, p[0] + 6, p[1] + 12); } }
       });
     }
     // fixes (only when zoomed in: they are for orientation, not for reading)
     if (showFixes && map && ppd > 55) {
-      ctx.fillStyle = C.label; ctx.strokeStyle = C.label; ctx.font = "9px sans-serif"; ctx.lineWidth = 1;
+      ctx.fillStyle = C.label; ctx.strokeStyle = C.label; ctx.font = "11px " + FONT; ctx.lineWidth = 1;
       for (const n in map.fixes) { const f = map.fixes[n]; const p = px(f[0], f[1]); if (p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) continue; ctx.strokeRect(p[0] - 2, p[1] - 2, 4, 4); if (ppd > 90) ctx.fillText(n, p[0] + 5, p[1] + 3); }
     }
     // trails
@@ -209,7 +211,7 @@
     const sel = syms.find((s) => s.f.cs === selCs);
     if (sel) {
       const h = (sel.f.hdg * Math.PI) / 180;
-      ctx.fillStyle = C.sel; ctx.strokeStyle = C.sel; ctx.font = "10px sans-serif";
+      ctx.fillStyle = C.sel; ctx.strokeStyle = C.sel; ctx.font = "11px " + FONT;
       ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(sel.x, sel.y);
       const end = px(sel.lat + (sel.f.gs * 0.75 * Math.cos(h)) / 60, sel.lon + (sel.f.gs * 0.75 * Math.sin(h)) / (60 * Math.cos((sel.lat * Math.PI) / 180)));
       ctx.lineTo(end[0], end[1]); ctx.stroke(); ctx.setLineDash([]);
@@ -235,7 +237,7 @@
       if (s.f.cs === selCs) { ctx.strokeStyle = C.sel; ctx.lineWidth = 2; ctx.strokeRect(s.x - 12, s.y - 12, 24, 24); }
     }
     // tags: every flight has callsign and level (where there is room; the selected one, yours, those needing action and the one under the mouse always get one)
-    ctx.font = "11px 'DejaVu Sans Mono', Courier, monospace";
+    ctx.font = "13px " + FONT;
     const wantTag = (s: Sym): number => (s.f.cs === selCs ? 4 : s.f.cs === hover ? 3 : s.alert || s.mine ? 2 : s.oceanic || scope === "all" ? 1 : 0);
     const cand = syms.filter((s) => wantTag(s) > 0 && s.x > 0 && s.x < W && s.y > 0 && s.y < H).sort((a, b) => wantTag(b) - wantTag(a));
     const offs = [[8, -8], [8, 18], [-8, -8], [-8, 18], [8, -22], [8, 32]];
@@ -269,7 +271,7 @@
     }
     // scale bar
     const nm100 = (100 / 60) * ppd;
-    ctx.strokeStyle = C.text; ctx.fillStyle = C.text; ctx.lineWidth = 2; ctx.font = "11px sans-serif";
+    ctx.strokeStyle = C.text; ctx.fillStyle = C.text; ctx.lineWidth = 2; ctx.font = "12px " + FONT;
     ctx.beginPath(); ctx.moveTo(14, H - 18); ctx.lineTo(14 + nm100, H - 18); ctx.stroke(); ctx.fillText("100 nm", 14, H - 24);
   }
 
@@ -317,6 +319,7 @@
   onMount(() => {
     loadMap();
     loadLive();
+    try { (document as any).fonts.load("13px ATC").then(() => draw()); } catch (e) { /* no font loading API: the fallback font is used */ }
     liveTimer = setInterval(loadLive, 15000);
     timer = setInterval(draw, 1000);
     ro = new ResizeObserver(() => { if (!wrap) return; W = Math.max(300, wrap.clientWidth); H = Math.max(240, wrap.clientHeight); if (!fitted) { fitted = true; fit(); } else draw(); });
