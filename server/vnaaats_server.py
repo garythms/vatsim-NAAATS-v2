@@ -77,7 +77,7 @@ def preview_ok(session):
     VNAAATS_PREVIEW_CIDS (comma-separated, in /etc/vnaaats.env). Everybody else gets nothing of it."""
     if not session:
         return False
-    if session.get("via") == "admin":
+    if session.get("via") == "admin" or session.get("dev"):
         return True
     cid = str(session.get("cid", "")).strip()
     return bool(cid) and cid in set(re.findall(r"\d{1,9}", os.environ.get("VNAAATS_PREVIEW_CIDS", "")))
@@ -105,7 +105,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.19.12"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.19.13"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -1753,6 +1753,15 @@ class Auth:
                     del self.sessions[token]
         return gone
 
+    def set_dev(self, token, on):
+        """Development mode for this sign-in (unlocked with the admin password): it opens the preview screens for this session only."""
+        with self.lock:
+            s = self.sessions.get(token or "")
+            if not s or s["expires"] <= time.time():
+                return False
+            s["dev"] = bool(on)
+            return True
+
     def get(self, token):
         with self.lock:
             s = self.sessions.get(token or "")
@@ -2338,7 +2347,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     "keyExpires": int(session.get("keyExpires", 0)) if session else 0,
                     "connectPending": bool(not session and auth.get_pending(self._pending_token())),
                     "position": session["position"] if session else "", "positions": [x for x in auth.positions if x != "OBSERVER"],
-                    "preview": preview_ok(session)}
+                    "preview": preview_ok(session), "dev": bool(session and session.get("dev"))}
 
         # ---- instructor sessions (coach.py): an instructor watches a student's FDD and points at things on it ----
         def _coach_instructor(self):
@@ -2456,6 +2465,14 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                 _s0 = self._session()
                 if _s0 and _s0.get("via") == "admin" and p != "/auth/logout":
                     return self._send(403, {"error": "the admin view is read-only"})
+                if p in ("/dev/unlock", "/dev/lock"):          # development mode: switched on for this sign-in with the admin password (same one as the log viewer)
+                    if not _s0 or not _s0.get("cid"):
+                        return self._send(401, {"error": "sign in and choose a position first"})
+                    if p == "/dev/unlock" and not logs.token_ok(str(body.get("password", "")), self._client_ip()):
+                        return self._send(403, {"error": "wrong password"})
+                    auth.set_dev(self._token(), p == "/dev/unlock")
+                    log.info("Development mode %s for %s from %s", "ON" if p == "/dev/unlock" else "OFF", _s0.get("cid"), self._client_ip())
+                    return self._send(200, self._status(auth.get(self._token())))
                 if p == "/PluginLog":                          # the plugin sends a copy of its log (batched)
                     bad = key_problem(q_post.get("code", ""))
                     if bad:

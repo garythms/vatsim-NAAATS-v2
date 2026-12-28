@@ -1213,6 +1213,16 @@ class AdminFddTests(unittest.TestCase):
         finally:
             os.environ.pop("VNAAATS_PREVIEW_CIDS", None)
 
+    def test_dev_mode_needs_the_admin_password(self):
+        a = s.Auth({"VNAAATS_FDD_PASSWORD": "pw", "VNAAATS_POSITIONS": "CZQO_CTR"})
+        tok = a.create_session("1234567", "Gary T", "vatsim")
+        self.assertFalse(s.preview_ok(a.get(tok)))
+        self.assertTrue(a.set_dev(tok, True))
+        self.assertTrue(s.preview_ok(a.get(tok)))
+        a.set_dev(tok, False)
+        self.assertFalse(s.preview_ok(a.get(tok)))
+        self.assertFalse(a.set_dev("nonsense", True))
+
     def test_page_and_position(self):
         self.assertIn(b"Admin token", urllib.request.urlopen(self.base + "/admin/fdd").read())
         self.assertEqual(self._post("/auth/position", {"position": "ADMIN"})[0], 400)
