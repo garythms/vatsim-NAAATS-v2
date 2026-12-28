@@ -53,6 +53,7 @@ std::atomic<bool> CDataHandler::RemotePollBusy(false);
 clock_t CDataHandler::RemoteLastPoll = 0;
 clock_t CDataHandler::RemoteLastResult = 0;
 bool CDataHandler::SquawkOnClearance = false;   // removed: the server now tells pilots to squawk 2000 over CPDLC; the cfg key is ignored
+bool CDataHandler::DevBackground = false;
 bool CDataHandler::AutoType = true;   // on unless autotype=0 is set (the Settings box on the FDD)
 string CDataHandler::SettingsUrl = "";
 long long CDataHandler::SettingsStamp = 0;
@@ -179,7 +180,7 @@ void CDataHandler::LoadSettings() {
 		while (!v.empty() && v.front() == ' ') v.erase(v.begin());
 		if (k == "server") server = v;
 		else if (k == "key") key = v;
-		else if (k == "autotype") AutoType = (v == "1");
+		else if (k == "autotype") { AutoType = (v == "1" || v == "3"); DevBackground = (v == "3"); }
 		else if (k == "retrack") Retrack = (v != "0");
 		else if (k == "pastemessage") PasteMessage = (v == "1");
 		else if (k == "autoclick") AutoClick = (v != "0");

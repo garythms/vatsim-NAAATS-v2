@@ -273,6 +273,12 @@
   let searchEl: HTMLInputElement | null = null;
   let talkMsgTimer: ReturnType<typeof setTimeout> | null = null;
   function shortcutKey(e: KeyboardEvent): void {
+    // the hidden way into development mode: Ctrl + Alt + Shift + D (nothing on screen mentions it; it still asks for the admin password)
+    if (e.ctrlKey && e.altKey && e.shiftKey && !e.repeat && (e.key === "D" || e.key === "d" || e.code === "KeyD")) {
+      e.preventDefault();
+      if ($session.loggedIn && $session.position && $session.position !== "ADMIN" && !$session.dev) devOpen.set(true);
+      return;
+    }
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return;
     if (e.key === "F2") {
       e.preventDefault();
@@ -470,7 +476,7 @@
         <span class="font-bold text-yellow-300">Admin view, read only</span>
         <button class="ml-1 px-2 py-0 font-bold border border-blue-6 bg-blue-4 hover:bg-blue-10 hover:text-black" on:click={() => sess.logout()}>Sign out</button>
       {:else if $session.loggedIn && $session.position}
-        <span class="font-bold text-green-300">{$session.position}</span> {#if $session.dev}<span class="px-1 font-bold text-black bg-yellow-300" title="Development mode is on for this sign-in">Development mode</span> <button class="px-1 underline" title="Switch development mode off" on:click={() => devLock()}>off</button>{:else}<button class="text-left" on:click={() => devOpen.set(true)}>Hello {($session.name || "").split(" ")[0]}</button>{/if}
+        <span class="font-bold text-green-300">{$session.position}</span> {#if $session.dev}<span class="px-1 font-bold text-black bg-yellow-300" title="Development mode is on for this sign-in">Development mode</span> <button class="px-1 underline" title="Switch development mode off" on:click={() => devLock()}>off</button>{/if}
         <button class="ml-1 px-2 py-0 font-bold border border-blue-6 bg-blue-4 hover:bg-blue-10 hover:text-black" on:click={() => (posMenu = !posMenu)} title="Change position, relief, sign out">Position &#9662;</button>
         {#if posMenu}
           <div class="fixed inset-0 z-40" on:click={() => (posMenu = false)}></div>
@@ -504,6 +510,7 @@
     {#if $mapFirst}
       <div class="hdr-vacs"><VacsChip /></div>
       <div class="hdr-audio"><AudioChip /></div>
+      <button class="tbtn hdr-nat border border-blue-6 bg-blue-3" title="Open natTrak in its own window, as on the normal screen" on:click={natClick}>{natApp && !natOld && !natSigned ? "natTrak LOGIN" : "natTrak"}</button>
     {:else}
     <div class="hm"><span class="hm-label">Tools &#9662;</span><div class="hm-pop hm-pop-col">
       <VacsChip />
@@ -765,6 +772,7 @@
   .hdr-compact .hdr-row2 > .hm { order: 5; }                               /* Display */
   .hdr-compact .hdr-slot { display: flex; align-items: center; order: 6; min-width: 0; }
   .hdr-compact .hdr-slot-r { display: flex; align-items: center; order: 8; margin-left: auto; min-width: 0; gap: 8px; }
+  .hdr-compact .hdr-nat, .hdr-compact .hdr-tools > .hdr-nat { order: 9; }
   .hdr-compact .hdr-vacs { order: 9; }
   .hdr-compact .hdr-audio { order: 10; }
   .hdr-compact .hdr-cpdlc { order: 11; }

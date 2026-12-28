@@ -92,6 +92,7 @@ class CDataHandler
 	static bool PasteMessage; // pastemessage=1: long .msg lines are pasted with Ctrl+V instead of typed. Default on
 	static bool AutoClick; // autoclick=1 (default): after typing .contactme, click the aircraft for you
 	static bool Highlight; // highlight=1 (default): circle the aircraft in white when it is clicked on the FDD
+	static bool DevBackground; // autotype=3 (developer test): every typed action (SELCAL, Contact Me, RCL) is posted to EuroScope's window in the background, EuroScope stays where it is
 	static bool AutoType; // autotype=1: type .selcal / .contactme / .msg into EuroScope when the FDD asks
 	static bool SquawkOnClearance; // assign 2000 when I start tracking an aircraft
 	static string ControllerCallsign; // my EuroScope callsign, sent with changes
