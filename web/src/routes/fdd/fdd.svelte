@@ -30,7 +30,7 @@
   import ConflictAlarm from "./conflict_alarm.svelte";
   import ModernView from "./modern_view.svelte";
   import { openTalker } from "../../typescript/fdd/talker";
-  import { layout, chooseLayout, layoutOffered, NEW_LAYOUT_NAME } from "../../typescript/fdd/layout";
+  import { layout, chooseLayout, layoutOffered, NEW_LAYOUT_NAME, mapFirst } from "../../typescript/fdd/layout";
 
   const { session } = sess;
   const { cpdlcStatus, cpdlcOpen, cpdlcAttention } = cp;
@@ -388,7 +388,8 @@
 <!-- The main flight data panel with flight strips -->
 <svelte:window on:keydown={shortcutKey} />
 <div class="flex flex-col w-full border-b-2 border-r-2 border-blue-10">
-  <div class="flex flex-row flex-wrap gap-y-2 justify-around items-center w-full min-h-[3.5rem] border-blue-10 border-b-2 text-white py-3 font-regular font-light">
+<div class="hdr flex flex-col w-full" class:hdr-compact={$mapFirst}>
+  <div class="hdr-main flex flex-row flex-wrap gap-y-2 justify-around items-center w-full min-h-[3.5rem] border-blue-10 border-b-2 text-white py-3 font-regular font-light">
     <!-- The scale classes make this group its own layer, and the rows below come later on the page, so they would draw over the open Filters panel. While it is open the group is lifted above them. -->
     <div class="flex flex-row items-center justify-start 2xl:scale-100 xl:scale-85 {filtersOpen ? 'relative z-40' : ''}">
       <div class="px-0.5 hover:cursor-default">
@@ -577,6 +578,7 @@
         <button class="ml-1 px-2 py-0.5 border border-blue-6 text-white" on:click={() => { addWarn = ""; addCs = ""; search = ""; }}>Cancel</button>
       </div>
     {/if}
+</div>
   <!-- natTrak requests: PENDING (needs action) and CLEARED. The new layout lists pending requests under Controller actions instead. -->
   {#if $layout !== "NEW"}
   <div class="flex flex-row w-full border-b-2 border-blue-10 text-white font-regular" style="height: 9.5rem; font-size: 0.8rem;">
@@ -721,6 +723,14 @@
 </div>
 
 <style>
+  /* Map-first screen: the four header rows share lines and the big clock boxes shrink, so the map gets the height. */
+  .hdr-compact { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 6px; }
+  .hdr-compact > div { width: auto !important; flex: 0 1 auto; min-height: 0 !important; padding-top: 1px !important; padding-bottom: 1px !important; border-bottom-width: 0 !important; }
+  .hdr-compact > div:last-child { flex: 1 1 auto; }
+  .hdr-compact .hdr-main { gap: 0; justify-content: flex-start !important; }
+  .hdr-compact .hdr-main :global(.h-10), .hdr-compact .hdr-main :global(button) { height: 1.5rem !important; font-size: 0.9rem !important; line-height: 1 !important; }
+  .hdr-compact .hdr-main > div { transform: none !important; width: auto !important; }
+
   :global(.tbtn) { height: 1.75rem; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 0.75rem; line-height: 1; white-space: nowrap; }
   :global(.nt-flash) {
     animation: ntflash 1.4s ease-in-out infinite;

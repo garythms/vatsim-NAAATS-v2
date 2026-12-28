@@ -13,6 +13,7 @@
 
   const { session } = sess;
   export let callsign: string;
+  export let compact: boolean = false;      // the map-first screen: fewer tabs, no extra buttons, fills the card it sits in
   const dispatch = createEventDispatcher();
   const { cpdlcStatus } = cp;
   const circleNote = m.circleNote;
@@ -218,14 +219,14 @@
   $: ntClass = ntStatus === "CLEARED" ? "bg-green-400 text-black" : ntStatus === "PENDING" ? "bg-yellow-300 text-black" : ntStatus ? "bg-blue-2 text-white" : "bg-red-600 text-white";
   $: dlLabel = onCpdlc ? "CPDLC" : hopOnline ? "TELEX" : hopUnknown ? "DATALINK UNKNOWN" : hopChecked ? "NO DATALINK" : "DATALINK...";
   $: dlClass = onCpdlc ? "bg-green-400 text-black" : hopOnline ? "bg-yellow-300 text-black" : hopChecked && !hopUnknown ? "bg-red-600 text-white" : "bg-blue-2 text-white";
-  $: tabs = [["track", trackedByMe ? "Update" : "Track"], ["transfer", "Transfer"], ["untrack", "Release Tag"], ["selcal", "SELCAL"], ["cpdlc", "CPDLC"], ...(hopOnline && !onCpdlc ? [["telex", "TELEX"]] : []), ["scratch", "Note"], ["contact", "Contact Me"], ["nt", "RCL REQ"], ["remove", "Hide"]] as [string, string][];
+  $: tabs = ([["track", trackedByMe ? "Update" : "Track"], ["transfer", "Transfer"], ["untrack", "Release Tag"], ["selcal", "SELCAL"], ["cpdlc", "CPDLC"], ...(hopOnline && !onCpdlc ? [["telex", "TELEX"]] : []), ["scratch", "Note"], ["contact", "Contact Me"], ["nt", "RCL REQ"], ["remove", "Hide"]] as [string, string][]).filter((x) => !compact || (x[0] !== "scratch" && x[0] !== "remove"));
   $: trackedByMe = !!ac && !!ac.TrackedBy && !!$session.position && String(ac.TrackedBy).toUpperCase() === $session.position.toUpperCase();
   $: trackId = ac && ac.Track ? String(ac.Track) : "";
   $: blockLevel = trackId ? (dataHandler.currentNatTracks.get(trackId)?.BlockLevel ?? "") : "";
   const BTN = "border-2 border-l-blue-6 border-t-blue-6 border-r-blue-0 border-b-blue-0 bg-blue-3 active:bg-blue-1 hover:cursor-pointer select-none";
 </script>
 
-<div class="w-full mb-3 bg-blue-3 border-2 border-l-blue-10 border-t-blue-10 border-r-blue-0 border-b-blue-0 text-white font-regular" style="max-width: 52rem;">
+<div class="w-full {compact ? '' : 'mb-3'} bg-blue-3 border-2 border-l-blue-10 border-t-blue-10 border-r-blue-0 border-b-blue-0 text-white font-regular" style="max-width: {compact ? 'none' : '52rem'};">
       <div class="flex flex-row justify-between items-center px-3 py-2 bg-blue-4 font-bold select-none">
         <span class="flex flex-row flex-wrap items-center gap-x-3 gap-y-1">
           <span>Aircraft menu - {callsign}<span class="ml-3 font-regular text-yellow-300">{trackId ? "Track " + trackId : "No track"}{blockLevel ? " - Block " + blockLevel : ""}</span></span>
@@ -242,17 +243,17 @@
           {#each tabs as t}
             <span class="px-2 py-0.5 {BTN} {tab === t[0] ? 'bg-blue-1 border-l-blue-0 border-t-blue-0 border-r-blue-6 border-b-blue-6' : ''}" on:click={() => pickTab(t[0])}>{t[1]}</span>
           {/each}
-          {#if voice}
+          {#if voice && !compact}
             <span class="px-2 py-0.5 {BTN}" on:click={openPos}>Position reports</span>
           {/if}
-          {#if !isConc}
+          {#if !isConc && !compact}
             <span class="px-2 py-0.5 {BTN} {voice ? 'text-green-300' : ''}" title="For a flight that reports its position by voice (for example one that is not ADS equipped): type its times in and get an overdue alert" on:click={toggleVoice}>Voice reports: {voice ? "ON" : "off"}</span>
           {/if}
           {#if voiceMsg}<span class="text-xs text-yellow-300">{voiceMsg}</span>{/if}
-          <span class="px-2 py-0.5 {BTN}" title="Circles this aircraft in white in your EuroScope for 3 seconds" on:click={() => m.circleInEs(callsign, true)}>Highlight in EuroScope</span>
+          {#if !compact}<span class="px-2 py-0.5 {BTN}" title="Circles this aircraft in white in your EuroScope for 3 seconds" on:click={() => m.circleInEs(callsign, true)}>Highlight in EuroScope</span>{/if}
           {#if $circleNote}<span class="text-xs text-yellow-300">{$circleNote}</span>{/if}
           <span class="ml-auto" />
-          <span class="px-2 py-0.5 border-2 border-red-500 bg-red-700 font-bold hover:cursor-pointer {tab === 'sup' ? 'bg-red-900' : ''}" on:click={() => pickTab("sup")}>Supervisor</span>
+          {#if !compact}<span class="px-2 py-0.5 border-2 border-red-500 bg-red-700 font-bold hover:cursor-pointer {tab === 'sup' ? 'bg-red-900' : ''}" on:click={() => pickTab("sup")}>Supervisor</span>{/if}
         </div>
 
         {#if tab === "track"}

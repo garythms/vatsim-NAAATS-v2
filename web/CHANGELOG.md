@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.19.14 - 2026-12-28
+- Behind the scenes: more groundwork for the same future display feature. Nothing changes for controllers yet.
+
 ## 2.19.13 - 2026-12-28
 - Behind the scenes: groundwork for a future display feature, and the admin view no longer shows the app's update-required screens. Nothing changes for controllers yet.
 
