@@ -40,7 +40,7 @@
 
   // Map-first screen (admin view, Map tab): strips for tracked flights on the left, the map in the middle, a flight card on top of the map
   // when you click a flight, and a bar with the natTrak requests still outstanding. No Controller actions, Flight Plan or natTrak boxes.
-  $: mf = isAdmin && view === "map";
+  $: mf = isAdmin;                                    // the admin view is the map screen only (no tracks-and-time view)
   $: mapFirst.set(mf);
   onDestroy(() => mapFirst.set(false));
   let cardCs: string = "";
@@ -165,10 +165,6 @@
     <section class="mf-map" aria-label="Situation display">
       <button class="mf-tab" on:click={toggleStrips} title={stripsOpen ? "Slide the tracked flights away: the map takes the whole width" : "Show the tracked flights"} aria-expanded={stripsOpen}>{stripsOpen ? "\u2039" : "\u203A Tracked " + mfList.length}</button>
       <Situation {items} {selCs} {tickN} onPick={pick} compact={true}>
-        <div slot="lead" class="mv-views" role="tablist" aria-label="View">
-          <button class="mv-vb {view === 'lanes' ? 'on' : ''}" role="tab" aria-selected={view === "lanes"} on:click={() => setView("lanes")}>Tracks and time</button>
-          <button class="mv-vb {view === 'map' ? 'on' : ''}" role="tab" aria-selected={view === "map"} on:click={() => setView("map")}>Map</button>
-        </div>
         <div slot="trail" class="mf-trail">
           <MapNeighbours />
           <button class="mf-nt {outstanding.length > 0 ? 'has' : ''}" title="natTrak clearance requests waiting for you. Click to open the next one." on:click={nextOutstanding}>
