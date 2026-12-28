@@ -129,11 +129,16 @@
   let fitted = false;
   const COS: number = Math.cos((54 * Math.PI) / 180);
   function px(lat: number, lon: number): number[] { return [W / 2 + (lon - cLon) * COS * ppd, H / 2 - (lat - cLat) * ppd]; }
+  let touched = false;                          // the controller has panned or zoomed: stop re-fitting when the window changes size
+  const EAST = -3.2;                            // the map data ends at the west of Ireland/UK: that edge sits on the right edge of the window, nothing is wasted to the east
   function fit(): void {
+    touched = false;
     cLat = 53.5; cLon = -33;
     const base = Math.min(H / 21, W / (52 * COS));
     const wide = Math.min(W / (62 * COS), H / 17);      // a wide window zooms in a little so the Atlantic fills the width (never less than 17 degrees of latitude)
     ppd = Math.max(base, wide);
+    ppd = Math.max(ppd, Math.min(W / (66 * COS), H / 15));   // and no more than about 66 degrees of longitude (the map data stops at 72W)
+    cLon = EAST - W / (2 * COS * ppd);
     draw();
   }
 
@@ -240,7 +245,7 @@
     // fixes (for orientation, not for reading: names show once zoomed in a little)
     if (showFixes && map && ppd > (look === "gander" ? 24 : 55)) {
       ctx.fillStyle = C.label; ctx.strokeStyle = C.label; ctx.font = (fs - 1) + "px " + FONT; ctx.lineWidth = 1;
-      const names = look === "gander" ? ppd > 40 : ppd > 90;
+      const names = look === "gander" ? ppd > 60 : ppd > 90;
       for (const n in map.fixes) {
         if (look === "gander" && /\d/.test(n)) continue;      // lat/long points are not drawn on this look
         const f = map.fixes[n]; const p = px(f[0], f[1]); if (p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) continue;
@@ -363,7 +368,7 @@
 
   // ---- mouse: pan, zoom, pick ----
   let dragging = false, moved = false, lastX = 0, lastY = 0;
-  function down(e: MouseEvent): void { dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY; }
+  function down(e: MouseEvent): void { touched = true; dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY; }
   function move(e: MouseEvent): void {
     const r = canvas.getBoundingClientRect();
     if (dragging) {
@@ -390,6 +395,7 @@
   }
   function wheel(e: WheelEvent): void {
     e.preventDefault();
+    touched = true;
     const r = canvas.getBoundingClientRect();
     const mx = e.clientX - r.left, my = e.clientY - r.top;
     const lonAt = cLon + (mx - W / 2) / (COS * ppd), latAt = cLat - (my - H / 2) / ppd;
@@ -405,7 +411,7 @@
     try { (document as any).fonts.load("13px ATC").then(() => draw()); } catch (e) { /* no font loading API: the fallback font is used */ }
     liveTimer = setInterval(loadLive, 15000);
     timer = setInterval(draw, 500);
-    ro = new ResizeObserver(() => { if (!wrap) return; W = Math.max(300, wrap.clientWidth); H = Math.max(240, wrap.clientHeight); if (!fitted) { fitted = true; fit(); } else draw(); });
+    ro = new ResizeObserver(() => { if (!wrap) return; W = Math.max(300, wrap.clientWidth); H = Math.max(240, wrap.clientHeight); if (!fitted || !touched) { fitted = true; fit(); } else draw(); });
     ro.observe(wrap);
   });
   onDestroy(() => { clearInterval(timer); clearInterval(liveTimer); if (ro) ro.disconnect(); });
