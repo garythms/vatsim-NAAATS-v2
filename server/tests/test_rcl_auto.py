@@ -652,8 +652,9 @@ class PostponeAndRadioTests(Base):
 
 
 class FakeContact:
-    def __init__(self): self.calls = ["AAL9", "DLH4"]
+    def __init__(self): self.calls, self.entered = ["AAL9", "DLH4"], []
     def aircraft(self, position): return list(self.calls)
+    def entering(self, position): return list(self.entered)
 
 
 class StartupAndContactTests(Base):
@@ -707,7 +708,7 @@ class StartupAndContactTests(Base):
         self.assertFalse(self.rcl.status()["startup"]["ask"])
         self.assertEqual(self.rcl.startup, "go")
 
-    def test_contact_me_repeats_each_round_for_new_aircraft_only(self):
+    def test_contact_me_is_only_for_the_first_round_not_every_10_minutes(self):
         self.rcl.startup = "go"
         self.settle(); self.rcl.tick()                                    # first round: both are called
         first = [c for c in self.q.pending_for("CZQO_CTR") if c["type"] == "contactme"]
@@ -716,8 +717,39 @@ class StartupAndContactTests(Base):
         self.rcl.contact.calls = ["AAL9", "DLH4", "SAS7"]                # one more arrives
         self.t[0] += r.SCAN_SECONDS + 1
         self.poll(); self.rcl.tick()
-        second = [c for c in self.q.pending_for("CZQO_CTR") if c["type"] == "contactme"]
-        self.assertEqual([c["callsign"] for c in second], ["SAS7"])
+        self.assertEqual([c for c in self.q.pending_for("CZQO_CTR") if c["type"] == "contactme"], [])     # the later rounds no longer call anyone
+
+    def test_entry_option_is_off_by_default(self):
+        self.assertFalse(self.rcl.contact_at_entry)
+        self.assertFalse(self.rcl.status()["contactAtEntry"])
+        self.rcl.startup = "go"
+        self.settle(); self.rcl.tick()
+        for c in self.q.pending_for("CZQO_CTR"): self.q.done(c["id"], True, "ok")
+        self.rcl.contact.entered = ["SAS7"]
+        self.t[0] += 15
+        self.poll(); self.rcl.tick()
+        self.assertEqual([c for c in self.q.pending_for("CZQO_CTR") if c["type"] == "contactme"], [])
+
+    def test_entry_option_calls_each_new_aircraft_once_as_it_enters(self):
+        self.rcl.startup = "go"
+        self.settle(); self.rcl.tick()
+        for c in self.q.pending_for("CZQO_CTR"): self.q.done(c["id"], True, "ok")
+        self.rcl.set_contact_at_entry(True)
+        self.assertTrue(self.rcl.status()["contactAtEntry"])
+        self.rcl.contact.entered = ["SAS7", "AAL9"]                       # AAL9 was already called in the first round
+        self.t[0] += 15
+        self.poll(); self.rcl.tick()
+        got = [c for c in self.q.pending_for("CZQO_CTR") if c["type"] == "contactme"]
+        self.assertEqual([c["callsign"] for c in got], ["SAS7"])
+        for c in got: self.q.done(c["id"], True, "ok")
+        self.t[0] += 15
+        self.poll(); self.rcl.tick()
+        self.assertEqual([c for c in self.q.pending_for("CZQO_CTR") if c["type"] == "contactme"], [])     # never twice
+
+    def test_entry_option_is_remembered(self):
+        self.rcl.set_contact_at_entry(True)
+        again = r.RclAuto(self.store, self.q, self.net, None, lambda route, pos: None, ("CZQO", "EGGX"), now=lambda: 0.0, start=False)
+        self.assertTrue(again.contact_at_entry)
 
     def test_telex_hook_gets_the_new_aircraft(self):
         got = []

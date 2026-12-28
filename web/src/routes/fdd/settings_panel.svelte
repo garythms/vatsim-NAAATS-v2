@@ -19,6 +19,7 @@
   const { rclToneOn, handoffOn, overdueOn, overdueToneOn } = ap;
   let rclMsg: string = "";
   async function setRclFeature(on: boolean): Promise<void> { rclMsg = await sess.setRclAuto(on); }
+  async function setEntryContact(on: boolean): Promise<void> { rclMsg = await sess.setContactAtEntry(on); }
 
   type Opt = { key: string; label: string; help: string; choices?: { v: string; t: string }[] };
   const yesNo = [{ v: "1", t: "On" }, { v: "0", t: "Off" }];
@@ -173,12 +174,16 @@
         <div class="text-xs opacity-80 mb-2">Each one can be switched off, and each has its own tone you can switch off without losing the feature. These apply at once and are kept on this computer (Auto RCL itself is shared by everyone, so only a controller who can edit can change it). Volume is set with the Volume link.</div>
         <div class="mb-3">
           <div class="font-bold">Auto RCL</div>
-          <div class="text-xs opacity-80">Every 10 minutes, sends the RCL reminder to flights 30 to 60 minutes from oceanic entry that have not asked for clearance, typed from the oceanic controller's EuroScope. The tone is the two-note chime during the 10 second countdown before it starts typing.</div>
+          <div class="text-xs opacity-80">Every 10 minutes, sends the RCL reminder to flights 30 to 60 minutes from oceanic entry that have not asked for clearance, typed from the oceanic controller's EuroScope. Contact Me goes to the aircraft already in your airspace in the first round of a session only (after your Yes on the start-up box). The tone is the two-note chime during the 10 second countdown before it starts typing.</div>
           <div class="flex flex-row flex-wrap items-center gap-4 mt-1">
             <label>Feature <select class="text-black px-1" disabled={!sess.canEdit($session)} value={$rclAuto.on ? "1" : "0"} on:change={(e) => setRclFeature(e.currentTarget.value === "1")}><option value="1">On</option><option value="0">Off</option></select></label>
             <label>Tone <select class="text-black px-1" value={$rclToneOn ? "1" : "0"} on:change={(e) => ap.setRclTone(e.currentTarget.value === "1")}><option value="1">On</option><option value="0">Off</option></select></label>
             <button class="px-2 border border-blue-6 hover:bg-blue-4" on:click={() => playAutoRclChime(true)}>Test tone</button>
           </div>
+          <div class="flex flex-row flex-wrap items-center gap-4 mt-2">
+            <label title="Needs the Auto RCL feature to be on">Contact Me at the entry point <select class="text-black px-1" disabled={!sess.canEdit($session)} value={$rclAuto.contactAtEntry ? "1" : "0"} on:change={(e) => setEntryContact(e.currentTarget.value === "1")}><option value="0">Off</option><option value="1">On</option></select></label>
+          </div>
+          <div class="text-xs opacity-80">Off by default. When on, each aircraft that enters your airspace (and that nobody is tracking yet) is sent one Contact Me as it reaches the entry point, typed from the oceanic controller's EuroScope. It works while the Auto RCL feature is on, and Stop cancels any still waiting.</div>
           {#if rclMsg}<div class="text-yellow-300 text-xs mt-1">{rclMsg}</div>{/if}
         </div>
         <div class="mb-3">
