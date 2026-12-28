@@ -32,6 +32,9 @@
   $: isAdmin = position.toUpperCase() === "ADMIN";
   let view: string = "lanes";           // "lanes" (tracks on a time axis) or "map" (situation display)
   try { view = localStorage.getItem("vnaaats.mv.view") === "map" ? "map" : "lanes"; } catch (e) { /* storage blocked */ }
+  let stripsOpen: boolean = true;                      // the tracked-flights panel on the map screen: open or slid away so the map has the whole width
+  try { stripsOpen = localStorage.getItem("vnaaats.mv.strips") !== "0"; } catch (e) { /* storage blocked */ }
+  function toggleStrips(): void { stripsOpen = !stripsOpen; try { localStorage.setItem("vnaaats.mv.strips", stripsOpen ? "1" : "0"); } catch (e) { /* not saved */ } }
   function setView(v: string): void { view = v; try { localStorage.setItem("vnaaats.mv.view", v); } catch (e) { /* not saved */ } }
   let axisW: number = 600;
 
@@ -142,7 +145,7 @@
 
 {#if mf}
 <div class="mf">
-  <aside class="mf-left" aria-label="Tracked flights">
+  <aside class="mf-left" class:shut={!stripsOpen} aria-label="Tracked flights" aria-hidden={!stripsOpen}>
     <div class="mv-cap">Tracked <span class="mv-sub">{mfList.length} flights</span></div>
     {#if mfList.length === 0}
       <div class="mv-empty">Nothing is tracked right now.</div>
@@ -160,6 +163,7 @@
   </aside>
   <div class="mf-main">
     <section class="mf-map" aria-label="Situation display">
+      <button class="mf-tab" on:click={toggleStrips} title={stripsOpen ? "Slide the tracked flights away: the map takes the whole width" : "Show the tracked flights"} aria-expanded={stripsOpen}>{stripsOpen ? "\u2039" : "\u203A Tracked " + mfList.length}</button>
       <Situation {items} {selCs} {tickN} onPick={pick} compact={true}>
         <div slot="lead" class="mv-views" role="tablist" aria-label="View">
           <button class="mv-vb {view === 'lanes' ? 'on' : ''}" role="tab" aria-selected={view === "lanes"} on:click={() => setView("lanes")}>Tracks and time</button>
@@ -305,6 +309,10 @@
   .mv-pill em { font-style: normal; color: #93A4B3; }
   .mf { display: flex; flex-direction: row; flex: 1; min-height: 0; background: #0E1318; color: #E6EDF3; font-family: Inter, system-ui, sans-serif; font-size: 13px; overflow: hidden; }
   .mf-left { flex: 0 0 236px; padding: 6px; border-right: 1px solid #243039; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+  .mf-left { transition: flex-basis .15s ease, padding .15s ease; }
+  .mf-left.shut { flex-basis: 0; padding-left: 0; padding-right: 0; border-right: 0; overflow: hidden; }
+  .mf-tab { position: absolute; left: 0; top: 50%; transform: translateY(-50%); z-index: 9; border: 1px solid #33424D; border-left: 0; background: #151C23; color: #B7C4CF; border-radius: 0 6px 6px 0; padding: 14px 5px; cursor: pointer; font-size: 14px; line-height: 1; white-space: nowrap; }
+  .mf-tab:hover { background: #243039; color: #fff; }
   .mf-gh { display: flex; flex-direction: column; margin-top: 6px; padding: 0 2px; border-bottom: 1px solid #243039; }
   .mf-gh b { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #93A4B3; }
   .mf-gh small { font-size: 10px; color: #6f8294; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
