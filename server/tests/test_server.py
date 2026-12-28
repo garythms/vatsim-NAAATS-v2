@@ -100,6 +100,15 @@ class T(unittest.TestCase):
         self.get("/UpdateFlightData?code=%s&callsign=BAW123&level=370&state=ISSUED" % KEY)
         self.assertEqual(json.loads(self.get("/GetSingleFlightData?callsign=BAW123")[1])[0]["assignedLevel"], 370)
 
+    def test_route_points_for_the_map(self):
+        self.get("/PostFlightData?code=%s&callsign=RTE1&route=51/50%%205330/30%%20ZZNOPE&routeEtas=1850%%201920%%201950" % KEY)
+        code, body = self.get("/GetRoute?callsign=rte1")
+        self.assertEqual(code, 200)
+        pts = json.loads(body)["points"]
+        self.assertEqual([p["name"] for p in pts], ["51/50", "5330/30"])               # a fix that cannot be placed is left out
+        self.assertEqual((pts[1]["lat"], pts[1]["lon"], pts[1]["eta"]), (53.5, -30.0, "1920"))
+        self.assertEqual(self.get("/GetRoute?callsign=NOSUCH1")[0], 404)
+
     def test_requires_key(self):
         self.assertEqual(self.get("/PostFlightData?callsign=X")[0], 401)
         self.assertEqual(self.get("/PostFlightData?code=wrong&callsign=X")[0], 401)
@@ -1190,6 +1199,19 @@ class AdminFddTests(unittest.TestCase):
         self.assertEqual(get("vnaaats_session=nonsense"), 403)             # not a real session
         code, data, cookie = self._post("/admin/fdd/session", {}, {"X-Admin-Token": self.TOKEN})
         self.assertEqual(get(cookie.split(";")[0]), 200)                   # the admin view
+
+    def test_preview_list(self):
+        os.environ["VNAAATS_PREVIEW_CIDS"] = "1234567, 7654321"
+        try:
+            self.assertTrue(s.preview_ok({"via": "vatsim", "cid": "1234567"}))
+            self.assertTrue(s.preview_ok({"via": "admin", "cid": ""}))
+            self.assertFalse(s.preview_ok({"via": "vatsim", "cid": "999"}))
+            self.assertFalse(s.preview_ok({"via": "key", "cid": ""}))
+            self.assertFalse(s.preview_ok(None))
+            os.environ["VNAAATS_PREVIEW_CIDS"] = ""
+            self.assertFalse(s.preview_ok({"via": "vatsim", "cid": "1234567"}))
+        finally:
+            os.environ.pop("VNAAATS_PREVIEW_CIDS", None)
 
     def test_page_and_position(self):
         self.assertIn(b"Admin token", urllib.request.urlopen(self.base + "/admin/fdd").read())

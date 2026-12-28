@@ -6,6 +6,7 @@
   import * as site from "../typescript/site";
   import { onMount } from "svelte";
   import { inApp } from "../typescript/fdd/app";
+  import { mapFirst, serverVersion as serverVersionStore } from "../typescript/fdd/layout";
 
   // The Homepage link would take FDD for Windows away from the display, so it is only shown in a browser
   const showHome = !inApp();
@@ -44,6 +45,7 @@
     try {
       const r = await fetch(((import.meta as any).env?.VITE_API_BASE ?? "") + "/health");
       serverVersion = (await r.json()).version ?? "";
+      serverVersionStore.set(serverVersion);
     } catch (e) { /* ignore */ }
   });
 
@@ -60,7 +62,7 @@
 </script>
 
 <div class="flex flex-col h-screen {siteSection == 2 ? 'overflow-hidden' : ''}">
-  {#if siteSection != 2}
+  {#if siteSection != 2 || $mapFirst}
     <div class="overflow-hidden"></div>
   {:else}
     <div class="flex justify-between items-center whitespace-nowrap overflow-hidden w-full shrink-0 bg-blue-0 border-2 border-l-blue-10 border-t-blue-10 border-r-blue-10 border-b-blue-0">

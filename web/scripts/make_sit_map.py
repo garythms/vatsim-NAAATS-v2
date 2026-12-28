@@ -33,30 +33,49 @@ def reference_line(ln):
     if span > 3 and (max(la) - min(la) < 0.001 or max(lo) - min(lo) < 0.001): return True   # exactly along a parallel or meridian
     return False
 
+def fir_id(group):
+    """Which neighbour a boundary group belongs to (the ids the display's neighbour list uses)."""
+    g = group.lower()
+    first = group.split()[0].upper() if group.split() else ""
+    if "montreal" in g: return "CZUL"
+    if first == "KZNY": return "KZWY"
+    if first == "EGGS": return "EGGX"
+    if first == "CZQX" and ("oceanic" in g or "nyta" in g): return "CZQO"      # the oceanic part of the Gander area
+    return first
+
+def is_effective(group):
+    """Areas we actually work or are delegated (oceanic areas and the delegated blocks), as opposed to the nominal domestic FIRs."""
+    g = group.lower()
+    return any(w in g for w in ("oca", "oceanic", "nyta", "sota", "nota", "bota"))
+
 def main(path):
     sec = None
     geo_name = ""
-    geo, fir, fixes = [], [], {}
+    geo, fir, fixes = [], {}, {}
+    arc_name = ""
     for l in open(path, encoding="latin-1"):
         l = l.rstrip("\n")
         if l.startswith("["): sec = l.strip(); continue
         if l.startswith(";") or not l.strip(): continue
         if sec == "[GEO]" and not l.startswith((" ", "\t")): geo_name = l.split("  ")[0].strip()      # a new named group of lines
+        if sec == "[ARTCC HIGH]" and not l.startswith((" ", "\t")): arc_name = l.split("  ")[0].strip()
         if sec in ("[GEO]", "[ARTCC HIGH]"):
             if sec == "[GEO]" and "coastline" not in geo_name.lower(): continue                         # only coastlines: not grids, tracks or routes
             m = rx.findall(l)
             if len(m) >= 2:
                 a, b = ll(m[0]), ll(m[1])
-                if a != b and inside(a) and inside(b): (geo if sec == "[GEO]" else fir).append((a, b))
+                if a != b and inside(a) and inside(b):
+                    if sec == "[GEO]": geo.append((a, b))
+                    else: fir.setdefault((fir_id(arc_name), is_effective(arc_name)), []).append((a, b))
         elif sec == "[FIXES]":
             p = l.split()
             if len(p) == 3:
                 m = rx.findall(p[1] + " " + p[2])
                 if m and inside(ll(m[0])): fixes[p[0]] = ll(m[0])
-    out = {"coast": [[[p[0], p[1]] for p in ln] for ln in chain(geo) if not reference_line(ln)], "fir": [[[p[0], p[1]] for p in ln] for ln in chain(fir)],
+    out = {"coast": [[[p[0], p[1]] for p in ln] for ln in chain(geo) if not reference_line(ln)], "fir": [[[p[0], p[1]] for p in ln] for i in sorted(fir) for ln in chain(fir[i])], "firId": [i[0] for i in sorted(fir) for ln in chain(fir[i])], "firEff": [1 if i[1] else 0 for i in sorted(fir) for ln in chain(fir[i])],
            "fixes": {n: [v[0], v[1]] for n, v in fixes.items() if (re.fullmatch(r"[A-Z]{5}", n) or re.fullmatch(r"\d{4}N", n)) and v[0] * 2 == int(v[0] * 2) and v[1] * 2 == int(v[1] * 2)}}   # NAT-style points only (whole and half degrees)
     dst = os.path.join(os.path.dirname(__file__), "..", "static", "sit-map.json")
     with open(dst, "w") as f: json.dump(out, f, separators=(",", ":"))
-    print(len(out["coast"]), "coast lines,", len(out["fir"]), "boundary lines,", len(out["fixes"]), "fixes,", os.path.getsize(dst) // 1024, "KB")
+    print(len(out["coast"]), "coast lines,", len(out["fir"]), "boundary lines (" + ",".join(sorted(set(i[0] for i in fir))) + "),", len(out["fixes"]), "fixes,", os.path.getsize(dst) // 1024, "KB")
 
 if __name__ == "__main__": main(sys.argv[1])

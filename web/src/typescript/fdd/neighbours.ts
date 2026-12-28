@@ -33,13 +33,18 @@ export function belongs(nb: Nb, callsign: string): boolean {
   return !!cs && nb.prefixes.some((p) => cs.startsWith(p)) && !(nb.skip && nb.skip.test(cs)) && /_(CTR|FSS)$/.test(cs);
 }
 
-export type NbState = { nb: Nb; online: Controller[]; arrived: boolean };
-export const neighbours = writable<NbState[]>(NEIGHBOURS.map((nb) => ({ nb, online: [], arrived: false })));
+export type NbState = { nb: Nb; online: Controller[]; arrived: boolean; left: boolean };
+export const neighbours = writable<NbState[]>(NEIGHBOURS.map((nb) => ({ nb, online: [], arrived: false, left: false })));
+/** The last change (someone came online or went offline), for the alert line in the map's top bar. */
+export const neighbourNews = writable<{ id: string; label: string; kind: "on" | "off"; at: number } | null>(null);
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let known: Set<string> | null = null;                    // who was online at the last look (null until the first look: nobody "arrives" at start-up)
 const arrivedAt = new Map<string, number>();
-const ARRIVED_MS = 12000;
+const leftAt = new Map<string, number>();
+const ARRIVED_MS = 12000;   // how long a chip keeps flashing after a change
+/** Which map boundary groups (ids in sit-map.json) a neighbour covers. The combined NAT position covers both oceanic areas. */
+export function firsFor(id: string): string[] { return id === "NAT" ? ["CZQO", "EGGX"] : [id]; }
 
 async function look(): Promise<void> {
   const list = await loadControllers();
@@ -49,11 +54,12 @@ async function look(): Promise<void> {
   for (const nb of NEIGHBOURS) if (list.some((c) => belongs(nb, c.callsign))) { online.add(nb.id); ids.push(nb.id); }
   if (known) {
     let fresh = false;
-    for (const id of online) if (!known.has(id)) { arrivedAt.set(id, now); fresh = true; }
+    for (const id of online) if (!known.has(id)) { arrivedAt.set(id, now); leftAt.delete(id); fresh = true; neighbourNews.set({ id, label: NEIGHBOURS.find((n) => n.id === id)!.label, kind: "on", at: now }); }
+    for (const id of known) if (!online.has(id)) { leftAt.set(id, now); arrivedAt.delete(id); fresh = true; neighbourNews.set({ id, label: NEIGHBOURS.find((n) => n.id === id)!.label, kind: "off", at: now }); }
     if (fresh) chime();
   }
   known = online;
-  neighbours.set(NEIGHBOURS.map((nb) => ({ nb, online: list.filter((c) => belongs(nb, c.callsign)), arrived: now - (arrivedAt.get(nb.id) ?? 0) < ARRIVED_MS })));
+  neighbours.set(NEIGHBOURS.map((nb) => ({ nb, online: list.filter((c) => belongs(nb, c.callsign)), arrived: now - (arrivedAt.get(nb.id) ?? 0) < ARRIVED_MS, left: now - (leftAt.get(nb.id) ?? 0) < ARRIVED_MS })));
 }
 
 export function startNeighbours(): void { if (timer) return; void look(); timer = setInterval(() => void look(), 30000); }
