@@ -23,7 +23,8 @@
 
   type Fl = { cs: string; lat: number; lon: number; hdg: number; gs: number; alt: number; type: string; dep: string; arr: string; t0: number; mach?: number };
   type RoutePt = { name: string; lat: number; lon: number; eta: string };
-  type Sym = { f: Fl; x: number; y: number; lat: number; lon: number; tone: string; mine: boolean; oceanic: boolean; alert: boolean; fl: number; track: string; mach: number; voice: string; msg: boolean; tracked: boolean };
+  const PLANE: number[][] = [[0, -8], [-1, -7], [-1, -2], [-8, 3], [-8, 4], [-1, 2], [-1, 7], [-4, 9], [-4, 10], [0, 9], [4, 10], [4, 9], [1, 7], [1, 2], [8, 4], [8, 3], [1, -2], [1, -7]];
+  type Sym = { f: Fl; x: number; y: number; lat: number; lon: number; tone: string; mine: boolean; oceanic: boolean; alert: boolean; fl: number; track: string; mach: number; voice: string; msg: boolean; tracked: boolean; cpdlc: boolean; nt: boolean };
 
   // ---- the two looks ----
   const LOOKS: Record<string, any> = {
@@ -181,7 +182,7 @@
       const ds = source !== "live" ? demoState(f.cs) : null;
       const tone: string = ds ? ds.tone : it ? it.tone : "idle";
       const p = px(lat, lon);
-      out.push({ f, x: p[0], y: p[1], lat, lon, tone, mine: ds ? ds.mine : !!(it && it.mine), oceanic, alert: tone === "alert" || tone === "wait" || tone === "hand", fl, track: it ? String(it.lane || "") : "", mach: it && it.ac && it.ac.AssignedMach > 0 ? it.ac.AssignedMach : f.mach || 0, tracked: !!(it && it.tracked) || source !== "live", voice: it && it.ac ? String(it.ac.VoiceMode || "") : "", msg: (($cpdlcStatus.unread || {})[f.cs] || 0) > 0 || $cpdlcAttention.has(f.cs) });
+      out.push({ f, x: p[0], y: p[1], lat, lon, tone, mine: ds ? ds.mine : !!(it && it.mine), oceanic, alert: tone === "alert" || tone === "wait" || tone === "hand", fl, track: it ? String(it.lane || "") : "", mach: it && it.ac && it.ac.AssignedMach > 0 ? it.ac.AssignedMach : f.mach || 0, tracked: !!(it && it.tracked) || source !== "live", voice: it && it.ac ? String(it.ac.VoiceMode || "") : "", msg: (($cpdlcStatus.unread || {})[f.cs] || 0) > 0 || $cpdlcAttention.has(f.cs), cpdlc: !!(it && it.ac && it.ac.Cpdlc), nt: !!(it && it.ac && it.ac.NtSent) });
     }
     syms = out;
     shown = out.length;
@@ -305,6 +306,8 @@
     const pfl = probeFl > 0 ? probeFl : probeSame && sel ? sel.fl : 0;
     const atLevel = (s: Sym): boolean => pfl > 0 && s.fl === pfl && s.f.cs !== selCs;
     if (pfl > 0) { ctx.strokeStyle = "#4fe3ff"; ctx.lineWidth = 1.6; for (const s of syms) if (atLevel(s)) { ctx.beginPath(); ctx.arc(s.x, s.y, 12, 0, 6.3); ctx.stroke(); } ctx.fillStyle = "#4fe3ff"; ctx.font = "12px " + FONT; ctx.fillText("FL" + pfl + ": " + syms.filter(atLevel).length + " other flight(s) at this level", 14, H - 40); }
+    // the red star of the plugin: the natTrak reminder (RCL) has been sent to this pilot
+    const redStar = (cx: number, cy: number): void => { ctx.save(); ctx.strokeStyle = "#ff2a2a"; ctx.lineWidth = 2; ctx.beginPath(); for (let k = 0; k < 3; k++) { const an = (k * Math.PI) / 3; ctx.moveTo(cx - Math.cos(an) * 5, cy - Math.sin(an) * 5); ctx.lineTo(cx + Math.cos(an) * 5, cy + Math.sin(an) * 5); } ctx.stroke(); ctx.restore(); };
     // symbols
     const flashOn = Math.floor(Date.now() / 500) % 2 === 0;
     const boxes: number[][] = [];
@@ -316,9 +319,11 @@
       const h = (s.f.hdg * Math.PI) / 180;
       ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + Math.sin(h) * vec, s.y - Math.cos(h) * vec); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(s.x, s.y - 5); ctx.lineTo(s.x + 4.5, s.y); ctx.lineTo(s.x, s.y + 5); ctx.lineTo(s.x - 4.5, s.y); ctx.closePath();
-      if (look === "gander" ? s.tracked : s.oceanic) ctx.fill(); else ctx.stroke();
-      if (look === "gander" && !s.tracked) { ctx.beginPath(); ctx.moveTo(s.x, s.y - 2); ctx.lineTo(s.x, s.y + 2); ctx.stroke(); }
+      // the EuroScope aircraft symbol (the same 19 points the plugin draws), turned to the heading: solid once someone tracks it, outline before
+      ctx.beginPath();
+      for (let k = 0; k < PLANE.length; k++) { const px0 = PLANE[k][0] * 1.15, py0 = PLANE[k][1] * 1.15; const rx = s.x + px0 * Math.cos(h) - py0 * Math.sin(h), ry = s.y + px0 * Math.sin(h) + py0 * Math.cos(h); if (k === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry); }
+      ctx.closePath();
+      if (s.tracked || (look !== "gander" && s.oceanic)) ctx.fill(); else ctx.stroke();
       if (s.alert) { ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(s.x, s.y, 9, 0, 6.3); ctx.stroke(); }
       if (s.f.cs === selCs) { ctx.strokeStyle = C.sel; ctx.lineWidth = 2; ctx.strokeRect(s.x - 12, s.y - 12, 24, 24); }
       if (s.voice === "text" || s.voice === "receive") {                 // text-only (T) and receive-only (R) pilots: a small flag on the symbol
@@ -334,7 +339,8 @@
     const offs = [[8, -8], [8, 18], [-8, -8], [-8, 18], [8, -22], [8, 32]];
     for (const s of cand) {
       const want = wantTag(s);
-      const lines: string[] = [s.f.cs + " " + s.fl + (s.voice === "text" ? " /T/" : s.voice === "receive" ? " /R/" : "") + (s.msg ? " MSG" : "")];
+      const csText = s.cpdlc ? "[" + s.f.cs + "]" : s.f.cs;      // [CALLSIGN] = connected to CPDLC, as on the EuroScope tag
+      const lines: string[] = [csText + (s.nt ? "   " : " ") + s.fl + (s.voice === "text" ? " /T/" : s.voice === "receive" ? " /R/" : "") + (s.msg ? " MSG" : "")];
       if (want >= 3) {                                          // the selected flight (and the one under the mouse) shows everything
         lines.push((s.mach > 0 ? "M" + s.mach + " " : "") + (s.f.type || "") + " " + Math.round(s.f.gs) + "kt");
         if (s.f.dep || s.f.arr) lines.push((s.f.dep || "") + ">" + (s.f.arr || ""));
@@ -356,9 +362,10 @@
         if (want >= 3) { ctx.fillStyle = look === "classic" ? "rgba(12,24,39,0.85)" : "rgba(14,19,24,0.88)"; ctx.fillRect(bx - 2, by - 1, w + 2, h); }
         ctx.fillStyle = col;
         lines.forEach((t, k) => ctx.fillText(t, bx + 1, by + fs - 3 + k * (fs - 1)));
+        if (s.nt) redStar(bx + 1 + ctx.measureText(csText).width + 6, by + fs / 2 - 1);
         break;
       }
-      if (!placed && want >= 3) { ctx.fillStyle = colourOf(s); ctx.fillText(lines[0], Math.min(W - 80, s.x + 8), Math.max(12, s.y - 8)); }
+      if (!placed && want >= 3) { ctx.fillStyle = colourOf(s); ctx.fillText(lines[0], Math.min(W - 80, s.x + 8), Math.max(12, s.y - 8)); if (s.nt) redStar(Math.min(W - 80, s.x + 8) + ctx.measureText(csText).width + 6, Math.max(12, s.y - 8) - fs / 2 + 2); }
     }
     // scale bar
     const nm100 = (100 / 60) * ppd;

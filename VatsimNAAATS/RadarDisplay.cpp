@@ -440,6 +440,42 @@ static bool ClickEsFreq(HWND es, string& why) {
 	return true;
 }
 
+// ---- autotype=3 (developer test): clicks posted straight to a window, with no mouse movement and EuroScope left where it is ----
+// Posts mouse messages (move, button down, button up) with client coordinates. Nothing tells us whether EuroScope acts on them: it is logged for the test.
+static bool PostClickAt(HWND root, POINT clientPt, int button, const char* what, string& why) {
+	if (!root || !IsWindow(root)) { why = "the EuroScope window for the click was not found"; return false; }
+	HWND target = root; POINT p = clientPt;
+	for (int depth = 0; depth < 6; depth++) {                       // the deepest child window at that point gets the message
+		HWND c = ChildWindowFromPointEx(target, p, CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT);
+		if (!c || c == target) break;
+		MapWindowPoints(target, c, &p, 1);
+		target = c;
+	}
+	UINT down = WM_LBUTTONDOWN, up = WM_LBUTTONUP; WPARAM mk = MK_LBUTTON;
+	if (button == 1) { down = WM_MBUTTONDOWN; up = WM_MBUTTONUP; mk = MK_MBUTTON; }
+	else if (button == 2) { down = WM_RBUTTONDOWN; up = WM_RBUTTONUP; mk = MK_RBUTTON; }
+	LPARAM lp = MAKELPARAM((short)p.x, (short)p.y);
+	char cls[64] = ""; GetClassNameA(target, cls, sizeof(cls));
+	g_ignoreClicksUntil = clock() + 1500;
+	PostMessage(target, WM_MOUSEMOVE, 0, MAKELPARAM((short)(p.x - 2), (short)(p.y - 2)));
+	Sleep(60);
+	PostMessage(target, WM_MOUSEMOVE, 0, lp);
+	Sleep(150);
+	PostMessage(target, down, mk, lp);
+	Sleep(70);
+	PostMessage(target, up, 0, lp);
+	Sleep(250);
+	CLogger::Log(CLogType::NORM, string("Background click (") + what + ") posted to window class " + cls + " at client " + to_string(p.x) + "," + to_string(p.y) + ", button " + to_string(button) + " (EuroScope gives no confirmation)", "PostClickAt");
+	return true;
+}
+static bool PostClickEsFreq(HWND es, string& why) {
+	RECT rc = {};
+	if (!GetClientRect(es, &rc)) { why = "could not read the EuroScope window size to click 131.900"; return false; }
+	POINT cp = { CDataHandler::RclFreqX, rc.bottom - CDataHandler::RclFreqY };
+	if (cp.y < 0) { why = "could not work out where 131.900 is (check rclfreqclick in vnaaats.cfg)"; return false; }
+	return PostClickAt(es, cp, 0, "131.900", why);
+}
+
 struct CTypeJob { string Text; int Id; bool Click = false; bool ClickFreq = false; bool CloseMsg = false; bool HomeContact = false; string ChatMsg; POINT Px = { 0, 0 }; string Callsign; bool TagClick = false; };
 static volatile LONG TypingBusy = 0;
 // homecontact=1 (the default): Contact Me without typing or clicking. Empty the command line, rest the mouse on the callsign so EuroScope opens the
@@ -483,6 +519,15 @@ static bool ContactByHomeKey(const CTypeJob* job, string& why) {
 	return true;
 }
 
+// One typed job in the background (autotype=3): optional frequency click, then the line posted as key messages
+static bool TypeJobBackground(const string& text, bool clickFreq, string& why) {
+	HWND es = NULL;
+	EnumWindows(FindEsWindow, (LPARAM)&es);
+	if (!es) { why = "EuroScope's window was not found"; return false; }
+	if (clickFreq && CDataHandler::RclFreqClick) { if (!PostClickEsFreq(es, why)) return false; Sleep(150); }
+	return TypeIntoEuroScopeBackground(text, why);
+}
+
 static void TypeThread(void* arg) {
 	CTypeJob* job = (CTypeJob*)arg;
 	try {
@@ -490,9 +535,11 @@ static void TypeThread(void* arg) {
 		// Record every line the plugin types into EuroScope (first 60 characters), so a stray line in the command box can be traced
 		CLogger::Log(CLogType::NORM, string("Typing into EuroScope (command #") + to_string(job->Id) + (job->ClickFreq ? ", RCL message" : "") + (job->HomeContact ? ", Contact Me by Home key" : "") + "): " + job->Text.substr(0, 60), "TypeThread");
 		bool typedOk = false;
+		const bool bg = CDataHandler::DevBackground && !job->CloseMsg;        // autotype=3: post it all to EuroScope's window without bringing it forward
+		if (bg) job->HomeContact = false;                                     // (the Home-key way needs the mouse and EuroScope in front)
 		if (!job->ChatMsg.empty()) {
 			// chatcontact=1: the Contact Me message goes to the pilot as a private message in one line (.msg CALLSIGN text)
-			typedOk = TypeIntoEuroScope(".msg " + job->Callsign + " " + job->ChatMsg, why, false, true, false, true);
+			typedOk = bg ? TypeIntoEuroScopeBackground(".msg " + job->Callsign + " " + job->ChatMsg, why) : TypeIntoEuroScope(".msg " + job->Callsign + " " + job->ChatMsg, why, false, true, false, true);
 			if (typedOk) {
 				CDataHandler::ReportRemoteResult(job->Id, true, "Contact Me chat message sent to " + job->Callsign + " (EuroScope gives no confirmation)");
 				Sleep(300);                                 // shorter than the usual wait so a batch of Contact Me messages finishes sooner (the next one clears the command line first)
@@ -501,10 +548,10 @@ static void TypeThread(void* arg) {
 				return;
 			}
 		}
-		else typedOk = job->HomeContact ? ContactByHomeKey(job, why) : (CDataHandler::BackgroundType && !job->CloseMsg) ? TypeIntoEuroScopeBackground(job->Text, why) : TypeIntoEuroScope(job->Text, why, job->ClickFreq, job->CloseMsg, job->CloseMsg);
+		else typedOk = job->HomeContact ? ContactByHomeKey(job, why) : bg ? TypeJobBackground(job->Text, job->ClickFreq, why) : (CDataHandler::BackgroundType && !job->CloseMsg) ? TypeIntoEuroScopeBackground(job->Text, why) : TypeIntoEuroScope(job->Text, why, job->ClickFreq, job->CloseMsg, job->CloseMsg);
 		if (typedOk) {
 			bool failed = false;
-			string note = string(CDataHandler::BackgroundType ? "Sent to EuroScope (background): " : "Sent to EuroScope: ") + job->Text.substr(0, 40);
+			string note = string((CDataHandler::BackgroundType || bg) ? "Sent to EuroScope (background): " : "Sent to EuroScope: ") + job->Text.substr(0, 40);
 			if (job->HomeContact) note = "Contact Me sent to " + job->Callsign + " with the Home key on its tag (EuroScope gives no confirmation)";
 			if (job->Click) {
 				Sleep(500);                       // EuroScope now waits for a click on the aircraft
@@ -513,7 +560,7 @@ static void TypeThread(void* arg) {
 				for (int attempt = 0; attempt < 2 && !(clicked && confirmed); attempt++) {
 					InterlockedExchange(&g_clickSeen, 0);
 					g_clickWant = job->Callsign;
-					clicked = ClickRadarPoint(job->Px, clickWhy);
+					clicked = bg ? PostClickAt(g_radarWnd, job->Px, CDataHandler::ContactButton, "callsign on the radar", clickWhy) : ClickRadarPoint(job->Px, clickWhy);
 					if (!clicked) break;                          // the reason is in clickWhy; trying again would fail the same way
 					if (!job->TagClick) { confirmed = false; continue; }
 					for (int w = 0; w < 30 && !g_clickSeen; w++) Sleep(50);    // up to 1.5 s for EuroScope to report the click
@@ -685,6 +732,45 @@ static void BurstThread(void* arg) {
 	}
 	if (!failWhy.empty()) CLogger::Log(CLogType::WARN, string(job->Lines.empty() ? "Contact Me" : "RCL") + " burst stopped: " + failWhy, "BurstThread");
 	CDataHandler::TypingCheckin(0, 0, 0);          // the run is over: the FDD notice goes
+	InterlockedExchange(&TypingBusy, 0);
+	delete job;
+}
+
+// autotype=3 (developer test): the same batches, posted to EuroScope's window one line at a time, with no waiting for a still mouse and keyboard,
+// no clipboard and EuroScope left where it is. Nothing can confirm that EuroScope ran each line: the log says what was posted.
+static void BurstThreadBg(void* arg) {
+	CBurstJob* job = (CBurstJob*)arg;
+	size_t done = 0;
+	string failWhy;
+	try {
+		HWND es = NULL;
+		EnumWindows(FindEsWindow, (LPARAM)&es);
+		if (!es) failWhy = "EuroScope's window was not found";
+		if (failWhy.empty() && job->ClickFreq && CDataHandler::RclFreqClick) {
+			string clickWhy;
+			if (!PostClickEsFreq(es, clickWhy)) failWhy = clickWhy.empty() ? string("could not select 131.900 in EuroScope") : clickWhy;
+			else Sleep(150);
+		}
+		CLogger::Log(CLogType::NORM, string(job->Lines.empty() ? "Contact Me" : "RCL") + " burst (background, autotype=3): " + to_string(job->Items.size()) + " aircraft" + (failWhy.empty() ? "" : " (not started: " + failWhy + ")"), "BurstThreadBg");
+		const int total = (int)job->Items.size();
+		for (; failWhy.empty() && done < job->Items.size(); done++) {
+			const int id = job->Items[done].first;
+			const string& cs = job->Items[done].second;
+			if (CDataHandler::IsCancelled(id)) continue;
+			if (CDataHandler::TypingCheckin(2, (int)done, total)) { Sleep(1000); done--; continue; }     // someone is talking on the frequency: hold on
+			string why;
+			if (!TypeIntoEuroScopeBackground(job->Lines.empty() ? ".msg " + cs + " " + job->ChatMsg : job->Lines[done], why)) { failWhy = why.empty() ? string("could not post the message") : why; break; }
+			CDataHandler::ReportRemoteResult(id, true, job->Lines.empty() ? "Contact Me chat message posted to EuroScope for " + cs + " (background, EuroScope gives no confirmation)" : "RCL message posted to EuroScope for " + cs + " (background, EuroScope gives no confirmation)");
+			Sleep(CDataHandler::BurstGapMs);
+		}
+	}
+	catch (...) { failWhy = "plugin error while posting"; }
+	for (size_t i = done; i < job->Items.size(); i++) {
+		if (CDataHandler::IsCancelled(job->Items[i].first)) continue;
+		CDataHandler::ReportRemoteResult(job->Items[i].first, false, failWhy.empty() ? string("message not sent") : failWhy);
+	}
+	if (!failWhy.empty()) CLogger::Log(CLogType::WARN, string(job->Lines.empty() ? "Contact Me" : "RCL") + " background burst stopped: " + failWhy, "BurstThreadBg");
+	CDataHandler::TypingCheckin(0, 0, 0);
 	InterlockedExchange(&TypingBusy, 0);
 	delete job;
 }
@@ -882,7 +968,7 @@ void CRadarDisplay::RunRemoteCommands()
 			}
 			typeBacklog.erase(typeBacklog.begin(), typeBacklog.begin() + used);
 			if (bj->Items.empty()) delete bj;
-			else { InterlockedExchange(&TypingBusy, 1); _beginthread(BurstThread, 0, (void*)bj); }
+			else { InterlockedExchange(&TypingBusy, 1); _beginthread(CDataHandler::DevBackground ? BurstThreadBg : BurstThread, 0, (void*)bj); }
 			lastTyped = clock();
 		}
 		else if (CDataHandler::Burst && CDataHandler::AutoType && typeBacklog.front().Type == "natmsg") {
@@ -899,7 +985,7 @@ void CRadarDisplay::RunRemoteCommands()
 			}
 			typeBacklog.erase(typeBacklog.begin(), typeBacklog.begin() + used);
 			if (bj->Items.empty()) delete bj;
-			else { InterlockedExchange(&TypingBusy, 1); _beginthread(BurstThread, 0, (void*)bj); }
+			else { InterlockedExchange(&TypingBusy, 1); _beginthread(CDataHandler::DevBackground ? BurstThreadBg : BurstThread, 0, (void*)bj); }
 			lastTyped = clock();
 		}
 		else {
