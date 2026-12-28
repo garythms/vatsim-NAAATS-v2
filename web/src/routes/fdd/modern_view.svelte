@@ -24,8 +24,11 @@
   const TONE: Record<string, string> = { ok: "#3FD0C0", wait: "#F2B24C", alert: "#FF6B5E", hand: "#6AA5FF", idle: "#93A4B3" };
 
   let clicked: string = "";
+  // The map is for the admin view only for now: nobody else gets the tab, and a saved "map" choice is ignored for them.
+  $: isAdmin = position.toUpperCase() === "ADMIN";
   let view: string = "lanes";           // "lanes" (tracks on a time axis) or "map" (situation display)
   try { view = localStorage.getItem("vnaaats.mv.view") === "map" ? "map" : "lanes"; } catch (e) { /* storage blocked */ }
+  $: if (!isAdmin && view === "map") view = "lanes";
   function setView(v: string): void { view = v; try { localStorage.setItem("vnaaats.mv.view", v); } catch (e) { /* not saved */ } }
   let axisW: number = 600;
 
@@ -121,11 +124,13 @@
   </aside>
 
   <div class="mv-mid">
+  {#if isAdmin}
   <div class="mv-views" role="tablist" aria-label="View">
     <button class="mv-vb {view === 'lanes' ? 'on' : ''}" role="tab" aria-selected={view === "lanes"} on:click={() => setView("lanes")}>Tracks and time</button>
     <button class="mv-vb {view === 'map' ? 'on' : ''}" role="tab" aria-selected={view === "map"} on:click={() => setView("map")}>Map</button>
   </div>
-  {#if view === "map"}
+  {/if}
+  {#if isAdmin && view === "map"}
   <section class="mv-map" aria-label="Situation display">
     <Situation {items} {selCs} {tickN} onPick={pick} />
   </section>

@@ -3703,6 +3703,9 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     return self._send(200, [with_cpdlc(f) for f in network.all()
                                             if f.get("callsign") not in hidden and not has_left_oca(f, network.position(f.get("callsign", "")))] if network else [])
                 if p == "/GetSituation":                                   # positions of every flight in the North Atlantic box, for the map
+                    _sa = self._session()                                  # admin view only for now: controllers and the plugin key get nothing
+                    if not (_sa and _sa.get("via") == "admin"):
+                        return self._send(403, {"error": "the situation display is not open to controllers yet"})
                     return self._send(200, network.situation() if network else {"updated": None, "flights": []})
                 if p == "/GetNatTrakData":
                     return self._send(200, natrak.all() if natrak else [])

@@ -1179,6 +1179,18 @@ class AdminFddTests(unittest.TestCase):
             self.assertEqual(self._post(path, {"callsign": "X", "position": "CZQO_CTR"}, cookie=ck)[0], 403, path)
         self.assertEqual(self._post("/auth/logout", {}, cookie=ck)[0], 200)
 
+    def test_situation_is_admin_only(self):
+        def get(cookie=""):
+            req = urllib.request.Request(self.base + "/GetSituation", headers={"Cookie": cookie} if cookie else {})
+            try:
+                return urllib.request.urlopen(req).status
+            except urllib.error.HTTPError as e:
+                return e.code
+        self.assertEqual(get(), 403)                                       # nobody signed in
+        self.assertEqual(get("vnaaats_session=nonsense"), 403)             # not a real session
+        code, data, cookie = self._post("/admin/fdd/session", {}, {"X-Admin-Token": self.TOKEN})
+        self.assertEqual(get(cookie.split(";")[0]), 200)                   # the admin view
+
     def test_page_and_position(self):
         self.assertIn(b"Admin token", urllib.request.urlopen(self.base + "/admin/fdd").read())
         self.assertEqual(self._post("/auth/position", {"position": "ADMIN"})[0], 400)
