@@ -17,6 +17,7 @@
   export let groups: any[] = [];
   export let tickN: number = 0;
   export let position: string = "";
+  export let preview: boolean = false;     // the server lists this controller for the map screen
 
   const AX0 = -15;      // minutes before now at the left edge of the time axis
   const AX1 = 75;       // minutes ahead at the right edge
@@ -40,7 +41,7 @@
 
   // Map-first screen (admin view, Map tab): strips for tracked flights on the left, the map in the middle, a flight card on top of the map
   // when you click a flight, and a bar with the natTrak requests still outstanding. No Controller actions, Flight Plan or natTrak boxes.
-  $: mf = isAdmin;                                    // the admin view is the map screen only (no tracks-and-time view)
+  $: mf = isAdmin || preview;                                    // the admin view is the map screen only (no tracks-and-time view)
   $: mapFirst.set(mf);
   onDestroy(() => mapFirst.set(false));
   let cardCs: string = "";

@@ -447,10 +447,6 @@
       <button class:on={showTrails} on:click={() => (showTrails = !showTrails)}>Trails</button></span>
     <span class="sit-grp">Levels FL
       <input type="number" min="0" max="999" bind:value={lvlLo} title="Lowest level shown"> to <input type="number" min="0" max="999" bind:value={lvlHi} title="Highest level shown"></span>
-    <span class="sit-grp">Data
-      <button class:on={source === "live"} on:click={() => { source = "live"; loadLive(); }}>Live</button>
-      <button class:on={source === "demo12"} on:click={() => (source = "demo12")} title="12 invented flights">Demo 12</button>
-      <button class:on={source === "demo60"} on:click={() => (source = "demo60")} title="60 invented flights, to see how it looks when the NAT is busy">Demo 60</button></span>
     <span class="sit-grp">Look
       <button class:on={look === "classic"} on:click={() => (look = "classic")}>Classic</button>
       <button class:on={look === "modern"} on:click={() => (look = "modern")}>Modern</button>

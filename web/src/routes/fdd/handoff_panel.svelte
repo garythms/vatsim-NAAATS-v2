@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mapFirst } from "../../typescript/fdd/layout";
   import { showFlightPlan } from "../../typescript/fdd/selectac";
   import { fade, fly } from "svelte/transition";
   import { flip } from "svelte/animate";
@@ -53,7 +54,7 @@
 
 <button class="tbtn border {$handoffAuto.on ? 'bg-blue-3 border-blue-6' : 'bg-blue-3 border-red-400 text-red-200'}" disabled={!sess.canEdit($session)}
   title={"Auto handoff is " + ($handoffAuto.on ? "ON" : "OFF") + ". On: for aircraft you track that are on CPDLC, the transfer is sent for you " + $handoffAuto.nm + " nm from the boundary when a position is online to take it; with nobody online the UNICOM message is sent at the boundary and the tag is released when the pilot answers. Needs this display to stay open. " + ($autoLog || "")}
-  on:click={() => ($handoffAuto.on ? h.setHandoffAuto(false) : (warnAuto = true))}><span class="inline-block w-2 h-2 rounded-full {$handoffAuto.on ? 'bg-green-300' : 'bg-red-400'}"></span>Auto handoff: {$handoffAuto.on ? "ON" : "OFF"}</button>
+  on:click={() => ($handoffAuto.on ? h.setHandoffAuto(false) : (warnAuto = true))}><span class="inline-block w-2 h-2 rounded-full {$handoffAuto.on ? 'bg-green-300' : 'bg-red-400'}"></span>{$mapFirst ? "Handoff" : "Auto handoff"}: {$handoffAuto.on ? "ON" : "OFF"}</button>
 {#if warnAuto}
   <div class="fixed inset-0 z-[70] flex items-center justify-center bg-black bg-opacity-60 font-web text-white" role="alertdialog" aria-labelledby="auto-warn-title" aria-describedby="auto-warn-text">
     <div class="max-w-md w-[92vw] p-5 bg-blue-3 border-2 border-yellow-300">

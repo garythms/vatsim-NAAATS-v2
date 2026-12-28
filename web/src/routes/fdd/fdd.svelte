@@ -586,7 +586,7 @@
     <input class="px-2 py-0.5 w-64 text-black uppercase" placeholder={sess.canEdit($session) ? "Search or add: callsign / fix (F2)" : "Search callsign / fix (F2)"} bind:value={search} bind:this={searchEl} on:keydown={searchKey}
       title="F2 jumps here and selects what is in the box, so typing replaces it. Type to search the list. If the flight is not on the list, press Enter or Add to add a flight that is on VATSIM by its callsign." />
     {#if sess.canEdit($session)}
-      <button class="px-2 py-0.5 bg-blue-3 border border-blue-6" title="Add this callsign if it is on VATSIM but not on the list" on:click={searchAdd}>Add</button>
+      <button class="px-2 py-0.5 bg-blue-3 border border-blue-6" title="Add this callsign if it is on VATSIM but not on the list" on:click={searchAdd}>{$mapFirst ? "+" : "Add"}</button>
     {/if}
   </div>
     {#if addWarn}
@@ -656,7 +656,7 @@
   </div>
   {/if}
   {#if $layout === "NEW"}
-    <ModernView {groups} {tickN} position={$session.position ?? ""} />
+    <ModernView {groups} {tickN} position={$session.position ?? ""} preview={!!$session.preview} />
   {:else}
   <div
     class="flex flex-col flex-1 min-h-0 font-bitmap font-light text-lg overflow-y-scroll overflow-x-hidden"
@@ -753,7 +753,7 @@
   .hm, .hm-pop { display: contents; }
   .hm-label, .hdr-ver, .hdr-v, .hdr-slot, .hdr-slot-r, .hdr-set { display: none; }
   .hdr-compact .hdr-v { display: inline-block; font-size: 0.7rem; opacity: .75; padding: 0 4px; order: 0; }
-  .hdr-compact .hdr-set { display: inline-flex; order: 1; }
+  .hdr-compact .hdr-set { display: inline-flex; order: 1; padding: 0 0.45rem !important; font-size: 0.85rem !important; }
   .hdr-compact .hdr-main > :nth-child(3) { order: 2; }                     /* Filters */
   .hdr-compact .hdr-main > :nth-child(4) { order: 3; }                     /* the time (and the TMI box, hidden) */
   .hdr-compact .hdr-main > :nth-child(4) > :nth-child(2), .hdr-compact .hdr-main > :nth-child(5) { display: none; }
@@ -770,9 +770,10 @@
   .hdr-compact .hdr-tools > .hdr-cpdlc { order: 11; }
   .hdr-compact .hdr-tools > .flex-1, .hdr-compact .hdr-row2 > .flex-1, .hdr-compact .hdr-row2 > :global(span.opacity-80) { display: none; }
   .hdr-compact .hdr-row2 > input, .hdr-compact .hdr-row2 > button { order: 7; }
-  .hdr-compact .hdr-row2 > input { width: 6rem; min-width: 4.5rem; height: 1.5rem; padding: 0 6px; }
+  .hdr-compact .hdr-row2 > input { width: 5rem; min-width: 4rem; height: 1.5rem; padding: 0 6px; }
   .hdr-compact :global(.nbm-t) { display: none; }
-  .hdr-compact .hdr-tools :global(.w-56) { width: 5.5rem !important; }
+  .hdr-compact .hdr-tools :global(.w-56) { width: 5rem !important; }
+  .hdr-compact .hdr-tools > :global(*), .hdr-compact .hdr-tools :global(.tbtn), .hdr-compact .hdr-tools :global(button) { font-size: 0.8rem !important; padding-left: 0.4rem; padding-right: 0.4rem; }
   .hdr-compact .hdr-tools :global(.tbtn), .hdr-compact .hdr-row2 button { height: 1.5rem; padding: 0 0.5rem; font-size: 0.85rem; }
   .hdr-compact .hm { display: block; position: relative; z-index: 30; flex: none; }
   .hdr-compact .hm:hover, .hdr-compact .hm:focus-within { z-index: 60; }

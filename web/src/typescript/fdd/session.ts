@@ -17,6 +17,7 @@ export type Session = {
   position: string;
   positions: string[];
   keyExpires?: number;   // when the API key used to sign in runs out (unix seconds; 0 = not signed in with a key)
+  preview?: boolean;     // this controller may use the new map screen while it is a preview (the server's list)
   connectPending?: boolean;   // signed in with VATSIM on this browser and waiting for a live VATSIM connection on a position
 };
 

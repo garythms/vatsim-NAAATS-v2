@@ -6,7 +6,7 @@
   import type { NbState } from "../../typescript/fdd/neighbours";
   import { vacs } from "../../typescript/fdd/vacs";
 
-  const MAX_CHIPS = 5;
+  const MAX_CHIPS = 3;
   let blink: boolean = true;
   let now: number = Date.now();
   let t: ReturnType<typeof setInterval> | null = null;

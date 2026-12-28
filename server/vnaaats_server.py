@@ -72,6 +72,16 @@ import online_board as online_board_mod
 import coach as coach_mod
 log = logging.getLogger("vnaaats")
 
+def preview_ok(session):
+    """Who may use the new map screen while it is a preview: the admin view, and the controllers whose VATSIM ID is listed in
+    VNAAATS_PREVIEW_CIDS (comma-separated, in /etc/vnaaats.env). Everybody else gets nothing of it."""
+    if not session:
+        return False
+    if session.get("via") == "admin":
+        return True
+    cid = str(session.get("cid", "")).strip()
+    return bool(cid) and cid in set(re.findall(r"\d{1,9}", os.environ.get("VNAAATS_PREVIEW_CIDS", "")))
+
 TRAINEE_KEY_HOURS = 2            # how long an instructor-issued trainee key lasts
 NATTRAK_URL = os.environ.get("VNAAATS_NATTRAK_URL", "https://nattrak.vatsim.net/api/tracks")
 REFRESH = int(os.environ.get("VNAAATS_REFRESH_SECONDS", "600"))
@@ -2327,7 +2337,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     "loggedIn": bool(session), "name": session["name"] if session else "", "cid": session["cid"] if session else "",
                     "keyExpires": int(session.get("keyExpires", 0)) if session else 0,
                     "connectPending": bool(not session and auth.get_pending(self._pending_token())),
-                    "position": session["position"] if session else "", "positions": [x for x in auth.positions if x != "OBSERVER"]}
+                    "position": session["position"] if session else "", "positions": [x for x in auth.positions if x != "OBSERVER"],
+                    "preview": preview_ok(session)}
 
         # ---- instructor sessions (coach.py): an instructor watches a student's FDD and points at things on it ----
         def _coach_instructor(self):
@@ -3703,8 +3714,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     return self._send(200, [with_cpdlc(f) for f in network.all()
                                             if f.get("callsign") not in hidden and not has_left_oca(f, network.position(f.get("callsign", "")))] if network else [])
                 if p == "/GetSituation":                                   # positions of every flight in the North Atlantic box, for the map
-                    _sa = self._session()                                  # admin view only for now: controllers and the plugin key get nothing
-                    if not (_sa and _sa.get("via") == "admin"):
+                    if not preview_ok(self._session()):                    # the admin view and the listed preview controllers only: everyone else, and the plugin key, get nothing
                         return self._send(403, {"error": "the situation display is not open to controllers yet"})
                     return self._send(200, network.situation() if network else {"updated": None, "flights": []})
                 if p == "/GetRoute":                                       # a flight's filed route as map points, for drawing it on the situation display

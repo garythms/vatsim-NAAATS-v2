@@ -1200,6 +1200,19 @@ class AdminFddTests(unittest.TestCase):
         code, data, cookie = self._post("/admin/fdd/session", {}, {"X-Admin-Token": self.TOKEN})
         self.assertEqual(get(cookie.split(";")[0]), 200)                   # the admin view
 
+    def test_preview_list(self):
+        os.environ["VNAAATS_PREVIEW_CIDS"] = "1234567, 7654321"
+        try:
+            self.assertTrue(s.preview_ok({"via": "vatsim", "cid": "1234567"}))
+            self.assertTrue(s.preview_ok({"via": "admin", "cid": ""}))
+            self.assertFalse(s.preview_ok({"via": "vatsim", "cid": "999"}))
+            self.assertFalse(s.preview_ok({"via": "key", "cid": ""}))
+            self.assertFalse(s.preview_ok(None))
+            os.environ["VNAAATS_PREVIEW_CIDS"] = ""
+            self.assertFalse(s.preview_ok({"via": "vatsim", "cid": "1234567"}))
+        finally:
+            os.environ.pop("VNAAATS_PREVIEW_CIDS", None)
+
     def test_page_and_position(self):
         self.assertIn(b"Admin token", urllib.request.urlopen(self.base + "/admin/fdd").read())
         self.assertEqual(self._post("/auth/position", {"position": "ADMIN"})[0], 400)
