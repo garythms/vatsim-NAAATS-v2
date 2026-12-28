@@ -36,3 +36,4 @@ export function chooseLayout(v: string): void {
 
 // True while the map-first screen is showing (admin view only for now): the header above the list is squeezed into a slim bar so the map gets the room.
 export const mapFirst = writable<boolean>(false);
+export const serverVersion = writable<string>("");   // filled in by the page layout from /health, shown in the slim header

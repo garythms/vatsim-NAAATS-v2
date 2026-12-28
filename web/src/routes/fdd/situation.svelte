@@ -100,8 +100,10 @@
   const COS: number = Math.cos((54 * Math.PI) / 180);
   function px(lat: number, lon: number): number[] { return [W / 2 + (lon - cLon) * COS * ppd, H / 2 - (lat - cLat) * ppd]; }
   function fit(): void {
-    cLat = 53.5; cLon = -31;
-    ppd = Math.min(H / 21, W / (52 * COS));
+    cLat = 53.5; cLon = -33;
+    const base = Math.min(H / 21, W / (52 * COS));
+    const wide = Math.min(W / (62 * COS), H / 17);      // a wide window zooms in a little so the Atlantic fills the width (never less than 17 degrees of latitude)
+    ppd = Math.max(base, wide);
     draw();
   }
 
@@ -331,6 +333,7 @@
 
 <div class="sit">
   <div class="sit-bar" style="background:{C.panel};border-color:{C.border};color:{C.text}">
+    <slot name="lead"></slot>
     <span class="sit-grp">{compact ? "Tags: callsign, level +" : "Tag shows callsign and level, plus"}
       <label title="Add the Mach number the flight was cleared at (when known)"><input type="checkbox" bind:checked={tagMach}> Mach</label>
       <label title="Add the aircraft type"><input type="checkbox" bind:checked={tagType}> Aircraft type</label>
@@ -357,6 +360,7 @@
       <button class:on={look === "modern"} on:click={() => (look = "modern")}>Modern</button></span>
     </div>
     <button on:click={fit}>Fit</button>
+    <slot name="trail"></slot>
     <span class="sit-count">{shown} of {total} flights {ageText ? "· " + ageText : ""}</span>
   </div>
   <div class="sit-map" bind:this={wrap}>

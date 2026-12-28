@@ -158,17 +158,16 @@
     {/each}
   </aside>
   <div class="mf-main">
-    <div class="mf-bar">
-      <div class="mv-views" role="tablist" aria-label="View">
-        <button class="mv-vb {view === 'lanes' ? 'on' : ''}" role="tab" aria-selected={view === "lanes"} on:click={() => setView("lanes")}>Tracks and time</button>
-        <button class="mv-vb {view === 'map' ? 'on' : ''}" role="tab" aria-selected={view === "map"} on:click={() => setView("map")}>Map</button>
-      </div>
-      <button class="mf-nt {outstanding.length > 0 ? 'has' : ''}" title="natTrak clearance requests waiting for you. Click to open the next one." on:click={nextOutstanding}>
-        natTrak: <b>{outstanding.length}</b> outstanding
-      </button>
-    </div>
     <section class="mf-map" aria-label="Situation display">
-      <Situation {items} {selCs} {tickN} onPick={pick} compact={true} />
+      <Situation {items} {selCs} {tickN} onPick={pick} compact={true}>
+        <div slot="lead" class="mv-views" role="tablist" aria-label="View">
+          <button class="mv-vb {view === 'lanes' ? 'on' : ''}" role="tab" aria-selected={view === "lanes"} on:click={() => setView("lanes")}>Tracks and time</button>
+          <button class="mv-vb {view === 'map' ? 'on' : ''}" role="tab" aria-selected={view === "map"} on:click={() => setView("map")}>Map</button>
+        </div>
+        <button slot="trail" class="mf-nt {outstanding.length > 0 ? 'has' : ''}" title="natTrak clearance requests waiting for you. Click to open the next one." on:click={nextOutstanding}>
+          natTrak: <b>{outstanding.length}</b> outstanding
+        </button>
+      </Situation>
       {#if cardCs !== ""}
         <div class="mf-card"><MapFlight callsign={cardCs} {tickN} on:close={() => (cardCs = "")} /></div>
       {/if}
@@ -317,9 +316,9 @@
   .mf-s2 { justify-content: space-between; font-size: 11px; color: #93A4B3; }
   .mf-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
   .mf-bar { display: flex; align-items: center; gap: 10px; padding: 3px 6px; border-bottom: 1px solid #243039; }
-  .mf-nt { margin-left: auto; border: 1px solid #33424D; background: #151C23; color: #B7C4CF; border-radius: 6px; padding: 2px 12px; cursor: pointer; font-size: 12px; }
+  .mf-nt { margin-left: 4px; border: 1px solid #33424D; background: #151C23; color: #B7C4CF; border-radius: 6px; padding: 2px 12px; cursor: pointer; font-size: 12px; }
   .mf-nt.has { background: #3A2E12; border-color: #F2B24C; color: #FFD98A; }
   .mf-nt b { font-family: 'JetBrains Mono', ui-monospace, monospace; }
   .mf-map { position: relative; flex: 1 1 0; min-height: 0; display: flex; }
-  .mf-card { position: absolute; top: 34px; right: 8px; width: min(580px, 62%); max-height: calc(100% - 46px); overflow-y: auto; z-index: 8; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
+  .mf-card { position: absolute; top: 36px; right: 8px; width: min(580px, 62%); max-height: calc(100% - 46px); overflow-y: auto; z-index: 8; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
 </style>

@@ -29,8 +29,9 @@
   import HandoffPanel from "./handoff_panel.svelte";
   import ConflictAlarm from "./conflict_alarm.svelte";
   import ModernView from "./modern_view.svelte";
+  import config from "../../config.json";
   import { openTalker } from "../../typescript/fdd/talker";
-  import { layout, chooseLayout, layoutOffered, NEW_LAYOUT_NAME, mapFirst } from "../../typescript/fdd/layout";
+  import { layout, chooseLayout, layoutOffered, NEW_LAYOUT_NAME, mapFirst, serverVersion } from "../../typescript/fdd/layout";
 
   const { session } = sess;
   const { cpdlcStatus, cpdlcOpen, cpdlcAttention } = cp;
@@ -390,6 +391,7 @@
 <div class="flex flex-col w-full border-b-2 border-r-2 border-blue-10">
 <div class="hdr flex flex-col w-full" class:hdr-compact={$mapFirst}>
   <div class="hdr-main flex flex-row flex-wrap gap-y-2 justify-around items-center w-full min-h-[3.5rem] border-blue-10 border-b-2 text-white py-3 font-regular font-light">
+    <span class="hdr-v" title="Display version">{config.version}</span>
     <!-- The scale classes make this group its own layer, and the rows below come later on the page, so they would draw over the open Filters panel. While it is open the group is lifted above them. -->
     <div class="flex flex-row items-center justify-start 2xl:scale-100 xl:scale-85 {filtersOpen ? 'relative z-40' : ''}">
       <div class="px-0.5 hover:cursor-default">
@@ -454,7 +456,9 @@
       </div>
     </div>
   </div>
-  <!-- row 1: who I am and what is live (VACS, CPDLC, Auto RCL, alerts) -->
+  <!-- row 1: who I am (a hover menu on the slim bar) -->
+  <div class="hm hm-end hm-acct"><span class="hm-label">{($session.position ?? "") || "Account"} &#9662;</span><div class="hm-pop">
+    <div class="hdr-ver">Display {config.version} &middot; server {$serverVersion || "?"} &middot; {tickN >= 0 ? dataHandler.relevantAircraftCount : 0} aircraft</div>
   <div class="flex flex-row flex-wrap items-center gap-x-3 gap-y-1 px-2 pt-1 w-full text-white font-regular text-sm select-none">
     <div class="relative">
       {#if $session.loggedIn && $session.position === "ADMIN"}
@@ -487,17 +491,20 @@
     {/if}
     <button class="tbtn font-bold border border-blue-6 bg-blue-3" title="Plugin options" on:click={() => settingsOpen.set(true)}>Settings</button>
   </div>
+  </div></div>
   <!-- row 1b: the tools - VACS, audio, CPDLC, Auto RCL and alerts, all the same height, alerts at the right -->
-  <div class="flex flex-row flex-wrap items-center gap-2 px-2 pt-1 w-full text-white font-regular text-sm select-none">
-    <VacsChip />
-    <AudioChip />
+  <div class="hdr-tools flex flex-row flex-wrap items-center gap-2 px-2 pt-1 w-full text-white font-regular text-sm select-none">
+    <div class="hm"><span class="hm-label">Tools &#9662;</span><div class="hm-pop hm-pop-col">
+      <VacsChip />
+      <AudioChip />
+      {#if $layout === "NEW"}
+        <button class="tbtn border border-blue-6 bg-blue-3" title="Open natTrak" on:click={natClick}>{natApp && !natOld && !natSigned ? "natTrak LOGIN" : "natTrak"}</button>
+      {/if}
+    </div></div>
     {#if $cpdlcStatus.enabled}
       <button class="tbtn border border-blue-6 {(cpdlcUnread > 0 || $cpdlcAttention.size > 0) && visualOn && tickN >= 0 ? 'nt-flash text-black font-bold' : 'bg-blue-3'}"
         title="Open the CPDLC panel" on:click={() => cpdlcOpen.set(!$cpdlcOpen)}><span class="inline-block w-2 h-2 rounded-full bg-green-300" title="CPDLC is online"></span>CPDLC{$cpdlcStatus.connected.length > 0 ? " [" + $cpdlcStatus.connected.length + "]" : ""}{cpdlcUnread > 0 ? " \u2709 " + cpdlcUnread : ""}{$cpdlcAttention.size > 0 ? " new logon" : ""}
       </button>
-    {/if}
-    {#if $layout === "NEW"}
-      <button class="tbtn border border-blue-6 bg-blue-3" title="Open natTrak" on:click={natClick}>{natApp && !natOld && !natSigned ? "natTrak LOGIN" : "natTrak"}</button>
     {/if}
     <RclPanel />
     <ClosePanel />
@@ -524,7 +531,9 @@
     {/if}
   </div>
   <!-- row 2: how the list is shown (show, group, sort), counts, and search or add -->
-  <div class="flex flex-row flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1 w-full border-b-2 border-blue-10 text-white font-regular text-sm select-none">
+  <div class="hdr-row2 flex flex-row flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1 w-full border-b-2 border-blue-10 text-white font-regular text-sm select-none">
+    <div class="hm"><span class="hm-label">Display &#9662;</span><div class="hm-pop hm-pop-col">
+    <div class="hdr-ver">{shownCount} shown{#if hiddenCount > 0} &middot; {hiddenCount} hidden{/if}</div>
     <label title="Show flights within 60 minutes of oceanic entry, until 15 minutes after the exit (shown faded)">Show
       <select class="text-black" value={windowMode} on:change={(e) => setWindowMode(e.currentTarget.value)}>
         <option value="WINDOW">entry -60 / exit +15 min</option>
@@ -562,6 +571,7 @@
         {#each Object.keys($hidden) as h}<option value={h}>Unhide {h}</option>{/each}
       </select>
     {/if}
+    </div></div>
     <div class="flex-1"></div>
     <span class="opacity-80" title={hiddenWhy}><b>{shownCount}</b> shown{#if hiddenCount > 0} &middot; <b>{hiddenCount}</b> hidden{/if}</span>
     {#if addMsg}<span class="text-yellow-300">{addMsg}</span>{/if}
@@ -724,12 +734,36 @@
 
 <style>
   /* Map-first screen: the four header rows share lines and the big clock boxes shrink, so the map gets the height. */
-  .hdr-compact { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 6px; }
+  .hdr-compact { flex-direction: row; }
   .hdr-compact > div { width: auto !important; flex: 0 1 auto; min-height: 0 !important; padding-top: 1px !important; padding-bottom: 1px !important; border-bottom-width: 0 !important; }
   .hdr-compact > div:last-child { flex: 1 1 auto; }
   .hdr-compact .hdr-main { gap: 0; justify-content: flex-start !important; }
   .hdr-compact .hdr-main :global(.h-10), .hdr-compact .hdr-main :global(button) { height: 1.5rem !important; font-size: 0.9rem !important; line-height: 1 !important; }
   .hdr-compact .hdr-main > div { transform: none !important; width: auto !important; }
+  /* One line: hover menus. Outside the slim bar the wrappers vanish (display: contents), so the traditional and lanes layouts look exactly as before. */
+  .hm, .hm-pop { display: contents; }
+  .hm-label, .hdr-ver, .hdr-v { display: none; }
+  .hdr-compact .hdr-v { display: inline-block; font-size: 0.7rem; opacity: .75; padding: 0 6px; }
+  .hdr-compact { flex-wrap: wrap; align-items: center; column-gap: 4px; position: relative; z-index: 30; }
+  .hdr-compact .hm { display: block; position: relative; z-index: 30; flex: none; }
+  .hdr-compact .hm:hover, .hdr-compact .hm:focus-within { z-index: 60; }
+  .hdr-compact .hm-label { display: inline-flex; align-items: center; height: 1.5rem; padding: 0 10px; border: 1px solid #4a6a96; background: #1f3a5f; color: #fff; font-size: 0.85rem; cursor: default; white-space: nowrap; }
+  .hdr-compact .hm:hover .hm-label, .hdr-compact .hm:focus-within .hm-label { background: #2d4a6b; }
+  .hdr-compact .hm-pop { display: none; position: absolute; left: 0; top: 100%; min-width: max-content; padding: 8px 10px; background: #14263f; border: 2px solid #6f93c4; box-shadow: 0 8px 20px rgba(0, 0, 0, .55); flex-direction: column; gap: 6px; }
+  .hdr-compact .hm-end .hm-pop { left: auto; right: 0; }
+  .hdr-compact .hm:hover .hm-pop, .hdr-compact .hm:focus-within .hm-pop { display: flex; }
+  .hdr-compact .hm-pop-col > :global(*) { margin: 0; }
+  .hdr-compact .hm-pop > div { width: auto !important; padding: 2px 0 !important; border: 0 !important; }
+  .hdr-compact .hdr-ver { display: block; font-size: 0.75rem; opacity: .8; padding-bottom: 4px; border-bottom: 1px solid #355883; }
+  .hdr-compact .hdr-main { order: 1; }
+  .hdr-compact .hdr-row2 { order: 2; flex: 1 1 auto !important; min-width: 0; }
+  .hdr-compact .hdr-tools { order: 3; flex-wrap: nowrap !important; padding-top: 0 !important; gap: 4px !important; }
+  .hdr-compact .hm-acct { order: 4; }
+  .hdr-compact .hdr-tools > .flex-1 { display: none; }
+  .hdr-compact .hdr-tools :global(.w-56) { width: 7rem !important; }
+  .hdr-compact .hdr-row2 input { width: 100%; min-width: 7rem; max-width: 14rem; }
+  .hdr-compact .hdr-row2 > :global(span.opacity-80) { display: none; }
+  .hdr-compact .hdr-main :global(.px-3), .hdr-compact .hdr-main :global(.px-0\.5) { padding-left: 3px !important; padding-right: 3px !important; }
 
   :global(.tbtn) { height: 1.75rem; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 0.75rem; line-height: 1; white-space: nowrap; }
   :global(.nt-flash) {
