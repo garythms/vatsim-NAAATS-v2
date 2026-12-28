@@ -8,6 +8,14 @@ export type Note = { id: string; date: string; items: { title: string; text: str
 
 export const NOTES: Note[] = [
   {
+    id: "2.19.12",
+    date: "28 December 2026",
+    items: [
+      { title: "Auto RCL and Contact Me typing now stay out of your way", text: "Auto RCL and Contact Me typing now stay out of your way: before it starts typing into EuroScope it waits until the mouse and keyboard have been still for about 2.5 seconds. If you touch either (or someone starts talking on the frequency) part-way through, it stops before sending that message, waits until you are still again, and types that message again from the start, so nothing is sent twice or garbled. It gives up on a message after 90 seconds of you still using the mouse or keyboard, and the usual retry follows." },
+      { title: "The FDD header shows what it is doing", text: "The FDD header shows what it is doing: \"Paused: waiting for you to stop using the mouse and keyboard (12 s)\" or \"Sending to EuroScope 3 of 8 (12 s): please leave the mouse and keyboard\"." },
+    ],
+  },
+  {
     id: "2.19.11",
     date: "28 December 2026",
     items: [

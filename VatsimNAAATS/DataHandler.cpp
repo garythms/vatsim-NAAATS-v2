@@ -42,6 +42,7 @@ string CDataHandler::CpdlcHandoffUrl = DEFAULT_SERVER + "/CpdlcHandoff?code=";
 string CDataHandler::TrackChangeUrl = DEFAULT_SERVER + "/TrackChange?code=";
 string CDataHandler::CommandsUrl = DEFAULT_SERVER + "/PluginCommands?code=";
 string CDataHandler::CommandDoneUrl = DEFAULT_SERVER + "/PluginCommandDone?code=";
+string CDataHandler::TypingStateUrl = DEFAULT_SERVER + "/PluginTypingState?code=";
 std::mutex CDataHandler::remoteLock;
 std::mutex CDataHandler::deleteLock;
 std::vector<string> CDataHandler::deleteQueue;
@@ -231,6 +232,7 @@ void CDataHandler::LoadSettings() {
 	TrackedUrl = server + "/PluginTracked?code=" + UrlEncode(key);
 	RetrackUrl = server + "/PluginRetrack?code=" + UrlEncode(key);
 	CommandDoneUrl = server + "/PluginCommandDone?code=" + UrlEncode(key);
+	TypingStateUrl = server + "/PluginTypingState?code=" + UrlEncode(key);
 	CLogger::RemoteUrl = key.empty() ? "" : server + "/PluginLog?code=" + UrlEncode(key);
 	if (key.empty()) CLogger::Log(CLogType::WARN, "No API key in vnaaats.cfg - flight data cannot be saved to the server.", "CDataHandler::LoadSettings");
 }
@@ -1262,6 +1264,27 @@ vector<std::pair<string, CDataHandler::CTrackMemo>> CDataHandler::MemoSnapshot()
 void CDataHandler::QueueLocalCommand(const CRemoteCommand& cmd) {
 	std::lock_guard<std::mutex> lock(remoteLock);
 	remoteQueue.push_back(cmd);
+}
+
+// Called from the typing thread (not EuroScope's own): one short request. Older servers do not know it, so any failure just means "carry on".
+bool CDataHandler::TypingCheckin(int state, int done, int total) {
+	bool hold = false;
+	try {
+		string reqUrl = TypingStateUrl + "&me=" + UrlEncode(ControllerCallsign) + "&state=" + to_string(state) + "&done=" + to_string(done) + "&total=" + to_string(total);
+		LPCSTR lpcURL = reqUrl.c_str();
+		DeleteUrlCacheEntry(lpcURL);
+		CComPtr<IStream> pStream;
+		if (SUCCEEDED(FetchUrlStream(lpcURL, &pStream))) {
+			string body;
+			char buf[1024];
+			DWORD got = 0;
+			while (SUCCEEDED(pStream->Read(buf, sizeof(buf), &got)) && got > 0) body.append(buf, got);
+			auto j = json::parse(body);
+			hold = j.is_object() && j.value("hold", false);
+		}
+	}
+	catch (...) { hold = false; }
+	return hold;
 }
 
 void CDataHandler::ReportRemoteCommand(void* args) {

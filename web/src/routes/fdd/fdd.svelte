@@ -504,6 +504,12 @@
     <div class="flex-1"></div>
     <HandoffPanel />
     <ConflictAlarm />
+    {#if $rclAuto.typing && $rclAuto.typing.me === ($session.position ?? "").toUpperCase()}
+      <div class="tbtn border border-yellow-300 text-yellow-300 font-bold" role="status"
+        title="The plugin types messages into EuroScope with the keyboard. If you use the mouse or keyboard it pauses at once and carries on when you have been still for about 3 seconds.">
+        {#if $rclAuto.typing.state === 1}&#9208; Paused: waiting for you to stop using the mouse and keyboard ({$rclAuto.typing.seconds} s){:else}&#9000; Sending to EuroScope {Math.min($rclAuto.typing.done + 1, $rclAuto.typing.total)} of {$rclAuto.typing.total} ({$rclAuto.typing.seconds} s): please leave the mouse and keyboard{/if}
+      </div>
+    {/if}
     {#if $rclAuto.sender !== "" || $rclAuto.on}
       <button class="tbtn border {rclWarn > 0 && visualOn && tickN >= 0 ? 'nt-flash text-black font-bold border-blue-6' : $rclAuto.on ? 'bg-blue-3 border-blue-6' : 'bg-blue-3 border-red-400 text-red-200'}"
         title={($rclAuto.on ? "Automatic RCL REQ is ON: flights 30 to 60 minutes from oceanic entry (or within 470 nm if they have no times) that have not asked for clearance on natTrak are sent the reminder from " + ($rclAuto.sender || "an oceanic controller's EuroScope (none online right now)") + "." : "Automatic RCL REQ is OFF.") + " Click for details and settings." + ($rclAuto.error ? " Last problem: " + $rclAuto.error : "")}
