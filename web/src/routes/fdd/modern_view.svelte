@@ -10,6 +10,7 @@
   import NatTrakData from "./nattrak_data.svelte";
   import Situation from "./situation.svelte";
   import MapFlight from "./map_flight.svelte";
+  import MapNeighbours from "./map_neighbours.svelte";
   import { onDestroy } from "svelte";
   import { mapFirst } from "../../typescript/fdd/layout";
 
@@ -164,9 +165,12 @@
           <button class="mv-vb {view === 'lanes' ? 'on' : ''}" role="tab" aria-selected={view === "lanes"} on:click={() => setView("lanes")}>Tracks and time</button>
           <button class="mv-vb {view === 'map' ? 'on' : ''}" role="tab" aria-selected={view === "map"} on:click={() => setView("map")}>Map</button>
         </div>
-        <button slot="trail" class="mf-nt {outstanding.length > 0 ? 'has' : ''}" title="natTrak clearance requests waiting for you. Click to open the next one." on:click={nextOutstanding}>
-          natTrak: <b>{outstanding.length}</b> outstanding
-        </button>
+        <div slot="trail" class="mf-trail">
+          <MapNeighbours />
+          <button class="mf-nt {outstanding.length > 0 ? 'has' : ''}" title="natTrak clearance requests waiting for you. Click to open the next one." on:click={nextOutstanding}>
+            natTrak: <b>{outstanding.length}</b> outstanding
+          </button>
+        </div>
       </Situation>
       {#if cardCs !== ""}
         <div class="mf-card"><MapFlight callsign={cardCs} {tickN} on:close={() => (cardCs = "")} /></div>
@@ -316,6 +320,7 @@
   .mf-s2 { justify-content: space-between; font-size: 11px; color: #93A4B3; }
   .mf-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
   .mf-bar { display: flex; align-items: center; gap: 10px; padding: 3px 6px; border-bottom: 1px solid #243039; }
+  .mf-trail { display: inline-flex; align-items: center; gap: 10px; }
   .mf-nt { margin-left: 4px; border: 1px solid #33424D; background: #151C23; color: #B7C4CF; border-radius: 6px; padding: 2px 12px; cursor: pointer; font-size: 12px; }
   .mf-nt.has { background: #3A2E12; border-color: #F2B24C; color: #FFD98A; }
   .mf-nt b { font-family: 'JetBrains Mono', ui-monospace, monospace; }

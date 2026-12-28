@@ -95,7 +95,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.19.11"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.19.12"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -3692,7 +3692,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                                 q["routeEtas"] = " ".join(["--"] * len(new))
                     rec = store.upsert(q)
                     return self._send(200, rec) if rec else self._send(400, {"error": "callsign required"})
-                if p in ("/GetAllFlightData", "/GetNetworkTraffic", "/GetNatTrakData", "/GetSituation") and not self._read_ok(q):
+                if p in ("/GetAllFlightData", "/GetNetworkTraffic", "/GetNatTrakData", "/GetSituation", "/GetRoute") and not self._read_ok(q):
                     return self._send(401, {"error": "log in first and choose a position"})
                 if p == "/GetAllFlightData":
                     hidden = store.dismissed_set()
@@ -3707,6 +3707,17 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     if not (_sa and _sa.get("via") == "admin"):
                         return self._send(403, {"error": "the situation display is not open to controllers yet"})
                     return self._send(200, network.situation() if network else {"updated": None, "flights": []})
+                if p == "/GetRoute":                                       # a flight's filed route as map points, for drawing it on the situation display
+                    rec = store.get(q.get("callsign", "")) if q.get("callsign") else None
+                    if not rec:
+                        return self._send(404, {"error": "that flight is not on the list"})
+                    etas = str(rec.get("routeEtas", "")).split()
+                    pts = []
+                    for i, tok in enumerate(str(rec.get("route", "")).split()):
+                        ll = token_to_latlon(tok, cache.fixes) if tok.upper() != "AIRCRAFT" else None
+                        if ll:
+                            pts.append({"name": tok, "lat": ll[0], "lon": ll[1], "eta": etas[i] if i < len(etas) and etas[i] != "--" else ""})
+                    return self._send(200, {"callsign": rec.get("callsign", ""), "track": rec.get("track", ""), "points": pts})
                 if p == "/GetNatTrakData":
                     return self._send(200, natrak.all() if natrak else [])
                 if p == "/PostNamedFix":

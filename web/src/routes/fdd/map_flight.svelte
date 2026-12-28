@@ -4,6 +4,7 @@
   import { createEventDispatcher } from "svelte";
   import * as dataHandler from "../../typescript/fdd/data";
   import AcMenuCard from "./ac_menu_card.svelte";
+  import MapReplies from "./map_replies.svelte";
 
   export let callsign: string = "";
   export let tickN: number = 0;
@@ -33,6 +34,7 @@
       <span>{trackedBy ? "Tracked by " + trackedBy : "Not tracked"}</span>
     </div>
     {#key callsign}
+      <MapReplies {callsign} {tickN} />
       <AcMenuCard {callsign} compact={true} on:close={() => dispatch("close")} />
     {/key}
   {:else}

@@ -100,6 +100,15 @@ class T(unittest.TestCase):
         self.get("/UpdateFlightData?code=%s&callsign=BAW123&level=370&state=ISSUED" % KEY)
         self.assertEqual(json.loads(self.get("/GetSingleFlightData?callsign=BAW123")[1])[0]["assignedLevel"], 370)
 
+    def test_route_points_for_the_map(self):
+        self.get("/PostFlightData?code=%s&callsign=RTE1&route=51/50%%205330/30%%20ZZNOPE&routeEtas=1850%%201920%%201950" % KEY)
+        code, body = self.get("/GetRoute?callsign=rte1")
+        self.assertEqual(code, 200)
+        pts = json.loads(body)["points"]
+        self.assertEqual([p["name"] for p in pts], ["51/50", "5330/30"])               # a fix that cannot be placed is left out
+        self.assertEqual((pts[1]["lat"], pts[1]["lon"], pts[1]["eta"]), (53.5, -30.0, "1920"))
+        self.assertEqual(self.get("/GetRoute?callsign=NOSUCH1")[0], 404)
+
     def test_requires_key(self):
         self.assertEqual(self.get("/PostFlightData?callsign=X")[0], 401)
         self.assertEqual(self.get("/PostFlightData?code=wrong&callsign=X")[0], 401)

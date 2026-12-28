@@ -4,6 +4,8 @@
   // Built to stay readable when the NAT is busy: the default shows a small symbol for each flight and a tag only for the ones that matter.
   import { onMount, onDestroy } from "svelte";
   import * as dataHandler from "../../typescript/fdd/data";
+  import { neighbours, firsFor } from "../../typescript/fdd/neighbours";
+  import { cpdlcStatus, cpdlcAttention } from "../../typescript/fdd/cpdlc";
 
   export let items: any[] = [];            // the FDD's flights as derived by the new layout: { cs, tone, mine, tracked, lane, ac }
   export let selCs: string = "";
@@ -17,7 +19,8 @@
 
 
   type Fl = { cs: string; lat: number; lon: number; hdg: number; gs: number; alt: number; type: string; dep: string; arr: string; t0: number; mach?: number };
-  type Sym = { f: Fl; x: number; y: number; lat: number; lon: number; tone: string; mine: boolean; oceanic: boolean; alert: boolean; fl: number; track: string; mach: number };
+  type RoutePt = { name: string; lat: number; lon: number; eta: string };
+  type Sym = { f: Fl; x: number; y: number; lat: number; lon: number; tone: string; mine: boolean; oceanic: boolean; alert: boolean; fl: number; track: string; mach: number; voice: string; msg: boolean };
 
   // ---- the two looks ----
   const LOOKS: Record<string, any> = {
@@ -47,7 +50,7 @@
   $: keep("fir", showFir ? "1" : "0"); $: keep("fixes", showFixes ? "1" : "0"); $: keep("tracks", showTracks ? "1" : "0"); $: keep("trails", showTrails ? "1" : "0");
 
   // ---- map data ----
-  let map: { coast: number[][][]; fir: number[][][]; fixes: Record<string, number[]> } | null = null;
+  let map: { coast: number[][][]; fir: number[][][]; firId?: string[]; fixes: Record<string, number[]> } | null = null;
   let mapError: string = "";
   let flights: Fl[] = [];
   let feedTime: number = 0;
@@ -70,6 +73,26 @@
       for (const f of flights) { const t = trails.get(f.cs) || []; t.push([f.lat, f.lon]); if (t.length > 12) t.shift(); trails.set(f.cs, t); }
     } catch (e) { liveError = "The server could not be reached."; }
   }
+
+  // The selected flight's filed route (from the server's copy of its flight plan): a line through its fixes, with the times
+  let routePts: RoutePt[] = [];
+  let routeFor: string = "";
+  let routeAt: number = 0;
+  const routeCache: Map<string, { at: number; pts: RoutePt[] }> = new Map();
+  async function loadRoute(cs: string): Promise<void> {
+    routeFor = cs;
+    if (!cs || source !== "live") { routePts = []; return; }
+    const c = routeCache.get(cs);
+    if (c && Date.now() - c.at < 60000) { routePts = c.pts; return; }
+    routePts = c ? c.pts : [];
+    try {
+      const r = await fetch(apiBase + "/GetRoute?callsign=" + encodeURIComponent(cs), { credentials: "same-origin" });
+      const pts: RoutePt[] = r.ok ? ((await r.json()).points || []) : [];
+      routeCache.set(cs, { at: Date.now(), pts });
+      if (routeFor === cs) { routePts = pts; routeAt = Date.now(); draw(); }
+    } catch (e) { /* no route line this time */ }
+  }
+  $: loadRoute(selCs);
 
   // Invented traffic for testing how it looks when busy (not real flights)
   function demoFlights(n: number): Fl[] {
@@ -143,7 +166,7 @@
       const ds = source !== "live" ? demoState(f.cs) : null;
       const tone: string = ds ? ds.tone : it ? it.tone : "idle";
       const p = px(lat, lon);
-      out.push({ f, x: p[0], y: p[1], lat, lon, tone, mine: ds ? ds.mine : !!(it && it.mine), oceanic, alert: tone === "alert" || tone === "wait" || tone === "hand", fl, track: it ? String(it.lane || "") : "", mach: it && it.ac && it.ac.AssignedMach > 0 ? it.ac.AssignedMach : f.mach || 0 });
+      out.push({ f, x: p[0], y: p[1], lat, lon, tone, mine: ds ? ds.mine : !!(it && it.mine), oceanic, alert: tone === "alert" || tone === "wait" || tone === "hand", fl, track: it ? String(it.lane || "") : "", mach: it && it.ac && it.ac.AssignedMach > 0 ? it.ac.AssignedMach : f.mach || 0, voice: it && it.ac ? String(it.ac.VoiceMode || "") : "", msg: (($cpdlcStatus.unread || {})[f.cs] || 0) > 0 || $cpdlcAttention.has(f.cs) });
     }
     syms = out;
     shown = out.length;
@@ -175,7 +198,21 @@
       const line = (pts: number[][]): void => { ctx.beginPath(); for (let i = 0; i < pts.length; i++) { const p = px(pts[i][0], pts[i][1]); if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); } ctx.stroke(); };
       ctx.strokeStyle = C.coast; ctx.lineWidth = 1;
       for (const l of map.coast) line(l);
-      if (showFir) { ctx.strokeStyle = C.fir; ctx.lineWidth = 1.2; ctx.setLineDash([7, 4]); for (const l of map.fir) line(l); ctx.setLineDash([]); }
+      if (showFir) {
+        const on: Map<string, string> = new Map();        // boundary group -> the callsign(s) online for it
+        for (const s of $neighbours) if (s.online.length) for (const id of firsFor(s.nb.id)) on.set(id, (on.get(id) ? on.get(id) + " " : "") + s.online.map((c) => c.callsign).join(" "));
+        const ids = map.firId || [];
+        ctx.strokeStyle = C.fir; ctx.lineWidth = 1.2; ctx.setLineDash([7, 4]);
+        map.fir.forEach((l, i) => { if (!on.has(ids[i])) line(l); });
+        ctx.setLineDash([]);
+        if (on.size) {
+          ctx.strokeStyle = "#3fd07f"; ctx.lineWidth = 2.4; ctx.globalAlpha = 0.9;
+          const sums: Map<string, number[]> = new Map();
+          map.fir.forEach((l, i) => { const id = ids[i]; if (!on.has(id)) return; line(l); const a = sums.get(id) || [0, 0, 0]; for (const q of l) { a[0] += q[0]; a[1] += q[1]; a[2]++; } sums.set(id, a); });
+          ctx.globalAlpha = 1; ctx.fillStyle = "#3fd07f"; ctx.font = "12px " + FONT;
+          sums.forEach((a, id) => { const p = px(a[0] / a[2], a[1] / a[2]); p[0] = Math.max(50, Math.min(W - 70, p[0])); p[1] = Math.max(16, Math.min(H - 14, p[1])); const tx = Array.from(new Set((on.get(id) || "").split(" "))).slice(0, 2).join(" "); ctx.fillText(tx, p[0] - ctx.measureText(tx).width / 2, p[1]); });
+        }
+      }
     }
     // NAT tracks
     if (showTracks) {
@@ -223,7 +260,28 @@
         ctx.beginPath(); ctx.arc(p[0], p[1], 3, 0, 6.3); ctx.fill(); ctx.fillText("+" + m, p[0] - 8, p[1] - 7);
       }
     }
+    // the selected flight's filed route: the fixes it has passed are dim, the ones ahead are bright with their times
+    if (sel && routeFor === selCs && routePts.length > 1) {
+      const rp = routePts.map((q) => px(q.lat, q.lon));
+      let ni = 0, nd = 1e12;
+      rp.forEach((q, i) => { const d = (q[0] - sel.x) * (q[0] - sel.x) + (q[1] - sel.y) * (q[1] - sel.y); if (d < nd) { nd = d; ni = i; } });
+      const hh = (sel.f.hdg * Math.PI) / 180;
+      let ahead = ni;                                                    // the next fix is the nearest one, or the one after it when the nearest is behind
+      { const dx = rp[ni][0] - sel.x, dy = rp[ni][1] - sel.y; if (dx * Math.sin(hh) - dy * Math.cos(hh) < 0 && ni < rp.length - 1) ahead = ni + 1; }
+      ctx.lineWidth = 2; ctx.strokeStyle = C.sel;
+      for (let i = 1; i < rp.length; i++) { ctx.globalAlpha = i <= ahead ? 0.35 : 0.95; ctx.beginPath(); ctx.moveTo(rp[i - 1][0], rp[i - 1][1]); ctx.lineTo(rp[i][0], rp[i][1]); ctx.stroke(); }
+      ctx.globalAlpha = 0.95; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(sel.x, sel.y); ctx.lineTo(rp[ahead][0], rp[ahead][1]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = "11px " + FONT; ctx.fillStyle = C.sel;
+      rp.forEach((q, i) => {
+        ctx.globalAlpha = i < ahead ? 0.45 : 1;
+        ctx.fillRect(q[0] - 2.5, q[1] - 2.5, 5, 5);
+        const e = routePts[i].eta; const z = /^\d{4}$/.test(e) ? e + "Z" : e;
+        ctx.fillText(routePts[i].name + (z && i >= ahead ? " " + z : ""), q[0] + 5, q[1] - 5);
+      });
+      ctx.globalAlpha = 1;
+    }
     // symbols
+    const flashOn = Math.floor(Date.now() / 500) % 2 === 0;
     const boxes: number[][] = [];
     const vec = 14;
     const order = syms.slice().sort((a, b) => (a.alert ? 1 : 0) - (b.alert ? 1 : 0) || (a.f.cs === selCs ? 1 : 0) - (b.f.cs === selCs ? 1 : 0));
@@ -237,15 +295,20 @@
       if (s.oceanic) ctx.fill(); else ctx.stroke();
       if (s.alert) { ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(s.x, s.y, 9, 0, 6.3); ctx.stroke(); }
       if (s.f.cs === selCs) { ctx.strokeStyle = C.sel; ctx.lineWidth = 2; ctx.strokeRect(s.x - 12, s.y - 12, 24, 24); }
+      if (s.voice === "text" || s.voice === "receive") {                 // text-only (T) and receive-only (R) pilots: a small flag on the symbol
+        ctx.fillStyle = s.voice === "text" ? "#ff8a3d" : "#e6c84a"; ctx.fillRect(s.x - 16, s.y - 16, 9, 11);
+        ctx.fillStyle = "#000"; ctx.font = "10px " + FONT; ctx.fillText(s.voice === "text" ? "T" : "R", s.x - 14, s.y - 7);
+      }
+      if (s.msg && flashOn) { ctx.strokeStyle = "#ff4fd8"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s.x, s.y, 15, 0, 6.3); ctx.stroke(); }   // the pilot has sent a message
     }
     // tags: every flight has callsign and level (where there is room; the selected one, yours, those needing action and the one under the mouse always get one)
     ctx.font = "13px " + FONT;
-    const wantTag = (s: Sym): number => (s.f.cs === selCs ? 4 : s.f.cs === hover ? 3 : s.alert || s.mine ? 2 : s.oceanic || scope === "all" ? 1 : 0);
+    const wantTag = (s: Sym): number => (s.f.cs === selCs ? 4 : s.f.cs === hover ? 3 : s.alert || s.mine || s.msg ? 2 : s.oceanic || scope === "all" ? 1 : 0);
     const cand = syms.filter((s) => wantTag(s) > 0 && s.x > 0 && s.x < W && s.y > 0 && s.y < H).sort((a, b) => wantTag(b) - wantTag(a));
     const offs = [[8, -8], [8, 18], [-8, -8], [-8, 18], [8, -22], [8, 32]];
     for (const s of cand) {
       const want = wantTag(s);
-      const lines: string[] = [s.f.cs + " " + s.fl];
+      const lines: string[] = [s.f.cs + " " + s.fl + (s.voice === "text" ? " /T/" : s.voice === "receive" ? " /R/" : "") + (s.msg ? " MSG" : "")];
       if (want >= 3) {                                          // the selected flight (and the one under the mouse) shows everything
         lines.push((s.mach > 0 ? "M" + s.mach + " " : "") + (s.f.type || "") + " " + Math.round(s.f.gs) + "kt");
         if (s.f.dep || s.f.arr) lines.push((s.f.dep || "") + ">" + (s.f.arr || ""));
@@ -278,7 +341,7 @@
   }
 
   $: selTrack = (() => { const it = items.find((i) => String(i.cs) === selCs); return it ? String(it.lane || "") : ""; })();
-  $: if (canvas) { selCs, items, tickN, tagMach, tagType, tagDest, scope, source, showFir, showFixes, showTracks, showTrails, onlyMine, lvlLo, lvlHi, look, flights, map, draw(); }
+  $: if (canvas) { selCs, items, tickN, tagMach, tagType, tagDest, scope, source, showFir, showFixes, showTracks, showTrails, onlyMine, lvlLo, lvlHi, look, flights, map, routePts, $neighbours, $cpdlcStatus, $cpdlcAttention, draw(); }
 
   // ---- mouse: pan, zoom, pick ----
   let dragging = false, moved = false, lastX = 0, lastY = 0;
@@ -323,7 +386,7 @@
     loadLive();
     try { (document as any).fonts.load("13px ATC").then(() => draw()); } catch (e) { /* no font loading API: the fallback font is used */ }
     liveTimer = setInterval(loadLive, 15000);
-    timer = setInterval(draw, 1000);
+    timer = setInterval(draw, 500);
     ro = new ResizeObserver(() => { if (!wrap) return; W = Math.max(300, wrap.clientWidth); H = Math.max(240, wrap.clientHeight); if (!fitted) { fitted = true; fit(); } else draw(); });
     ro.observe(wrap);
   });
