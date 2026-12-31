@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## Unreleased
+- Website: a Support page that explains what the servers cost to run and how to donate towards them. Donations are voluntary and nothing changes for anyone who does not give.
+
 ## 2.19.18 - 2026-12-28
 - Behind the scenes: more groundwork for the same future display feature. Nothing changes for controllers yet.
 - Plugin: Behind the scenes: groundwork for testing. Nothing changes for controllers.
