@@ -22,6 +22,7 @@ const pages: { href: string; label: string }[] = [
     { href: "/status", label: "Server status" },
     { href: "/code-signing", label: "Code signing" },
     { href: "/privacy", label: "Privacy" },
+    { href: "/support", label: "Support vNAAATS" },
 ];
 const features: { href: string; title: string; text: string; icon: string; external?: boolean }[] = [
     { href: "https://github.com/garythms/vatsim-NAAATS-v2", external: true, title: "Oceanic EuroScope Plugin", text: "Oceanic clearances, track and route tools inside EuroScope.", icon: "M12 3v18M3 12h18M6 6l12 12M18 6L6 18" },
