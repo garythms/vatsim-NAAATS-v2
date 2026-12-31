@@ -4,7 +4,7 @@
   import * as site from "../typescript/site";
 
   // Where donations are collected (the Ko-fi page). Leave empty until the page exists: the button is then hidden.
-  const DONATE_URL = "";
+  const DONATE_URL = "https://ko-fi.com/ganderoceanic";
 
   // About what £20 is in each currency. Exchange rates move, so these are rounded and shown as approximate.
   const monthly = [
