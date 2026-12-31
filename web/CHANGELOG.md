@@ -2,7 +2,7 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
-## Unreleased
+## 2.19.19 - 2026-12-31
 - Website: a Support page that explains what the servers cost to run and how to donate towards them. Donations are voluntary and nothing changes for anyone who does not give.
 
 ## 2.19.18 - 2026-12-28
