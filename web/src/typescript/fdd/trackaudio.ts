@@ -5,7 +5,7 @@
 import { writable, get } from "svelte/store";
 
 export type Talk = { who: string; mine: boolean; freq: string; ts: number; secs: number };
-export type TaState = { enabled: boolean; link: "off" | "up"; rx: { who: string; freq: string; since: number } | null; tx: boolean; history: Talk[] };
+export type TaState = { enabled: boolean; link: "off" | "up"; rx: { who: string; freq: string; since: number } | null; tx: boolean; history: Talk[]; source?: "vatsys" };
 
 const EN_KEY = "vnaaats.trackaudio";
 const HIST_KEY = "vnaaats.taHistory";
@@ -123,6 +123,7 @@ function schedule(): void { if (running) { clearTimeout(retry); retry = setTimeo
 
 export function start(): void {
   upd((s) => { s.enabled = isEnabled(); s.history = loadHist(); });
+  startVatsys();
   if (!isEnabled() || running) return;
   running = true;
   connect();
@@ -150,4 +151,49 @@ export function lastRx(s: TaState): Talk | null { return s.history.find((t) => !
 export function hhmmss(ts: number): string {
   const d = new Date(ts * 1000);
   return [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()].map((n) => String(n).padStart(2, "0")).join(":") + "Z";
+}
+
+
+/*
+ *  vatSys: a controller who uses vatSys's own voice has no TrackAudio. The vNAAATS bridge in vatSys tells the server who it hears
+ *  and the server hands that on (/rx/status). It feeds the same state as TrackAudio, so the talker box, Last RX list and F3 work.
+ *  It is used only while the bridge is reporting; TrackAudio, if it is connected, is left alone.
+ */
+const VATSYS_POLL_MS = 1500;
+let vTimer: any = null;
+let vLive: Record<string, string> = {};            // callsign -> frequency, those the bridge says are talking now
+
+export type VatsysRx = { active?: boolean; talking?: { who: string; freq: string; since: number }[] };
+
+/** Apply one /rx/status answer. Exported so it can be tested without a server. */
+export function feedVatsys(st: VatsysRx | null | undefined): void {
+  const talking = st && st.active && Array.isArray(st.talking) ? st.talking : [];
+  const active = !!(st && st.active);
+  if (active && get(ta).link !== "up") upd((s) => { s.enabled = true; s.link = "up"; s.source = "vatsys"; });
+  if (!active && get(ta).source === "vatsys") upd((s) => { s.enabled = isEnabled(); s.link = "off"; s.rx = null; s.source = undefined; });
+  if (!active && Object.keys(vLive).length === 0) return;
+  const now: Record<string, string> = {};
+  for (const t of talking) now[String(t.who).toUpperCase()] = String(t.freq ?? "");
+  for (const who of Object.keys(vLive)) {
+    if (!(who in now)) handle(JSON.stringify({ type: "kRxEnd", value: { callsign: who, pFrequencyHz: Number(vLive[who]) * 1e6 } }));
+  }
+  for (const who of Object.keys(now)) {
+    if (!(who in vLive)) handle(JSON.stringify({ type: "kRxBegin", value: { callsign: who, pFrequencyHz: Number(now[who]) * 1e6 } }));
+  }
+  vLive = now;
+}
+
+async function pollVatsys(): Promise<void> {
+  try {
+    const r = await fetch(((import.meta as any).env?.VITE_API_BASE ?? "") + "/rx/status", { credentials: "same-origin" });
+    feedVatsys(r.ok ? await r.json() : null);
+  } catch (e) { feedVatsys(null); }
+}
+export function startVatsys(): void {
+  if (vTimer) return;
+  pollVatsys();
+  vTimer = setInterval(pollVatsys, VATSYS_POLL_MS);
+}
+export function stopVatsys(): void {
+  clearInterval(vTimer); vTimer = null; feedVatsys(null);
 }

@@ -527,6 +527,52 @@ class ContactMeTest(unittest.TestCase):
         self.assertNotIn("cmAt", store.get("AFR4N"))                              # released afterwards: the outline stays gone
 
 
+class PilotChatHttpTest(unittest.TestCase):
+    def test_intake_and_signed_out_access(self):
+        tmp = tempfile.mkdtemp()
+        store = s.FlightStore(os.path.join(tmp, "pc.db"))
+        srv = s.ThreadingHTTPServer(("127.0.0.1", 0), s.make_handler(s.TrackCache(s.load_fixes()), store, KEY))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d" % srv.server_port
+        def get(p):
+            try:
+                with urllib.request.urlopen(base + p) as r:
+                    return r.status, json.loads(r.read().decode())
+            except urllib.error.HTTPError as e:
+                return e.code, {}
+        try:
+            self.assertEqual(get("/PluginChatIn?code=bad&me=CZQO_FSS&from=BAW123&text=hi")[0], 401)
+            self.assertEqual(get("/PluginChatIn?code=%s&me=czqo_fss&from=baw123&text=Request%%20FL370&kind=PM" % KEY), (200, {"ok": True, "stored": True}))
+            self.assertEqual(get("/PluginChatIn?code=%s&me=CZQO_FSS&from=SERVER&text=x" % KEY), (200, {"ok": True, "stored": False}))
+            self.assertEqual(get("/chat/status")[0], 401)                          # the FDD endpoints need a sign-in
+            self.assertEqual(get("/chat/messages?callsign=BAW123")[0], 401)
+        finally:
+            srv.shutdown()
+
+
+class RadioRxHttpTest(unittest.TestCase):
+    def test_bridge_report_and_signed_out_access(self):
+        tmp = tempfile.mkdtemp()
+        store = s.FlightStore(os.path.join(tmp, "rx.db"))
+        srv = s.ThreadingHTTPServer(("127.0.0.1", 0), s.make_handler(s.TrackCache(s.load_fixes()), store, KEY))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d" % srv.server_port
+        def get(p):
+            try:
+                with urllib.request.urlopen(base + p) as r:
+                    return r.status, json.loads(r.read().decode())
+            except urllib.error.HTTPError as e:
+                return e.code, {}
+        try:
+            self.assertEqual(get("/PluginRx?code=bad&me=CZQO_FSS&who=BAW1")[0], 401)
+            self.assertEqual(get("/PluginRx?code=%s&who=BAW1" % KEY)[0], 400)                       # no position
+            self.assertEqual(get("/PluginRx?code=%s&me=czqo_fss&who=baw1,dlh2&freq=123.45,127.9" % KEY), (200, {"ok": True, "talking": 2}))
+            self.assertEqual(get("/PluginRx?code=%s&me=CZQO_FSS&who=" % KEY), (200, {"ok": True, "talking": 0}))   # quiet again
+            self.assertEqual(get("/rx/status")[0], 401)                                             # the FDD endpoint needs a sign-in
+        finally:
+            srv.shutdown()
+
+
 class RetrackTest(unittest.TestCase):
     def test_journal(self):
         tmp = tempfile.mkdtemp()

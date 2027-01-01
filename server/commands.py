@@ -12,7 +12,7 @@ import re
 import threading
 import time
 
-TYPES = ("track", "untrack", "transfer", "selcal", "contactme", "natmsg", "planget", "planset", "routeset", "highlight", "takeover")   # planget/planset/selcal/contactme/natmsg are typed into EuroScope by the plugin (autotype=1)
+TYPES = ("track", "untrack", "transfer", "selcal", "contactme", "natmsg", "planget", "planset", "routeset", "highlight", "takeover", "chatmsg")   # planget/planset/selcal/contactme/natmsg are typed into EuroScope by the plugin (autotype=1)
 TTL_SECONDS = 60           # an unclaimed command is dropped after this (old clicks must not fire minutes later)
 KEEP_SECONDS = 600         # finished commands stay readable this long
 SELCAL_OK = re.compile(r"[A-Z0-9]{4}")   # VATSIM pilots can use any four letters or numbers
@@ -219,6 +219,15 @@ def clean_command(body):
             args = {"text": ".msg " + cs + " " + voice_head(body) + VOICEMSG_AUTO[len(VOICEMSG_HEAD):] % (station, " on " + freq if re.fullmatch(r"1[0-3]\d\.\d{1,3}", freq) and freq != "199.998" else "") + tail.strip()}
         else:
             args = {"text": ".msg " + cs + " " + natmsg_head(str(body.get("fix", "")).upper(), str(body.get("tmi", ""))) + contact_tail_for(body, str(body.get("station", "")).strip(), str(body.get("freq", "")).strip()) + NATMSG_FOOT}
+    elif typ == "chatmsg":                   # a reply typed on the FDD strip: a private message to the pilot (EuroScope types .msg; vatSys sends it directly)
+        raw = str(body.get("text", ""))
+        txt = " ".join("".join(ch for ch in raw if ch >= " " and ch != "\x7f").split())
+        if not txt:
+            return None, None, None, "type a message first"
+        if len(txt) > 400 or any(ch < " " or ch == "\x7f" for ch in raw.strip()):
+            return None, None, None, "the message is too long (400 characters) or has characters that cannot be sent"
+        via = "radio" if str(body.get("via", "")).lower() == "radio" or cs == "FREQ" else "pm"
+        args = {"text": "" if cs == "FREQ" else ".msg " + cs + " " + txt, "chat": txt, "via": via}     # FREQ: a message to the whole frequency, not to a pilot   # via radio: text on the frequency (vatSys bridge only; EuroScope sends it privately)
     elif typ in ("planget", "highlight", "takeover"):      # highlight: the plugin circles the aircraft in white for a few seconds
         args = {}
     elif typ == "routeset":                  # only the route: the FDD route edit, passed to the controller tracking the aircraft so EuroScope has it too

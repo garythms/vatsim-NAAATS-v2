@@ -63,6 +63,8 @@ import rcl_auto as rcl_auto_mod
 import contact_all as contact_all_mod
 import pos_close as pos_close_mod
 import members as members_mod
+import pilotchat as pilotchat_mod
+import radio_rx as radio_rx_mod
 import usage as usage_mod
 import usersettings as usersettings_mod
 import pluginfiles as pluginfiles_mod
@@ -105,7 +107,7 @@ def qualifies(cid, rating, members=None):
     return rating in OCEANIC_RATINGS or (members is not None and members.has_pass(cid))
 
 
-SERVER_VERSION = "2.19.13"      # shown at /health so you can tell which version is running
+SERVER_VERSION = "2.19.14"      # shown at /health so you can tell which version is running
 STARTED_AT = time.time()
 SECTOR_RELEASE_URL = os.environ.get("VNAAATS_SECTOR_RELEASE", "https://api.github.com/repos/garythms/vatsim-NAAATS-v2/releases/tags/sector-pack")   # 'off' hides it on the status page
 _sector_cache = {"at": 0.0, "val": None}
@@ -2107,6 +2109,22 @@ def contactme_telex(cpdlc, network, pos, cs):
         log.warning("contact me telex to %s failed: %s", cs, e)
 
 
+def contactme_chat_text(network, pos, wait=False):
+    """The Contact Me private message (same wording as the EuroScope plugin types), or "" when this position's frequency is not known yet."""
+    try:
+        freq = ""
+        if network:
+            with network.lock:
+                freq = next((c.get("frequency", "") for c in network.controllers if str(c.get("callsign", "")).upper() == str(pos).upper()), "")
+        f = "%.3f" % float(freq)
+    except (TypeError, ValueError):
+        return ""
+    if f == "199.998":
+        return ""
+    return "*THIS IS AN AUTOMATED MESSAGE* - Please contact %s on %s ** CALLSIGN ONLY **%s" % (
+        cpdlc_mod.station_display_name(pos) or pos, f, " - Please wait 1-2 minutes before calling" if wait else "")
+
+
 def has_left_oca(rec, pos):
     """True when this flight is more than 100 nm past the far edge of the oceanic area: it is no longer shown. Tango routes (Shanwick to Iceland)
     and flights whose direction or position is unknown are never dropped."""
@@ -2216,6 +2234,10 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
         return "unknown"
 
     usettings = usersettings_mod.UserSettings(store)
+    radio_rx = radio_rx_mod.RadioRx()                  # who is talking on a vatSys controller's frequencies (reported by the vatSys bridge)
+    chat = pilotchat_mod.PilotChat(store)               # what pilots send to a controller's vatSys, and what we send them, per callsign
+    chat_hits = {}                                      # plugin position -> times of its recent /PluginChatIn calls (a limit, not a promise)
+    rx_hits = {}                                        # plugin position -> times of its recent /PluginRx calls
     usage = usage_mod.Usage(store)
     relief_jobs = {}                                    # 'RELIEF <pos> (<name>)' -> {token, pending, failed, ts}: the relieved controller's CPDLC station closes when every aircraft has been taken
     relief_lock = threading.Lock()
@@ -2911,6 +2933,11 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         relief_jobs[by] = {"token": self._token(), "pending": set(cs_list), "failed": False, "partial": partial, "ts": time.time()}
                     log.info("Relief of %s by %s started by %s: %d of %d aircraft%s, %d told on CPDLC", pos, target, sess["name"], len(cs_list), len(mine), " (the rest stay)" if partial else "", len(told))
                     return self._send(200, {"commands": ids, "cpdlcTold": told})
+                if p == "/chat/seen":
+                    if not self._session():
+                        return self._send(401, {"error": "log in first"})
+                    chat.mark_seen(str(body.get("callsign", "")))
+                    return self._send(200, {"ok": True})
                 if p == "/cmd/queue":
                     sess = self._session()
                     if not sess:
@@ -3386,6 +3413,59 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                             live = {x["key"]: x["tier"] for x in pairs}
                             update_conflict_acks(acks, conflict_ack_gone.setdefault(me, {}), live, time.time())
                     return self._send(200, {"ok": True})
+                if p == "/PluginRx":                          # the vatSys bridge reports who it is hearing on the controller's frequencies
+                    bad = key_problem(q.get("code", ""))
+                    if bad:
+                        return self._send(401, {"error": "bad key", "reason": bad})
+                    me = re.sub(r"[^A-Z0-9_\-]", "", q.get("me", "").upper())[:16]
+                    if not me:
+                        return self._send(400, {"error": "me is needed"})
+                    now = time.time()
+                    hits = [t for t in rx_hits.get(me, []) if now - t < 10]
+                    if len(hits) >= 40:
+                        return self._send(429, {"error": "too many reports"})
+                    hits.append(now)
+                    rx_hits[me] = hits
+                    who = radio_rx_mod.clean_callsigns(q.get("who", ""))
+                    freqs = [f for f in q.get("freq", "").split(",")]
+                    talkers = [{"who": w, "freq": freqs[i] if i < len(freqs) else ""} for i, w in enumerate(who)]
+                    busy = radio_rx.report(me, talkers, now)
+                    if rcl is not None:
+                        rcl.set_radio_busy(me, busy)          # Auto RCL waits while anybody is talking, as it does with TrackAudio
+                    return self._send(200, {"ok": True, "talking": len(talkers)})
+                if p == "/rx/status":                         # the FDD: what the vatSys bridge hears (active is false when it is not reporting)
+                    sess = self._session()
+                    if not sess:
+                        return self._send(401, {"error": "log in first"})
+                    return self._send(200, radio_rx.status(sess["position"], time.time()))
+                if p == "/PluginChatIn":                      # the vatSys bridge hands over text a pilot sent to its controller
+                    bad = key_problem(q.get("code", ""))
+                    if bad:
+                        return self._send(401, {"error": "bad key", "reason": bad})
+                    me = re.sub(r"[^A-Z0-9_\-]", "", q.get("me", "").upper())[:16]
+                    now = time.time()
+                    hits = [t for t in chat_hits.get(me, []) if now - t < 60]
+                    if len(hits) >= 120:
+                        return self._send(429, {"error": "too many messages a minute"})
+                    hits.append(now)
+                    chat_hits[me] = hits
+                    try:
+                        ts = float(q.get("ts", "")) if q.get("ts", "") else None
+                    except ValueError:
+                        ts = None
+                    mid = chat.add_in(q.get("from", ""), q.get("text", ""), "RADIO" if q.get("kind") == "RADIO" else "PM", me, ts)
+                    if mid:
+                        log.info("Pilot chat: %s -> %s (%s), %d characters", str(q.get("from", ""))[:12], me, q.get("kind", "PM"), len(q.get("text", "")))
+                    return self._send(200, {"ok": True, "stored": bool(mid)})
+                if p == "/chat/status":                       # the FDD: who has written, how many are unread
+                    if not self._session():
+                        return self._send(401, {"error": "log in first"})
+                    return self._send(200, chat.status())
+                if p == "/chat/messages":                     # the FDD: the whole conversation with one pilot
+                    if not self._session():
+                        return self._send(401, {"error": "log in first"})
+                    cs = re.sub(r"[^A-Z0-9_\-]", "", q.get("callsign", "").upper())[:12]
+                    return self._send(200, chat.messages(cs, to_int(q.get("after"), 0)))
                 if p == "/PluginTracked":                     # the plugin reports which aircraft this controller is tracking
                     bad = key_problem(q.get("code", ""))
                     if bad:
@@ -3452,8 +3532,13 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     if bad:
                         return self._send(401, {"error": "bad key", "reason": bad})
                     if rcl:
-                        rcl.note_poll(q.get("me", ""))
-                    return self._send(200, queue.pending_for(q.get("me", "")))
+                        rcl.note_poll(q.get("me", ""), q.get("kind", ""))
+                    cmds = queue.pending_for(q.get("me", ""))
+                    if str(q.get("kind", "")).lower() == "vatsys":       # the vatSys bridge sends Contact Me itself, as a private message with the wording EuroScope uses
+                        for cmd in cmds:
+                            if cmd.get("type") == "contactme":
+                                cmd["args"] = dict(cmd.get("args") or {}, chat=contactme_chat_text(network, q.get("me", ""), str((cmd.get("args") or {}).get("text", "")).endswith(" wait")))
+                    return self._send(200, cmds)
                 if p == "/PluginTypingState":                              # the plugin's typing run: waiting for the controller to stop, typing, or finished
                     bad = key_problem(q.get("code", ""))
                     if bad:
@@ -3466,6 +3551,10 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._send(401, {"error": "bad key", "reason": bad})
                     ok = q.get("ok", "0") == "1"
                     c = queue.done(to_int(q.get("id"), 0), ok, q.get("msg", ""))
+                    if c and ok and c["type"] in ("natmsg", "chatmsg", "contactme"):   # keep what we told the pilot, for the strip's history
+                        a = c.get("args") or {}
+                        said = a.get("chat") or re.sub(r"^\.msg \S+ ", "", a.get("text", "")) if c["type"] != "contactme" else "Contact Me sent: please call the controller on voice."
+                        chat.add_out(c["callsign"], said, c.get("by", ""), c.get("target", ""), "RADIO" if "on frequency" in q.get("msg", "").lower() else "PM")   # the plugin says "on frequency" when it really used the frequency
                     if c and ok and c["type"] == "contactme":                 # remember it: the strip turns yellow, then red
                         base = None
                         if network and not store.get(c["callsign"]):
