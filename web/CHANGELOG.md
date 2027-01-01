@@ -2,6 +2,10 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.19.20 - 2027-01-01
+- Radio: the talker box, Last RX, F3 and Auto RCL hold can now also be fed from a controller client's own voice, as well as TrackAudio. Only callsigns and the frequency are passed on; nothing is recorded. Server deploy needed.
+- Pilot chat on the strip: when a pilot messages you in vatSys, the strip flashes with a chat badge and the header shows a Pilot chat button. The panel keeps the whole conversation with each pilot for 3 days (including Auto RCL and Contact Me messages), with one-tap replies (Roger, Negative, Standby, Contact me) and a box for your own wording. Needs the vatSys bridge; with EuroScope only the messages you send are listed.
+
 ## 2.19.19 - 2026-12-31
 - Website: a Support page that explains what the servers cost to run and how to donate towards them. Donations are voluntary and nothing changes for anyone who does not give.
 

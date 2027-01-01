@@ -713,6 +713,24 @@ class StartupAndContactTests(Base):
         self.poll(); self.assertEqual(self.rcl.tick(), "BAW1")          # now the RCL reminder
         self.assertFalse(self.rcl.status()["startup"]["ask"])
 
+    def test_vatsys_bridge_sends_at_once_with_no_question(self):
+        # the bridge sends the messages itself: no start-up box, no countdown, Contact Me first and then the reminders
+        self.settle(); self.rcl.note_poll("CZQO_CTR", "vatsys")
+        self.assertIsNone(self.rcl.tick())
+        st = self.rcl.status()
+        self.assertFalse(st["startup"]["ask"])
+        self.assertIsNone(st["startingInSeconds"])
+        got = self.q.pending_for("CZQO_CTR")
+        self.assertEqual([c["type"] for c in got], ["contactme", "contactme"])
+        for c in got: self.q.done(c["id"], True, "ok")
+        self.t[0] += 3
+        self.poll(); self.rcl.note_poll("CZQO_CTR", "vatsys")
+        self.assertEqual(self.rcl.tick(), "BAW1")
+
+    def test_a_euroscope_sender_is_still_asked(self):
+        self.settle(); self.rcl.tick()
+        self.assertTrue(self.rcl.status()["startup"]["ask"])
+
     def test_postpone_asks_again_later(self):
         self.settle(); self.rcl.tick()
         self.rcl.startup_answer(False)
