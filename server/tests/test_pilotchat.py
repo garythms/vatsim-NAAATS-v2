@@ -71,6 +71,9 @@ class PilotChatTests(unittest.TestCase):
         self.assertEqual((typ, cs), ("chatmsg", "BAW123"))
         self.assertEqual(args["text"], ".msg BAW123 Standby, one moment")
         self.assertEqual(args["chat"], "Standby, one moment")
+        self.assertEqual(args["via"], "pm")
+        self.assertEqual(cm.clean_command({"type": "chatmsg", "callsign": "BAW123", "text": "Standby", "via": "RADIO"})[2]["via"], "radio")
+        self.assertEqual(cm.clean_command({"type": "chatmsg", "callsign": "BAW123", "text": "Standby", "via": "x"})[2]["via"], "pm")
         for bad in ("", "   ", "x" * 401, "bad\x00text"):
             self.assertIsNotNone(cm.clean_command({"type": "chatmsg", "callsign": "BAW123", "text": bad})[3])
 

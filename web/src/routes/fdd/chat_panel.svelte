@@ -5,12 +5,17 @@
   import { chatOpen, chatMessages, QUICK, send, close, contactMeText } from "../../typescript/fdd/chat";
 
   let text = "";
+  let via: "pm" | "radio" = "pm";
+  let pickedFor = "";        // the aircraft the switch was set for (so it follows the pilot: frequency text is answered on the frequency)
   let busy = false;
   let note = "";
   let noteOk = true;
   let box: HTMLDivElement;
 
   $: cs = $chatOpen;
+  // When the pilot's latest message came on the frequency, answer there by default; a private message gets a private answer. The controller can switch.
+  $: if (cs !== pickedFor && $chatMessages.length > 0) { pickedFor = cs; via = [...$chatMessages].reverse().find((m) => m.dir === "IN")?.kind === "RADIO" ? "radio" : "pm"; }
+  $: if (!cs) pickedFor = "";
   afterUpdate(() => { if (box) box.scrollTop = box.scrollHeight; });
 
   function when(ts: number): string {
@@ -21,7 +26,7 @@
   async function go(t: string): Promise<void> {
     if (busy || !t.trim()) return;
     busy = true; note = "";
-    const err = await send(cs, t);
+    const err = await send(cs, t, via);
     busy = false;
     noteOk = err === "";
     note = err === "" ? "Sent." : err;
@@ -53,6 +58,11 @@
         </div>
       {/each}
     </div>
+    <div class="chat-via">
+      <span>Reply</span>
+      <button class:on={via === "pm"} on:click={() => (via = "pm")} title="Only this pilot sees it">privately</button>
+      <button class:on={via === "radio"} on:click={() => (via = "radio")} title="Everyone on your frequency sees it. Needs the vatSys bridge: EuroScope sends it privately.">on frequency</button>
+    </div>
     <div class="chat-quick">
       {#each QUICK as q}<button disabled={busy} on:click={() => go(q.text)}>{q.label}</button>{/each}
       <button disabled={busy} on:click={contactMe} title="Sends your frequency">Contact me</button>
@@ -80,6 +90,9 @@
   .chat-bubble.in { background: #ecfccb; color: #111; }
   .chat-bubble.out { background: #dbeafe; color: #111; }
   .chat-meta { font-size: 0.65rem; opacity: 0.65; margin-top: 1px; }
+  .chat-via { display: flex; align-items: center; gap: 4px; padding: 2px 8px 0; font-size: 0.72rem; }
+  .chat-via button { padding: 1px 8px; border: 1px solid #6b7280; border-radius: 10px; background: #111827; }
+  .chat-via button.on { background: #2563eb; border-color: #93c5fd; font-weight: bold; }
   .chat-quick { display: flex; gap: 4px; padding: 4px 8px; flex-wrap: wrap; }
   .chat-quick button { flex: 1; padding: 3px 4px; background: #374151; border: 1px solid #6b7280; border-radius: 4px; font-size: 0.8rem; }
   .chat-quick button:hover:not(:disabled) { background: #4b5563; }

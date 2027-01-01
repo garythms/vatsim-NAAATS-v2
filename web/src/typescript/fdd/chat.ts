@@ -89,10 +89,10 @@ export const QUICK: { label: string; text: string }[] = [
 ];
 
 /** Send a message to the pilot. Returns "" when the controller's plugin carried it out, else why not. */
-export async function send(callsign: string, text: string): Promise<string> {
+export async function send(callsign: string, text: string, via: "pm" | "radio" = "pm"): Promise<string> {
   const t = text.trim();
   if (!t) return "Type a message first.";
-  const id = await queueCommand({ type: "chatmsg", callsign, text: t });
+  const id = await queueCommand({ type: "chatmsg", callsign, text: t, via });
   if (typeof id === "string") return id;
   for (let i = 0; i < 12; i++) {
     await new Promise((r) => setTimeout(r, 1000));

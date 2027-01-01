@@ -226,7 +226,7 @@ def clean_command(body):
             return None, None, None, "type a message first"
         if len(txt) > 400 or any(ch < " " or ch == "\x7f" for ch in raw.strip()):
             return None, None, None, "the message is too long (400 characters) or has characters that cannot be sent"
-        args = {"text": ".msg " + cs + " " + txt, "chat": txt}
+        args = {"text": ".msg " + cs + " " + txt, "chat": txt, "via": "radio" if str(body.get("via", "")).lower() == "radio" else "pm"}   # via radio: text on the frequency (vatSys bridge only; EuroScope sends it privately)
     elif typ in ("planget", "highlight", "takeover"):      # highlight: the plugin circles the aircraft in white for a few seconds
         args = {}
     elif typ == "routeset":                  # only the route: the FDD route edit, passed to the controller tracking the aircraft so EuroScope has it too

@@ -3505,7 +3505,7 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     if c and ok and c["type"] in ("natmsg", "chatmsg", "contactme"):   # keep what we told the pilot, for the strip's history
                         a = c.get("args") or {}
                         said = a.get("chat") or re.sub(r"^\.msg \S+ ", "", a.get("text", "")) if c["type"] != "contactme" else "Contact Me sent: please call the controller on voice."
-                        chat.add_out(c["callsign"], said, c.get("by", ""), c.get("target", ""))
+                        chat.add_out(c["callsign"], said, c.get("by", ""), c.get("target", ""), "RADIO" if "on frequency" in q.get("msg", "").lower() else "PM")   # the plugin says "on frequency" when it really used the frequency
                     if c and ok and c["type"] == "contactme":                 # remember it: the strip turns yellow, then red
                         base = None
                         if network and not store.get(c["callsign"]):
