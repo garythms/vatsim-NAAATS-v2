@@ -1,0 +1,54 @@
+name: Build FDD Developer
+# FDD Developer: the FDD for Windows app built with the "developer" feature (see launcher/DEVELOPER.md). It is for testing only and is never published:
+# the installer is kept as a build artifact of this run (GitHub > Actions > this run > Artifacts), not as a release, and it has no updater.
+on:
+  push:
+    branches: ['fdd-developer']
+    paths: ['launcher/**', '.github/workflows/fdd-developer.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fdd-developer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            launcher/target
+          key: launcher-developer-${{ hashFiles('launcher/**/Cargo.toml') }}
+      - name: Test the file handling
+        working-directory: launcher
+        run: cargo test -p vnaaats-core
+      - name: Install the Tauri tool
+        run: npm install -g @tauri-apps/cli@2
+      - name: Number this build
+        shell: pwsh
+        run: |
+          $v = "0.2.${{ github.run_number }}"
+          $f = "launcher/app/src-tauri/tauri.developer.conf.json"
+          (Get-Content $f -Raw) -replace '"version": "0\.2\.0"', ('"version": "' + $v + '"') | Set-Content $f -NoNewline
+          echo "APP_VERSION=$v" >> $env:GITHUB_ENV
+      - name: Remove installers left in the cache by earlier builds
+        shell: pwsh
+        run: Remove-Item launcher/target/release/bundle/nsis -Recurse -Force -ErrorAction SilentlyContinue
+      - name: Build FDD Developer
+        working-directory: launcher/app/src-tauri
+        run: tauri build --features developer --config tauri.developer.conf.json
+      - name: Collect this build's installer
+        shell: pwsh
+        run: |
+          $exe = Get-Item ("launcher/target/release/bundle/nsis/FDD Developer_" + $env:APP_VERSION + "_x64-setup.exe")
+          New-Item -ItemType Directory -Path dist-developer | Out-Null
+          Copy-Item $exe.FullName dist-developer/FDD-Developer-Setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FDD-Developer-windows
+          path: dist-developer/FDD-Developer-Setup.exe
+          if-no-files-found: error
+          retention-days: 30

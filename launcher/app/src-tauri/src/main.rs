@@ -1,6 +1,11 @@
 // The vNAAATS app: a window around https://vnaaats.com/fdd plus a few jobs a web page cannot do
 // (find the plugin, check and replace the DLL, save the key into vnaaats.cfg, start EuroScope and VACS).
 // Only pages from vnaaats.com may use these jobs.
+//
+// FDD Developer: the same app built with `--features developer` (see launcher/DEVELOPER.md). It is a separate install that never updates itself and
+// does not make the app's own "before you start" checks (plugin version, airline list, sector pack, access key, first-run setup), so the display
+// opens straight away, for testing with something other than EuroScope (for example the vNAAATS Bridge plugin for vatSys). The server's own checks
+// (VATSIM sign-in and rating, a live controller position) are NOT touched: nothing here can skip them.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde::{Deserialize, Serialize};
@@ -11,6 +16,9 @@ use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 const SITE: &str = "https://vnaaats.com";
+
+/// True in the FDD Developer build.
+const DEVELOPER: bool = cfg!(feature = "developer");
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 struct Saved {
@@ -184,9 +192,45 @@ struct Status {
     timings: Vec<String>,               // how long each check took ("sector pack 1.2s"), also written to startup-timings.log
 }
 
+/// FDD Developer: the answer to "is everything in order on this computer?" is always yes, without looking (no plugin, sector pack or key is needed).
+fn developer_status() -> Status {
+    Status {
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        root: Some("FDD Developer (no plugin folder)".to_string()),
+        euroscope: None,
+        vacs: None,
+        afv: None,
+        trackaudio: None,
+        dll_found: true,
+        dll_path: None,
+        dll_sha: None,
+        dll_copies: 0,
+        stale_copies: 0,
+        latest_version: None,
+        latest_sha: None,
+        up_to_date: Some(true),
+        airlines_found: true,
+        airlines_up_to_date: Some(true),
+        font_found: true,
+        cfg_exists: true,
+        cfg_has_key: true,
+        cfg_contact_key: None,
+        euroscope_running: false,
+        sector_name: None,
+        sector_up_to_date: Some(true),
+        key_status: Some("ok".to_string()),
+        key_expires: None,
+        error: None,
+        timings: vec!["FDD Developer: startup checks skipped".to_string()],
+    }
+}
+
 #[tauri::command]
 async fn status(window: WebviewWindow, app: tauri::AppHandle) -> Result<Status, String> {
     check_origin(&window)?;
+    if DEVELOPER {
+        return Ok(developer_status());
+    }
     let saved = load(&app);
     let t0 = std::time::Instant::now();
     // The three network questions are asked at the same time, each given 10 seconds at most, so a slow connection (or a slow DNS lookup under Wine)
@@ -948,6 +992,9 @@ struct AppUpdate {
 #[tauri::command]
 async fn app_update_check(window: WebviewWindow, app: tauri::AppHandle) -> Result<Option<AppUpdate>, String> {
     check_origin(&window)?;
+    if DEVELOPER {
+        return Ok(None);            // FDD Developer never offers the normal app's updates (they would replace it with the normal app)
+    }
     use tauri_plugin_updater::UpdaterExt;
     let up = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
     Ok(up.map(|u| AppUpdate { version: u.version.clone(), notes: u.body.clone().unwrap_or_default() }))
@@ -957,6 +1004,9 @@ async fn app_update_check(window: WebviewWindow, app: tauri::AppHandle) -> Resul
 #[tauri::command]
 async fn app_update_install(window: WebviewWindow, app: tauri::AppHandle) -> Result<(), String> {
     check_origin(&window)?;
+    if DEVELOPER {
+        return Err("FDD Developer does not update itself: install the newer build by hand".into());
+    }
     use tauri_plugin_updater::UpdaterExt;
     let up = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?.ok_or("there is no newer version")?;
     up.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
@@ -1028,6 +1078,15 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            if DEVELOPER {
+                // The window is not made from the config (it says create: false) so that the first-run setup screen can be marked as done
+                // before the page loads: the display then opens straight away.
+                let cfg = app.config().app.windows.first().cloned().ok_or("no window in the config")?;
+                WebviewWindowBuilder::from_config(app.handle(), &cfg)?
+                    .initialization_script("try{localStorage.setItem('vnaaats.appSetupDone','1');sessionStorage.setItem('vnaaats.appSetupSeen','1');}catch(e){}")
+                    .build()?;
+                return Ok(());
+            }
             if cfg!(not(windows)) {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.set_title("FDD for Mac");
@@ -1043,7 +1102,7 @@ fn main() {
                     let w = window.clone();
                     window.app_handle().dialog()
                         .message("Are you sure you want to quit?\n\nYour position will be vacated within 3 minutes if you do not reopen FDD and sign back in. After 3 minutes you are signed out of FDD and CPDLC, unless another controller has taken over or the position was handed off.")
-                        .title(if cfg!(windows) { "Quit FDD for Windows?" } else { "Quit FDD for Mac?" })
+                        .title(if DEVELOPER { "Quit FDD Developer?" } else if cfg!(windows) { "Quit FDD for Windows?" } else { "Quit FDD for Mac?" })
                         .buttons(MessageDialogButtons::OkCancelCustom("Quit".to_string(), "Stay".to_string()))
                         .show(move |quit| { if quit { let _ = w.destroy(); } });
                 }

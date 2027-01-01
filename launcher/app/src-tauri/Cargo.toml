@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 description = "The vNAAATS app: opens the Flight Data Display and sets up the plugin on this computer."
 
+[features]
+developer = []      # FDD Developer: see launcher/DEVELOPER.md
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

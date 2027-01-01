@@ -1,0 +1,21 @@
+{
+  "productName": "FDD Developer",
+  "version": "0.2.0",
+  "identifier": "net.vnaaats.app.developer",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "FDD Developer",
+        "url": "https://vnaaats.com/fdd",
+        "width": 1280,
+        "height": 800,
+        "create": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required"
+      }
+    ]
+  },
+  "bundle": {
+    "createUpdaterArtifacts": false
+  }
+}
