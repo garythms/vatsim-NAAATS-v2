@@ -64,6 +64,7 @@ import contact_all as contact_all_mod
 import pos_close as pos_close_mod
 import members as members_mod
 import pilotchat as pilotchat_mod
+import radio_rx as radio_rx_mod
 import usage as usage_mod
 import usersettings as usersettings_mod
 import pluginfiles as pluginfiles_mod
@@ -2233,8 +2234,10 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
         return "unknown"
 
     usettings = usersettings_mod.UserSettings(store)
+    radio_rx = radio_rx_mod.RadioRx()                  # who is talking on a vatSys controller's frequencies (reported by the vatSys bridge)
     chat = pilotchat_mod.PilotChat(store)               # what pilots send to a controller's vatSys, and what we send them, per callsign
     chat_hits = {}                                      # plugin position -> times of its recent /PluginChatIn calls (a limit, not a promise)
+    rx_hits = {}                                        # plugin position -> times of its recent /PluginRx calls
     usage = usage_mod.Usage(store)
     relief_jobs = {}                                    # 'RELIEF <pos> (<name>)' -> {token, pending, failed, ts}: the relieved controller's CPDLC station closes when every aircraft has been taken
     relief_lock = threading.Lock()
@@ -3410,6 +3413,31 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                             live = {x["key"]: x["tier"] for x in pairs}
                             update_conflict_acks(acks, conflict_ack_gone.setdefault(me, {}), live, time.time())
                     return self._send(200, {"ok": True})
+                if p == "/PluginRx":                          # the vatSys bridge reports who it is hearing on the controller's frequencies
+                    bad = key_problem(q.get("code", ""))
+                    if bad:
+                        return self._send(401, {"error": "bad key", "reason": bad})
+                    me = re.sub(r"[^A-Z0-9_\-]", "", q.get("me", "").upper())[:16]
+                    if not me:
+                        return self._send(400, {"error": "me is needed"})
+                    now = time.time()
+                    hits = [t for t in rx_hits.get(me, []) if now - t < 10]
+                    if len(hits) >= 40:
+                        return self._send(429, {"error": "too many reports"})
+                    hits.append(now)
+                    rx_hits[me] = hits
+                    who = radio_rx_mod.clean_callsigns(q.get("who", ""))
+                    freqs = [f for f in q.get("freq", "").split(",")]
+                    talkers = [{"who": w, "freq": freqs[i] if i < len(freqs) else ""} for i, w in enumerate(who)]
+                    busy = radio_rx.report(me, talkers, now)
+                    if rcl is not None:
+                        rcl.set_radio_busy(me, busy)          # Auto RCL waits while anybody is talking, as it does with TrackAudio
+                    return self._send(200, {"ok": True, "talking": len(talkers)})
+                if p == "/rx/status":                         # the FDD: what the vatSys bridge hears (active is false when it is not reporting)
+                    sess = self._session()
+                    if not sess:
+                        return self._send(401, {"error": "log in first"})
+                    return self._send(200, radio_rx.status(sess["position"], time.time()))
                 if p == "/PluginChatIn":                      # the vatSys bridge hands over text a pilot sent to its controller
                     bad = key_problem(q.get("code", ""))
                     if bad:

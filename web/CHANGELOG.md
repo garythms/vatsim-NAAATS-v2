@@ -3,6 +3,7 @@
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
 ## Unreleased
+- Radio: with the vatSys bridge, the talker box, Last RX, F3 and Auto RCL hold now also work from vatSys's own voice (Audio for VATSIM) as well as TrackAudio. Only callsigns and the frequency are passed on; nothing is recorded.
 - Pilot chat on the strip: when a pilot messages you in vatSys, the strip flashes with a chat badge and the header shows a Pilot chat button. The panel keeps the whole conversation with each pilot for 3 days (including Auto RCL and Contact Me messages), with one-tap replies (Roger, Negative, Standby, Contact me) and a box for your own wording. Needs the vatSys bridge; with EuroScope only the messages you send are listed.
 
 ## 2.19.19 - 2026-12-31
