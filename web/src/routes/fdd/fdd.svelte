@@ -18,6 +18,8 @@
   import * as sess from "../../typescript/fdd/session";
   import { hidden, unhideStrip } from "../../typescript/fdd/hide";
   import * as cp from "../../typescript/fdd/cpdlc";
+  import { chatStatus, startChatPolling, stopChatPolling, open as openChat, oldestUnread } from "../../typescript/fdd/chat";
+  import ChatPanel from "./chat_panel.svelte";
   import * as app from "../../typescript/fdd/app";
   import * as esSel from "../../typescript/fdd/esselect";
   import { espicked, highlightAircraft } from "../../typescript/fdd/esselect";
@@ -75,6 +77,7 @@
     // Start the fetcher
     dataHandler.runDataFetcher();
     cp.startCpdlcPolling();
+    startChatPolling();
     esSel.startEsSelect();
     sess.refreshRclAuto();
     rclTimer = setInterval(sess.refreshRclAuto, 5000);
@@ -92,6 +95,7 @@
     if (rclMsg) setTimeout(() => (rclMsg = ""), 6000);
   }
   onDestroy(async () => {
+    stopChatPolling();
     if (typeof window !== "undefined") window.removeEventListener("beforeunload", leaving);
     if (natTimer) clearInterval(natTimer);
     if (rclTimer) clearInterval(rclTimer);
@@ -520,12 +524,17 @@
       {/if}
     </div></div>
     {/if}
+    {#if $chatStatus.total > 0}
+      <button class="tbtn border border-blue-6 nt-flash text-black font-bold" title="A pilot has written to you: click to open the oldest waiting message"
+        on:click={() => openChat(oldestUnread($chatStatus))}>&#128172; Pilot chat {$chatStatus.total}</button>
+    {/if}
     {#if $cpdlcStatus.enabled}
       <button class="tbtn hdr-cpdlc border border-blue-6 {(cpdlcUnread > 0 || $cpdlcAttention.size > 0) && visualOn && tickN >= 0 ? 'nt-flash text-black font-bold' : 'bg-blue-3'}"
         title="Open the CPDLC panel" on:click={() => cpdlcOpen.set(!$cpdlcOpen)}><span class="inline-block w-2 h-2 rounded-full bg-green-300" title="CPDLC is online"></span>CPDLC{$cpdlcStatus.connected.length > 0 ? " [" + $cpdlcStatus.connected.length + "]" : ""}{cpdlcUnread > 0 ? " \u2709 " + cpdlcUnread : ""}{$cpdlcAttention.size > 0 ? " new logon" : ""}
       </button>
     {/if}
     <RclPanel />
+    <ChatPanel />
     <ClosePanel />
     <ContactAllPanel />
     <div class="flex-1"></div>
@@ -734,6 +743,8 @@
             cmState={tickN >= 0 ? dataHandler.contactMeState(ac) : ""}
             comm={ac.Comm}
             cpdlc={ac.Cpdlc}
+            chatUnread={tickN >= 0 ? ($chatStatus.unread?.[ac.Callsign] ?? 0) : 0}
+            chatHistory={($chatStatus.history?.[ac.Callsign] ?? 0) > 0}
             cpdlcAlert={visualOn && (($cpdlcStatus.unread?.[ac.Callsign] ?? 0) > 0 || $cpdlcAttention.has(ac.Callsign)) && tickN >= 0}
             concOverdue={$overdueOn && visualOn && tickN >= 0 && dataHandler.concOverdueFix(ac) !== ""}
             warning={(dataHandler.conflicts.get(ac.Callsign) ?? []).join("; ")}

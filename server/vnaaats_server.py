@@ -63,6 +63,7 @@ import rcl_auto as rcl_auto_mod
 import contact_all as contact_all_mod
 import pos_close as pos_close_mod
 import members as members_mod
+import pilotchat as pilotchat_mod
 import usage as usage_mod
 import usersettings as usersettings_mod
 import pluginfiles as pluginfiles_mod
@@ -2216,6 +2217,8 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
         return "unknown"
 
     usettings = usersettings_mod.UserSettings(store)
+    chat = pilotchat_mod.PilotChat(store)               # what pilots send to a controller's vatSys, and what we send them, per callsign
+    chat_hits = {}                                      # plugin position -> times of its recent /PluginChatIn calls (a limit, not a promise)
     usage = usage_mod.Usage(store)
     relief_jobs = {}                                    # 'RELIEF <pos> (<name>)' -> {token, pending, failed, ts}: the relieved controller's CPDLC station closes when every aircraft has been taken
     relief_lock = threading.Lock()
@@ -2911,6 +2914,11 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         relief_jobs[by] = {"token": self._token(), "pending": set(cs_list), "failed": False, "partial": partial, "ts": time.time()}
                     log.info("Relief of %s by %s started by %s: %d of %d aircraft%s, %d told on CPDLC", pos, target, sess["name"], len(cs_list), len(mine), " (the rest stay)" if partial else "", len(told))
                     return self._send(200, {"commands": ids, "cpdlcTold": told})
+                if p == "/chat/seen":
+                    if not self._session():
+                        return self._send(401, {"error": "log in first"})
+                    chat.mark_seen(str(body.get("callsign", "")))
+                    return self._send(200, {"ok": True})
                 if p == "/cmd/queue":
                     sess = self._session()
                     if not sess:
@@ -3386,6 +3394,34 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                             live = {x["key"]: x["tier"] for x in pairs}
                             update_conflict_acks(acks, conflict_ack_gone.setdefault(me, {}), live, time.time())
                     return self._send(200, {"ok": True})
+                if p == "/PluginChatIn":                      # the vatSys bridge hands over text a pilot sent to its controller
+                    bad = key_problem(q.get("code", ""))
+                    if bad:
+                        return self._send(401, {"error": "bad key", "reason": bad})
+                    me = re.sub(r"[^A-Z0-9_\-]", "", q.get("me", "").upper())[:16]
+                    now = time.time()
+                    hits = [t for t in chat_hits.get(me, []) if now - t < 60]
+                    if len(hits) >= 120:
+                        return self._send(429, {"error": "too many messages a minute"})
+                    hits.append(now)
+                    chat_hits[me] = hits
+                    try:
+                        ts = float(q.get("ts", "")) if q.get("ts", "") else None
+                    except ValueError:
+                        ts = None
+                    mid = chat.add_in(q.get("from", ""), q.get("text", ""), "RADIO" if q.get("kind") == "RADIO" else "PM", me, ts)
+                    if mid:
+                        log.info("Pilot chat: %s -> %s (%s), %d characters", str(q.get("from", ""))[:12], me, q.get("kind", "PM"), len(q.get("text", "")))
+                    return self._send(200, {"ok": True, "stored": bool(mid)})
+                if p == "/chat/status":                       # the FDD: who has written, how many are unread
+                    if not self._session():
+                        return self._send(401, {"error": "log in first"})
+                    return self._send(200, chat.status())
+                if p == "/chat/messages":                     # the FDD: the whole conversation with one pilot
+                    if not self._session():
+                        return self._send(401, {"error": "log in first"})
+                    cs = re.sub(r"[^A-Z0-9_\-]", "", q.get("callsign", "").upper())[:12]
+                    return self._send(200, chat.messages(cs, to_int(q.get("after"), 0)))
                 if p == "/PluginTracked":                     # the plugin reports which aircraft this controller is tracking
                     bad = key_problem(q.get("code", ""))
                     if bad:
@@ -3466,6 +3502,10 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                         return self._send(401, {"error": "bad key", "reason": bad})
                     ok = q.get("ok", "0") == "1"
                     c = queue.done(to_int(q.get("id"), 0), ok, q.get("msg", ""))
+                    if c and ok and c["type"] in ("natmsg", "chatmsg", "contactme"):   # keep what we told the pilot, for the strip's history
+                        a = c.get("args") or {}
+                        said = a.get("chat") or re.sub(r"^\.msg \S+ ", "", a.get("text", "")) if c["type"] != "contactme" else "Contact Me sent: please call the controller on voice."
+                        chat.add_out(c["callsign"], said, c.get("by", ""), c.get("target", ""))
                     if c and ok and c["type"] == "contactme":                 # remember it: the strip turns yellow, then red
                         base = None
                         if network and not store.get(c["callsign"]):
