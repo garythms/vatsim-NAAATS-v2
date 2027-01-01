@@ -65,6 +65,16 @@ class PilotChatTests(unittest.TestCase):
         self.c.add_in("BAW123", "x", ts=self.t[0] - 99999)
         self.assertEqual(self.c.messages("BAW123")[0]["ts"], self.t[0])
 
+    def test_frequency_view_has_broadcasts_and_every_pilots_frequency_text(self):
+        self.c.add_in("BAW123", "Request FL370", "RADIO")
+        self.c.add_in("DLH456", "private hello", "PM")
+        self.c.add_out("FREQ", "All stations, radio check", by="CZQO_FSS", kind="RADIO")
+        f = self.c.messages("FREQ")
+        self.assertEqual([(m["callsign"], m["dir"]) for m in f], [("BAW123", "IN"), ("FREQ", "OUT")])
+        self.assertEqual(len(self.c.messages("DLH456")), 1)
+        cs, args = cm.clean_command({"type": "chatmsg", "callsign": "freq", "text": "Radio check"})[1:3]
+        self.assertEqual((cs, args["via"], args["text"], args["chat"]), ("FREQ", "radio", "", "Radio check"))
+
     def test_chatmsg_command(self):
         typ, cs, args, err = cm.clean_command({"type": "chatmsg", "callsign": "baw123", "text": "  Standby,   one moment "})
         self.assertIsNone(err)

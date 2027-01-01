@@ -2108,6 +2108,22 @@ def contactme_telex(cpdlc, network, pos, cs):
         log.warning("contact me telex to %s failed: %s", cs, e)
 
 
+def contactme_chat_text(network, pos, wait=False):
+    """The Contact Me private message (same wording as the EuroScope plugin types), or "" when this position's frequency is not known yet."""
+    try:
+        freq = ""
+        if network:
+            with network.lock:
+                freq = next((c.get("frequency", "") for c in network.controllers if str(c.get("callsign", "")).upper() == str(pos).upper()), "")
+        f = "%.3f" % float(freq)
+    except (TypeError, ValueError):
+        return ""
+    if f == "199.998":
+        return ""
+    return "*THIS IS AN AUTOMATED MESSAGE* - Please contact %s on %s ** CALLSIGN ONLY **%s" % (
+        cpdlc_mod.station_display_name(pos) or pos, f, " - Please wait 1-2 minutes before calling" if wait else "")
+
+
 def has_left_oca(rec, pos):
     """True when this flight is more than 100 nm past the far edge of the oceanic area: it is no longer shown. Tango routes (Shanwick to Iceland)
     and flights whose direction or position is unknown are never dropped."""
@@ -3488,8 +3504,13 @@ def make_handler(cache, store, api_key, web_dir=None, network=None, natrak=None,
                     if bad:
                         return self._send(401, {"error": "bad key", "reason": bad})
                     if rcl:
-                        rcl.note_poll(q.get("me", ""))
-                    return self._send(200, queue.pending_for(q.get("me", "")))
+                        rcl.note_poll(q.get("me", ""), q.get("kind", ""))
+                    cmds = queue.pending_for(q.get("me", ""))
+                    if str(q.get("kind", "")).lower() == "vatsys":       # the vatSys bridge sends Contact Me itself, as a private message with the wording EuroScope uses
+                        for cmd in cmds:
+                            if cmd.get("type") == "contactme":
+                                cmd["args"] = dict(cmd.get("args") or {}, chat=contactme_chat_text(network, q.get("me", ""), str((cmd.get("args") or {}).get("text", "")).endswith(" wait")))
+                    return self._send(200, cmds)
                 if p == "/PluginTypingState":                              # the plugin's typing run: waiting for the controller to stop, typing, or finished
                     bad = key_problem(q.get("code", ""))
                     if bad:

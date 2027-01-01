@@ -2,7 +2,7 @@
   // The pilot conversation for one aircraft: everything they sent us and everything we sent them (Auto RCL, Contact Me, replies), newest at the bottom,
   // with one-tap replies (Roger, Negative, Standby, Contact me) and a box for your own wording. Opened from the strip's chat badge or the header chip.
   import { afterUpdate } from "svelte";
-  import { chatOpen, chatMessages, QUICK, send, close, contactMeText } from "../../typescript/fdd/chat";
+  import { chatOpen, chatMessages, QUICK, send, close, contactMeText, FREQ } from "../../typescript/fdd/chat";
 
   let text = "";
   let via: "pm" | "radio" = "pm";
@@ -13,8 +13,10 @@
   let box: HTMLDivElement;
 
   $: cs = $chatOpen;
+  $: isFreq = cs === FREQ;
   // When the pilot's latest message came on the frequency, answer there by default; a private message gets a private answer. The controller can switch.
-  $: if (cs !== pickedFor && $chatMessages.length > 0) { pickedFor = cs; via = [...$chatMessages].reverse().find((m) => m.dir === "IN")?.kind === "RADIO" ? "radio" : "pm"; }
+  $: if (isFreq) via = "radio";
+  $: if (!isFreq && cs !== pickedFor && $chatMessages.length > 0) { pickedFor = cs; via = [...$chatMessages].reverse().find((m) => m.dir === "IN")?.kind === "RADIO" ? "radio" : "pm"; }
   $: if (!cs) pickedFor = "";
   afterUpdate(() => { if (box) box.scrollTop = box.scrollHeight; });
 
@@ -44,31 +46,35 @@
 {#if cs}
   <div class="chat-panel" role="dialog" aria-label={"Chat with " + cs}>
     <div class="chat-head">
-      <b>{cs}</b><span class="chat-sub">pilot chat</span>
+      <b>{isFreq ? "Frequency" : cs}</b><span class="chat-sub">{isFreq ? "everyone on your frequency sees what you send" : "pilot chat"}</span>
       <button class="chat-x" title="Close" on:click={close}>&times;</button>
     </div>
     <div class="chat-body" bind:this={box}>
       {#if $chatMessages.length === 0}
-        <div class="chat-empty">Nothing yet. Messages the pilot sends you, and the ones you send (including Auto RCL and Contact Me), appear here for 3 days.</div>
+        <div class="chat-empty">{isFreq ? "Nothing yet. Text pilots send on your frequency, and what you broadcast, appear here for 3 days." : "Nothing yet. Messages the pilot sends you, and the ones you send (including Auto RCL and Contact Me), appear here for 3 days."}</div>
       {/if}
       {#each $chatMessages as m (m.id)}
         <div class="chat-row {m.dir === 'IN' ? 'in' : 'out'}">
           <div class="chat-bubble {m.dir === 'IN' ? 'in' : 'out'}">{m.text}</div>
-          <div class="chat-meta">{m.dir === "IN" ? cs : (m.by || "you")}{m.kind === "RADIO" ? " (on frequency)" : ""} &middot; {when(m.ts)}</div>
+          <div class="chat-meta">{m.dir === "IN" ? (m.callsign || cs) : (m.by || "you")}{m.kind === "RADIO" && !isFreq ? " (on frequency)" : ""} &middot; {when(m.ts)}</div>
         </div>
       {/each}
     </div>
+    {#if !isFreq}
     <div class="chat-via">
       <span>Reply</span>
       <button class:on={via === "pm"} on:click={() => (via = "pm")} title="Only this pilot sees it">privately</button>
       <button class:on={via === "radio"} on:click={() => (via = "radio")} title="Everyone on your frequency sees it. Needs the vatSys bridge: EuroScope sends it privately.">on frequency</button>
     </div>
+    {/if}
+    {#if !isFreq}
     <div class="chat-quick">
       {#each QUICK as q}<button disabled={busy} on:click={() => go(q.text)}>{q.label}</button>{/each}
       <button disabled={busy} on:click={contactMe} title="Sends your frequency">Contact me</button>
     </div>
+    {/if}
     <div class="chat-send">
-      <textarea rows="2" maxlength="400" placeholder="Type your own message, Enter to send" bind:value={text} on:keydown={key} disabled={busy}></textarea>
+      <textarea rows="2" maxlength="400" placeholder={isFreq ? "Message to everyone on your frequency, Enter to send" : "Type your own message, Enter to send"} bind:value={text} on:keydown={key} disabled={busy}></textarea>
       <button class="chat-go" disabled={busy || !text.trim()} on:click={() => go(text)}>Send</button>
     </div>
     {#if note}<div class="chat-note" style="color: {noteOk ? '#86efac' : '#fca5a5'};">{note}</div>{/if}

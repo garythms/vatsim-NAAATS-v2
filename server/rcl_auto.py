@@ -132,6 +132,7 @@ OTHER_OCEANIC = ("LPPO", "ENOB", "BIRD", "KZWY")
 class RclAuto:
     def __init__(self, store, queue, network, natrak, distance_fn, oceanic_prefixes, now=time.time, start=True, nat_route_fn=None):
         self.store, self.queue, self.network, self.natrak = store, queue, network, natrak
+        self.kinds = {}                   # position -> the kind of plugin that polls for it ("vatsys" = the vatSys bridge, "" = EuroScope)
         self.contact = None               # ContactAll: Contact Me goes out before the RCL reminders, in every round
         self.tmi_hook = None              # callable() -> the NAT TMI as 3 digits (or ""), for the reminder
         self.contact_hook = None          # callable(position, callsigns): tells pilots on telex quietly as well
@@ -314,11 +315,18 @@ class RclAuto:
                 self.batch = {"total": 0, "done": 0, "failed": []}
 
     # --- who can send
-    def note_poll(self, me):
+    def note_poll(self, me, kind=""):
         me = (me or "").strip().upper()
         if me:
             with self.lock:
                 self.pollers[me] = self.now()
+                self.kinds[me] = str(kind or "").lower()
+
+    def direct(self, sender):
+        """True when this sender's plugin is the vatSys bridge: it sends the messages itself (no typing into EuroScope), so there is nothing to warn
+        about or wait for: no start-up box and no countdown pop-up. Switch Auto RCL off to stop it."""
+        with self.lock:
+            return self.kinds.get((sender or "").upper(), "") == "vatsys"
 
     def sender(self):
         """The oceanic controller whose plugin will type the message, or None."""
@@ -538,10 +546,11 @@ class RclAuto:
         if self.sender_since is not None:
             wait = max(0, int(self.sender_since + START_DELAY_SECONDS - self.now()))
         sender = self.sender() or ""
+        direct = self.direct(sender)                      # (takes the lock itself: ask before holding it)
         su = None
         with self.lock:
             lists = self.startup_lists
-            if self.confirm_first and self.startup == "waiting" and lists and (lists["rcl"] or lists["contact"]):
+            if self.confirm_first and self.startup == "waiting" and lists and (lists["rcl"] or lists["contact"]) and not direct:
                 su = {"ask": True, "rcl": list(lists["rcl"]), "contact": list(lists["contact"]), "previews": self.previews(list(lists["rcl"])[:40], sender),
                       "seconds": int(round(len(lists["rcl"]) * EST_RCL_SECONDS + len(lists["contact"]) * EST_CONTACT_SECONDS))}
         pu = self.paused_until
@@ -550,7 +559,7 @@ class RclAuto:
                 "radioBusy": bool(sender) and self.now() < self.radio_busy_until(sender),
                 "on": self.enabled, "contactAtEntry": self.contact_at_entry, "sender": sender, "inflight": n, "error": self.last_error, "startsInSeconds": wait,
                 "sending": sending, "batch": batch, "nextCheckSeconds": max(0, int(self.next_scan - self.now())) if self.enabled and sender else None,
-                "startingInSeconds": (max(0, int(self.next_scan - self.now())) if (self.enabled and sender and self.preview > 0 and self.next_scan - self.now() <= WARN_SECONDS and not sending) else None),
+                "startingInSeconds": (max(0, int(self.next_scan - self.now())) if (self.enabled and sender and not direct and self.preview > 0 and self.next_scan - self.now() <= WARN_SECONDS and not sending) else None),
                 "startingCount": self.preview, "startingSeconds": int(round(self.preview_seconds)), "contactLeft": contact_left,
                 "voice": list(self.voice), "typing": self.typing_status(), "history": self.history()}
 
@@ -709,7 +718,7 @@ class RclAuto:
             return None                                              # let the session settle first
         if not self.baselined:
             self.take_baseline()
-        if self.confirm_first and self.startup != "go":
+        if self.confirm_first and self.startup != "go" and not self.direct(sender):
             if self.startup == "hold":
                 if t < self.startup_hold:
                     self.preview = 0

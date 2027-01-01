@@ -14,6 +14,7 @@ import time
 KEEP_SECONDS = 3 * 86400        # history kept per pilot
 MAX_TEXT = 400                  # longest message stored
 CALLSIGN_OK = re.compile(r"[A-Z0-9_\-]{2,12}")
+FREQ = "FREQ"                   # the conversation with the frequency itself (text broadcast to everyone on it)
 KINDS = ("PM", "RADIO")         # private message, or text the pilot sent on a frequency
 
 
@@ -71,10 +72,11 @@ class PilotChat:
 
     def messages(self, callsign, after=0):
         cs = str(callsign or "").strip().upper()
+        where = "callsign=?" if cs != FREQ else "(callsign=? OR (dir='IN' AND kind='RADIO'))"     # the frequency view: what we broadcast plus every pilot's frequency text
         with self.store.lock:
-            rows = self.store.db.execute("SELECT id, ts, dir, kind, text, by, station, seen FROM pilot_chat WHERE callsign=? AND id>? ORDER BY id",
+            rows = self.store.db.execute("SELECT id, ts, dir, kind, text, by, station, seen, callsign FROM pilot_chat WHERE " + where + " AND id>? ORDER BY id",
                                          (cs, int(after or 0))).fetchall()
-        return [{"id": r[0], "ts": r[1], "dir": r[2], "kind": r[3], "text": r[4], "by": r[5], "station": r[6], "seen": bool(r[7])} for r in rows]
+        return [{"id": r[0], "ts": r[1], "dir": r[2], "kind": r[3], "text": r[4], "by": r[5], "station": r[6], "seen": bool(r[7]), "callsign": r[8]} for r in rows]
 
     def status(self):
         """Unread counts per callsign, the time of each pilot's newest message, and the total unread."""

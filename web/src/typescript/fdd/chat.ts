@@ -12,7 +12,7 @@ import { session } from "./session";
 
 const apiBase: string = (import.meta as any).env?.VITE_API_BASE ?? "";
 
-export type ChatMsg = { id: number; ts: number; dir: "IN" | "OUT"; kind: "PM" | "RADIO"; text: string; by: string; station: string; seen: boolean };
+export type ChatMsg = { callsign?: string; id: number; ts: number; dir: "IN" | "OUT"; kind: "PM" | "RADIO"; text: string; by: string; station: string; seen: boolean };
 export type ChatStatus = { unread: Record<string, number>; unreadSince: Record<string, number>; newest: number; total: number; history: Record<string, number> };
 
 export const chatStatus = writable<ChatStatus>({ unread: {}, unreadSince: {}, newest: 0, total: 0, history: {} });
@@ -48,7 +48,7 @@ export async function load(callsign: string): Promise<void> {
     if (r.ok && get(chatOpen) === callsign) {
       const m: ChatMsg[] = await r.json();
       chatMessages.set(m);
-      if (m.some((x) => x.dir === "IN" && !x.seen)) await markSeen(callsign);
+      if (callsign !== "FREQ" && m.some((x) => x.dir === "IN" && !x.seen)) await markSeen(callsign);
     }
   } catch (e) { /* ignore */ }
 }
@@ -59,6 +59,9 @@ export async function markSeen(callsign: string): Promise<void> {
     chatStatus.update((s) => { const u = { ...s.unread }; const t = s.total - (u[callsign] ?? 0); delete u[callsign]; return { ...s, unread: u, total: Math.max(0, t) }; });
   } catch (e) { /* ignore */ }
 }
+
+/** The whole frequency: what you broadcast, and what pilots write on it. */
+export const FREQ = "FREQ";
 
 export function open(callsign: string): void {
   chatMessages.set([]);

@@ -524,6 +524,8 @@
       {/if}
     </div></div>
     {/if}
+    <button class="tbtn border border-blue-6 bg-blue-3" title="Send a text message to everyone on your frequency (needs the vatSys bridge) and see what pilots write on it"
+      on:click={() => openChat("FREQ")}>&#128251; Freq</button>
     {#if $chatStatus.total > 0}
       <button class="tbtn border border-blue-6 nt-flash text-black font-bold" title="A pilot has written to you: click to open the oldest waiting message"
         on:click={() => openChat(oldestUnread($chatStatus))}>&#128172; Pilot chat {$chatStatus.total}</button>
