@@ -49,6 +49,8 @@ EuroScope command for you to paste into the command line.
 NEW IN 1.5b3: a red * beside the callsign on the radar tag means a natTrak reminder was sent to that pilot from the FDD (aircraft menu > NatTrak).
 It disappears when the pilot requests clearance or an oceanic controller tracks the aircraft.
 
+NEW IN 2.9.25: (1) conflict alerts for pairs where both aircraft are equipped now use 15 NM lateral and longitudinal (it was 19 NM lateral, 14 or 17 NM longitudinal). A gap of 17 NM or less is a warning, below 15 NM critical. Replace only VatsimNAAATS.dll and keep your vnaaats.cfg.
+
 NEW IN 2.9.24: (1) Behind the scenes: groundwork for testing. Nothing changes for controllers. Replace only VatsimNAAATS.dll and keep your vnaaats.cfg.
 
 NEW IN 2.9.23: Auto RCL and Contact Me typing waits until you have stopped using the mouse and keyboard (about 2.5 seconds). If you touch either part-way, or someone is talking on the frequency, it pauses before sending that message and types it again from the start once you are still. The FDD header shows what it is doing. Replace only VatsimNAAATS.dll and keep your vnaaats.cfg.

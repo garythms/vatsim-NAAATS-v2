@@ -2,10 +2,10 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
-## Unreleased
+## 2.19.21 - 2027-01-02
 - The FDD text is now in Consolas in all three display modes (Realistic, Dark, Modern), for tidy columns in the strips, logs and coordinates. Computers without Consolas use Lucida Console or DejaVu Sans Mono.
 - Auto RCL and Auto Contact Me now wait 60 seconds after a position is opened (was 10) before the start-up question and the first round. Server deploy needed.
-- Conflict alerts: pairs where both aircraft are equipped now use 15 NM lateral and longitudinal (it was 19 NM lateral, 14 or 17 NM longitudinal). A lateral or longitudinal gap of 17 NM or less is a warning, below 15 NM critical. Needs the updated EuroScope plugin.
+- Plugin: conflict alerts for pairs where both aircraft are equipped now use 15 NM lateral and longitudinal (it was 19 NM lateral, 14 or 17 NM longitudinal). A gap of 17 NM or less is a warning, below 15 NM critical. Plugin update needed.
 
 ## 2.19.20 - 2027-01-01
 - Radio: the talker box, Last RX, F3 and Auto RCL hold can now also be fed from a controller client's own voice, as well as TrackAudio. Only callsigns and the frequency are passed on; nothing is recorded. Server deploy needed.
