@@ -401,7 +401,7 @@
 
 <!-- The main flight data panel with flight strips -->
 <svelte:window on:keydown={shortcutKey} />
-<div class="flex flex-col w-full border-b-2 border-r-2 border-blue-10">
+<div class="fdd-consolas flex flex-col w-full border-b-2 border-r-2 border-blue-10">
 <DevModal />
 <div class="hdr flex flex-col w-full" class:hdr-compact={$mapFirst}>
   <div class="hdr-main flex flex-row flex-wrap gap-y-2 justify-around items-center w-full min-h-[3.5rem] border-blue-10 border-b-2 text-white py-3 font-regular font-light">
