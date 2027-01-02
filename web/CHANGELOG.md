@@ -4,6 +4,7 @@ Version shown in the header (`src/config.json`). Bump it whenever the display ch
 
 ## Unreleased
 - Auto RCL and Auto Contact Me now wait 60 seconds after a position is opened (was 10) before the start-up question and the first round. Server deploy needed.
+- Conflict alerts: pairs where both aircraft are equipped now use 15 NM lateral and longitudinal (it was 19 NM lateral, 14 or 17 NM longitudinal). A lateral or longitudinal gap of 17 NM or less is a warning, below 15 NM critical. Needs the updated EuroScope plugin.
 
 ## 2.19.20 - 2027-01-01
 - Radio: the talker box, Last RX, F3 and Auto RCL hold can now also be fed from a controller client's own voice, as well as TrackAudio. Only callsigns and the frequency are passed on; nothing is recorded. Server deploy needed.
