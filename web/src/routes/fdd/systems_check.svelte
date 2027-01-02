@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { fade } from "svelte/transition";
+  import { clientDone } from "../../typescript/fdd/client";
   import * as app from "../../typescript/fdd/app";
 
   // "All systems go": after the welcome animation FDD for Windows asks the server how it is (the same answer as vnaaats.com/status) and shows it
@@ -53,6 +54,7 @@
   onMount(async () => {
     if (!app.inApp()) { app.finishSplash(); return; }
     await app.welcomeDone;
+    await clientDone;                                 // the EuroScope / vatSys question comes first
     let seen = false;
     try { seen = sessionStorage.getItem(KEY) === "1"; sessionStorage.setItem(KEY, "1"); } catch (e) { /* show it */ }
     if (seen) { app.finishSplash(); return; }
