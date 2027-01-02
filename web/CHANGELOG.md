@@ -2,6 +2,9 @@
 
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
+## 2.19.22 - 2027-01-02
+- Behind the scenes: more groundwork for the same future display feature. Nothing changes for controllers yet.
+
 ## 2.19.21 - 2027-01-02
 - The FDD text is now in Consolas in all three display modes (Realistic, Dark, Modern), for tidy columns in the strips, logs and coordinates. Computers without Consolas use Lucida Console or DejaVu Sans Mono.
 - Auto RCL and Auto Contact Me now wait 60 seconds after a position is opened (was 10) before the start-up question and the first round. Server deploy needed.
