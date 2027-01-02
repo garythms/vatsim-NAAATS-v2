@@ -94,9 +94,9 @@
 {/if}
 
 <style>
-  .mfr { background: #1a2b45; color: #e6edf3; border: 2px solid #2d4a6b; border-bottom: 0; padding: 5px 10px; font-family: Inter, system-ui, sans-serif; font-size: 13px; }
+  .mfr { background: #1a2b45; color: #e6edf3; border: 2px solid #2d4a6b; border-bottom: 0; padding: 5px 10px; font-family: Consolas, "Lucida Console", "DejaVu Sans Mono", monospace; font-size: 13px; }
   .mfr.hot { background: #3a1634; border-color: #ff4fd8; }
-  .mfr-m b { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+  .mfr-m b { font-family: Consolas, "Lucida Console", "DejaVu Sans Mono", monospace; }
   .mfr-t { font-weight: 600; }
   .mfr-m em { font-style: normal; color: #b7c4cf; font-size: 11px; margin-left: 6px; }
   .mfr-b { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }

@@ -3,6 +3,7 @@
 Version shown in the header (`src/config.json`). Bump it whenever the display changes.
 
 ## Unreleased
+- The FDD text is now in Consolas in all three display modes (Realistic, Dark, Modern), for tidy columns in the strips, logs and coordinates. Computers without Consolas use Lucida Console or DejaVu Sans Mono.
 - Auto RCL and Auto Contact Me now wait 60 seconds after a position is opened (was 10) before the start-up question and the first round. Server deploy needed.
 - Conflict alerts: pairs where both aircraft are equipped now use 15 NM lateral and longitudinal (it was 19 NM lateral, 14 or 17 NM longitudinal). A lateral or longitudinal gap of 17 NM or less is a warning, below 15 NM critical. Needs the updated EuroScope plugin.
 

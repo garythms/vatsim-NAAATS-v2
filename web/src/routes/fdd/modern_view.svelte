@@ -259,7 +259,7 @@
 {/if}
 
 <style>
-  .mv { display: flex; flex-direction: row; gap: 0; flex: 1; min-height: 0; padding: 0; background: #0E1318; color: #E6EDF3; font-family: Inter, system-ui, sans-serif; font-size: 13px; overflow: hidden; }
+  .mv { display: flex; flex-direction: row; gap: 0; flex: 1; min-height: 0; padding: 0; background: #0E1318; color: #E6EDF3; font-family: Consolas, "Lucida Console", "DejaVu Sans Mono", monospace; font-size: 13px; overflow: hidden; }
   .mv-cap { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #93A4B3; margin-bottom: 4px; }
   .mv-sub { font-weight: 400; letter-spacing: 0; text-transform: none; margin-left: 8px; }
   .mv-badge { margin-left: 6px; border-radius: 999px; background: #3A1F1E; color: #FF9A90; padding: 0 8px; }
@@ -282,8 +282,8 @@
   .mv-strip.sel { border-color: #E6EDF3; background: #1B262E; }
   .mv-strip { padding: 0 10px 0 0; min-height: 30px; }
   .mv-band { align-self: stretch; width: 6px; flex: none; }
-  .mv-cs { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; min-width: 74px; }
-  .mv-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+  .mv-cs { font-family: Consolas, "Lucida Console", "DejaVu Sans Mono", monospace; font-weight: 500; min-width: 74px; }
+  .mv-mono { font-family: Consolas, "Lucida Console", "DejaVu Sans Mono", monospace; }
   .mv-lbl { font-weight: 600; font-size: 12px; }
   .mv-why { color: #B7C4CF; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
   .mv-st { margin-left: auto; font-weight: 600; font-size: 12px; }
@@ -294,7 +294,7 @@
   .mv-ticks { display: flex; height: 16px; }
   .mv-ticks .mv-nm { flex: 0 0 132px; border: 0; }
   .mv-axis { flex: 1; position: relative; }
-  .mv-axis span { position: absolute; transform: translateX(-50%); font-size: 11px; color: #93A4B3; font-family: 'JetBrains Mono', ui-monospace, monospace; }
+  .mv-axis span { position: absolute; transform: translateX(-50%); font-size: 11px; color: #93A4B3; font-family: Consolas, "Lucida Console", "DejaVu Sans Mono", monospace; }
   .mv-lane { display: flex; border: 1px solid #243039; border-radius: 10px; background: #121A20; overflow: hidden; flex: none; }
   .mv-nm { flex: 0 0 132px; padding: 5px 10px; border-right: 1px solid #243039; overflow: hidden; display: flex; flex-direction: column; }
   .mv-nm small { font-size: 11px; color: #93A4B3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -302,9 +302,9 @@
   .mv-now { position: absolute; top: 0; bottom: 0; width: 2px; background: #F2B24C; opacity: .7; }
   .mv-pill { position: absolute; display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; background: #1B262E; border: 1px solid #2E3D48; color: #E6EDF3; white-space: nowrap; cursor: pointer; font-size: 12px; }
   .mv-pill.sel { background: #26343E; border-color: #E6EDF3; }
-  .mv-pill span { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; }
+  .mv-pill span { font-family: Consolas, "Lucida Console", "DejaVu Sans Mono", monospace; font-weight: 500; }
   .mv-pill em { font-style: normal; color: #93A4B3; }
-  .mf { display: flex; flex-direction: row; flex: 1; min-height: 0; background: #0E1318; color: #E6EDF3; font-family: Inter, system-ui, sans-serif; font-size: 13px; overflow: hidden; }
+  .mf { display: flex; flex-direction: row; flex: 1; min-height: 0; background: #0E1318; color: #E6EDF3; font-family: Consolas, "Lucida Console", "DejaVu Sans Mono", monospace; font-size: 13px; overflow: hidden; }
   .mf-left { flex: 0 0 236px; padding: 6px; border-right: 1px solid #243039; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
   .mf-left { transition: flex-basis .15s ease, padding .15s ease; }
   .mf-left.shut { flex-basis: 0; padding-left: 0; padding-right: 0; border-right: 0; overflow: hidden; }
@@ -328,7 +328,7 @@
   .mf-trail { display: inline-flex; align-items: center; gap: 10px; }
   .mf-nt { margin-left: 4px; border: 1px solid #33424D; background: #151C23; color: #B7C4CF; border-radius: 6px; padding: 2px 12px; cursor: pointer; font-size: 12px; }
   .mf-nt.has { background: #3A2E12; border-color: #F2B24C; color: #FFD98A; }
-  .mf-nt b { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+  .mf-nt b { font-family: Consolas, "Lucida Console", "DejaVu Sans Mono", monospace; }
   .mf-map { position: relative; flex: 1 1 0; min-height: 0; display: flex; }
   .mf-card { position: absolute; top: 36px; right: 8px; width: min(580px, 62%); max-height: calc(100% - 46px); overflow-y: auto; z-index: 8; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
 </style>
