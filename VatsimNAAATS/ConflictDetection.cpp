@@ -887,13 +887,15 @@ CSepStatus CConflictDetection::DetectStatus(CRadarScreen* screen, CAircraftStatu
 		CConflictStatus conflictStatus = CConflictStatus::OK;
 
 		// Aircraft on parallel tracks that are already laterally separated are not in conflict
-		// (19 NM for a suitably equipped (ADS-B) pair, otherwise 60 NM / 1 degree)
+		// (15 NM for a suitably equipped (ADS-B) pair, otherwise 60 NM / 1 degree)
 		bool bothEquipped = fp1.IsEquipped && fp2.IsEquipped;
 		bool laterallySeparated = false;
+		double lateralGapNM = -1.0; // cross-track gap of a same/opposite track pair
 		if (trackStatus == CTrackStatus::SAME || trackStatus == CTrackStatus::OPPOSITE) {
 			double bearingToB = aircraftA->Position.DirectionTo(aircraftB->Position);
 			double crossTrackNM = fabs(aircraftA->Position.DistanceTo(aircraftB->Position) * sin((bearingToB - hdgA) * M_PI / 180.0));
 			double requiredNM = bothEquipped ? SEPLAT_REDUCED : (SEPLAT_NONREDUCED - 1); // 1 NM allowed for rounding of 1 degree
+			lateralGapNM = crossTrackNM;
 			if (crossTrackNM >= requiredNM) laterallySeparated = true;
 		}
 
@@ -918,8 +920,7 @@ CSepStatus CConflictDetection::DetectStatus(CRadarScreen* screen, CAircraftStatu
 			// Use reduced minima
 			if (status.TrackStatus == CTrackStatus::SAME || status.TrackStatus == CTrackStatus::RECIPROCAL || status.TrackStatus == CTrackStatus::CROSSING) {
 				// (crossing ADS-B pairs also use 15 NM; this was wrongly measured in minutes)
-				// Longitudinal minimum using CPDLC (ATS surveillance): 14 NM when the tracks are less than 45 degrees apart, otherwise 17 NM
-				// (the table gives 17 NM for less than 90 degrees; wider angles use the same 17 NM)
+				// Longitudinal minimum for an equipped pair: 15 NM whatever the angle (warning at 17 NM or less, critical below 15)
 				const double minNM = hdgDiff < 45 ? SEPLON_REDUCED_UNDER45 : SEPLON_REDUCED;
 				const double warnNM = minNM + SEPLON_REDUCED_WARNMARGIN;
 				if (status.DistanceAsNM <= warnNM && status.DistanceAsNM >= minNM) { // Same tracks
@@ -973,6 +974,10 @@ CSepStatus CConflictDetection::DetectStatus(CRadarScreen* screen, CAircraftStatu
 		// Parallel tracks that are already laterally separated are not a conflict
 		if (laterallySeparated) {
 			conflictStatus = CConflictStatus::OK;
+			// Equipped pair: a lateral gap of 15 to 17 NM is only a warning
+			if (bothEquipped && !verticallySeparated && lateralGapNM >= 0.0 && lateralGapNM <= SEPLAT_REDUCED_WARN) {
+				conflictStatus = CConflictStatus::WARNING;
+			}
 		}
 
 		// If last position distance closer than the current position distance they are heading away from each other and no conflict

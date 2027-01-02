@@ -44,9 +44,9 @@
 </div>
 
 <style>
-  .mfc { display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; }
+  .mfc { display: flex; flex-direction: column; font-family: Consolas, "Lucida Console", "DejaVu Sans Mono", monospace; }
   .mfc-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 6px 10px; background: #0f2236; color: #e6edf3; font-size: 13px; border: 2px solid #2d4a6b; border-bottom: 0; }
-  .mfc-sum b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 16px; }
-  .mfc-m { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+  .mfc-sum b { font-family: Consolas, "Lucida Console", "DejaVu Sans Mono", monospace; font-size: 16px; }
+  .mfc-m { font-family: Consolas, "Lucida Console", "DejaVu Sans Mono", monospace; }
   .mfc-x { margin-left: auto; border: 1px solid #5a7aa0; background: transparent; color: inherit; border-radius: 4px; padding: 0 10px; cursor: pointer; }
 </style>

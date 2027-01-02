@@ -56,10 +56,11 @@ class CConflictDetection
 		static const int SEPV_HIGH = 1700;     // 2000 ft above FL410
 		static const int SEPV_SUPERSONIC = 3700; // 4000 ft supersonic / Concorde
 		static const int SEPLAT_NONREDUCED = 60; // NM
-		static const int SEPLAT_REDUCED = 19; // NM
-		static const int SEPLON_REDUCED = 17; // NM, longitudinal minimum using CPDLC when the tracks are 45 degrees or more apart (table: less than 90 degrees)
-		static const int SEPLON_REDUCED_UNDER45 = 14; // NM, longitudinal minimum using CPDLC when the tracks are less than 45 degrees apart
-		static const int SEPLON_REDUCED_WARNMARGIN = 5; // NM, potential conflict alert from this far above the minimum down to it
+		static const int SEPLAT_REDUCED = 15; // NM, equipped pairs: lateral minimum
+		static const int SEPLAT_REDUCED_WARN = 17; // NM, equipped pairs: a warning while the lateral gap is this or less (critical below SEPLAT_REDUCED)
+		static const int SEPLON_REDUCED = 15; // NM, equipped pairs: longitudinal minimum, whatever the angle between the tracks
+		static const int SEPLON_REDUCED_UNDER45 = 15; // NM, the same 15 NM (no separate figure for tracks under 45 degrees apart)
+		static const int SEPLON_REDUCED_WARNMARGIN = 2; // NM, warning from this far above the minimum down to it (17 NM or less, critical below 15)
 		static const int SEPLON_NONRED_SAME_WARN = 15; // Minutes
 		static const int SEPLON_NONRED_SAME = 10; // Minutes
 		static const int SEPLON_NONRED_X_WARN = 20; // Minutes
