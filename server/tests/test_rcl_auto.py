@@ -327,10 +327,10 @@ class RclTests(Base):
         self.rec["direction"] = True
         self.assertTrue(self.rcl.due(self.rec))                         # eastbound and not yet in it
 
-    def test_first_check_waits_ten_seconds_then_the_ten_second_warning(self):
+    def test_first_check_waits_a_minute_then_the_ten_second_warning(self):
         self.poll(settled=False)
         self.assertIsNone(self.rcl.tick())                              # just came online: EuroScope is still receiving data
-        self.assertEqual(r.START_DELAY_SECONDS, 10)
+        self.assertEqual(r.START_DELAY_SECONDS, 60)
         self.t[0] += r.START_DELAY_SECONDS + 1
         self.poll(settled=False)
         self.assertIsNone(self.rcl.tick())
@@ -726,6 +726,21 @@ class StartupAndContactTests(Base):
         self.t[0] += 3
         self.poll(); self.rcl.note_poll("CZQO_CTR", "vatsys")
         self.assertEqual(self.rcl.tick(), "BAW1")
+
+    def test_nothing_is_sent_for_60_seconds_after_opening_a_position(self):
+        self.rcl.startup = "go"
+        self.assertEqual(r.START_DELAY_SECONDS, 60)
+        self.poll(settled=False); self.assertIsNone(self.rcl.tick())   # the controller has just opened the position
+        for _ in range(5):
+            self.t[0] += 10
+            self.poll(settled=False); self.assertIsNone(self.rcl.tick())
+        self.assertEqual(self.q.pending_for("CZQO_CTR"), [])            # 50 seconds in: no Contact Me yet
+        self.t[0] += 15
+        self.poll(settled=False); self.rcl.tick()
+        self.assertEqual(self.q.pending_for("CZQO_CTR"), [])            # 65 seconds: the 10 second pop-up runs first
+        self.t[0] += r.WARN_SECONDS + 1
+        self.poll(settled=False); self.rcl.tick()
+        self.assertEqual([c["type"] for c in self.q.pending_for("CZQO_CTR")], ["contactme", "contactme"])
 
     def test_a_euroscope_sender_is_still_asked(self):
         self.settle(); self.rcl.tick()
