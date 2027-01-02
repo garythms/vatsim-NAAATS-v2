@@ -14,7 +14,7 @@ A flight is due when ALL of these hold:
   and it is NOT already inside, or through, oceanic airspace, and NOT closer than MIN_LEAD_MINUTES to its entry point: natTrak
   refuses a new request that late, and a flight past its entry point does not need one.
 
-Reminders go out by themselves.  The first check follows the controller's connection (after the 10 second pop-up), then one is made
+Reminders go out by themselves.  The first check follows the controller's connection (after a 60 second wait and the 10 second pop-up), then one is made
 every SCAN_SECONDS (10 minutes); the flights that are due are collected and typed one at a time by the sending controller's EuroScope.
 A flight that is closer than MIN_LEAD_MINUTES to its entry point with no request on natTrak is too late for a reminder: it is sent
 once the automated message "you are less than 30 mins from your OEP, contact <this station> and obtain a voice clearance prior to
@@ -36,7 +36,7 @@ log = logging.getLogger("vnaaats")
 DUE_MINUTES = 60                # the reminder goes out from 60 minutes before the oceanic entry point (pilots may ask from 90, but the reminder is only for those who have left it late)
 MIN_LEAD_MINUTES = 30          # closer than this the request is late: the pilot is told to use voice (natTrak itself takes none inside 20 minutes)
 DUE_NM = 470                   # about 60 minutes at 470 knots: used only when a flight has no usable times
-START_DELAY_SECONDS = 10       # EuroScope is still receiving data when the controller connects: nothing starts for this long, then the WARN_SECONDS pop-up, then a check every SCAN_SECONDS
+START_DELAY_SECONDS = 60       # after a controller opens a position nothing is sent for this long (the aircraft have time to settle and the controller to get ready), then the WARN_SECONDS pop-up, then a check every SCAN_SECONDS
 SENDER_GAP_RESET = 600         # no oceanic controller online for this long = a new session: the wait and the baseline start again
 TANGO_ROUTES = ("T9", "T290", "T213", "T13", "T16")   # Shanwick Tango routes (the south-east corner of the Shanwick OCA)
 TANGO_SOUTH_LAT = 45.0         # south of this on a Tango route the flight has come out of Santa Maria: already in oceanic airspace
